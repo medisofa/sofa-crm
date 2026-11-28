@@ -46,6 +46,12 @@ export async function render(main, ctx) {
   drawTabs();
   listArs().then((a) => paint($('#ars', main), html`<option value="">Todas las ARS</option>${a.map((x) => opt(x.id, x.name))}`)).catch(() => { toast('No se pudieron cargar las ARS', 'warn'); });
 
+  // 5.48.3 · Skeleton de los KPIs mientras las 3 RPCs cargan (1-3 s con base real).
+  // Antes el panel quedaba en blanco y el usuario pensaba que la pantalla se congeló.
+  paint($('#k', main), loadingView(4));
+  paint($('#par', main), loadingView(3));
+  paint($('#rate', main), loadingView(3));
+
   Promise.all([glosaSummary({ realOnly: staff }), glosaPareto({ realOnly: staff }), arsReconciliation({ realOnly: staff })]).then(([k, par, rec]) => {
     const recov = Number(k.total_recovered), acc = Number(k.total_accepted);
     paint($('#k', main), html`
