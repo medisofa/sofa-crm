@@ -1,6 +1,7 @@
 /** SOFA · 3.0 · Iteración 40 · Piezas comunes de los casos de servicio (cliente y equipo SOFA). */
 import { rpc, h, money, fmtDate, note } from '../services/iter18.js';
-import { confirmDialog, friendlyError } from '../utils/ui.js';
+import { confirmDialog, friendlyError, formDialog, fieldError } from '../utils/ui.js';
+import { html } from '../utils/dom.js';
 import { openPrint, fillPrint } from '../utils/print-doc.js';
 
 export const STATUS = { solicitado: 'Solicitado', en_proceso: 'En proceso', en_espera_cliente: 'Esperando documentos suyos', presentado: 'Presentado a la ARS',
@@ -29,10 +30,25 @@ export async function caseDetail(box, id, { staff = false, onChange = null } = {
     const cancel = h('button', { class: 'i18-btn i18-sec', type: 'button' }, 'Cancelar mi solicitud');
     const out = h('div', { 'aria-live': 'polite' });
     cancel.addEventListener('click', async () => {
-      if (!await confirmDialog('Cancelar solicitud', '¿Cancelar esta solicitud? Esta acción no se puede deshacer.', 'Cancelar solicitud', true)) return;
-      cancel.disabled = true;
-      try { await rpc('service_case_cancel', { p_case: id, p_reason: 'Cancelada por el cliente' }); caseDetail(box, id, { onChange }); if (onChange) onChange(); }
-      catch (e) { out.replaceChildren(note(friendlyError(e), 'error')); cancel.disabled = false; }
+      // 5.48.3 · Pide el motivo real en lugar de hardcodear "Cancelada por el cliente".
+      // El motivo queda en la bitácora del caso y ayuda al equipo SOFA a entender por qué
+      // se canceló (cambio de prioridades, duplicado, resuelto por otra vía, etc.).
+      const r = await formDialog({
+        title: 'Cancelar solicitud',
+        submitLabel: 'Cancelar solicitud',
+        body: html`<p class="small">Esta acción no se puede deshacer. Explica el motivo en una o dos líneas; queda en la bitácora del caso.</p>
+          <div class="form-grid"><div class="field" style="grid-column:1/-1">
+            <label for="cs-cancel-reason">Motivo *</label>
+            <textarea id="cs-cancel-reason" name="reason" rows="3" maxlength="400" placeholder="Ej.: Ya se resolvió por otra vía · duplicado del caso XYZ · cambio de prioridades"></textarea>
+          </div></div>`,
+        onSubmit: async (d, form) => {
+          const reason = String(d.reason || '').trim();
+          if (reason.length < 5) { fieldError(form.elements.reason, 'Escribe el motivo (mínimo 5 caracteres).'); return false; }
+          await rpc('service_case_cancel', { p_case: id, p_reason: reason });
+          return true;
+        }
+      });
+      if (r) { caseDetail(box, id, { onChange }); if (onChange) onChange(); }
     });
     kids.push(h('div', { class: 'i18-bar' }, cancel), out);
   }
