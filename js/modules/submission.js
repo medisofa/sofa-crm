@@ -346,16 +346,55 @@ export async function render(main, ctx) {
     $('#ecfBtn', box)?.addEventListener('click', async () => {   // 1.7 · B4
       const invoiceForm=$('#ff',box);
       if(invoiceForm) pendingInvoice={invoice_date:invoiceForm.invoice_date.value,notes:invoiceForm.notes.value};
-      const { formDialog, opt: o2 } = await import('../utils/ui.js'); const { setSubmissionEcf, getFiscal: gf } = await import('../services/claims.js');
+      const { formDialog, opt: o2 } = await import('../utils/ui.js'); const { setSubmissionEcf, getFiscal: gf, ncfDuplicates } = await import('../services/claims.js');
       const cur = await gf(id).catch(() => ({}));
       const proposedNcf=/^E/i.test(invoiceForm?.ncf.value || '')?invoiceForm.ncf.value.trim().toUpperCase():cur.ncf;
+      // 5.49 · Lookup de duplicados: muestra qué otro(s) lote(s) del cliente ya tienen ese NCF,
+      // en lugar de solo decir "ya está usado" al guardar. El backend limita a 10 resultados.
+      const renderDups = (box, dups) => {
+        if (!dups || !dups.length) { paint(box, html``); return; }
+        paint(box, html`<div class="note bad" style="margin-top:12px" role="alert">
+          <b>Este e-NCF ya está en otro lote del cliente:</b>
+          <ul style="margin:8px 0 0;padding-left:18px">
+            ${dups.map((d) => html`<li style="margin:4px 0">
+              <a href="#/radicaciones/${d.id}" target="_blank" rel="noopener"><b class="mono">${d.folio}</b></a>
+              · ${d.ars_name || 'Sin ARS'}
+              · <span class="pill">${d.status_label || d.status}</span>
+              ${d.invoice_date ? html` · factura ${date(d.invoice_date)}` : ''}
+              ${d.ecf_signed_on ? html` · e-CF firmado ${date(d.ecf_signed_on)}` : ''}
+            </li>`)}
+          </ul>
+          <p class="small" style="margin:8px 0 0">Cambie el e-NCF o rectifique el lote enlazado. El guardado será rechazado mientras haya duplicado.</p>
+        </div>`);
+      };
+      let lookupToken = 0;
+      const lookup = async (ncf, dupsBox) => {
+        const myToken = ++lookupToken;
+        if (!/^E\d{12}$/.test(ncf)) { renderDups(dupsBox, []); return; }
+        try {
+          const dups = await ncfDuplicates(id, ncf);
+          if (myToken !== lookupToken) return;   // llegó resultado viejo tras otro cambio
+          renderDups(dupsBox, dups);
+        } catch { /* silencioso: no bloquear al usuario si el lookup falla */ }
+      };
       try {
         const ok = await formDialog({ title: 'Factura electrónica (e-CF) del lote', submitLabel: 'Guardar e-CF',
           body: html`<p class="small">Datos del e-CF que el sistema de facturación del médico emitió para la ARS (factura de crédito fiscal electrónica).</p>
             <div class="form-grid"><div class="field"><label for="ec_n">e-NCF *</label><input id="ec_n" name="ncf" maxlength="13" placeholder="E310000000001" value="${/^E/.test(proposedNcf || '') ? proposedNcf : ''}"><span class="hint">E + 12 dígitos (ej. E31, E45)</span></div>
             <div class="field"><label for="ec_c">Código de seguridad *</label><input id="ec_c" name="code" maxlength="6" value="${cur.ecf_security_code || ''}"><span class="hint">6 caracteres impresos con el QR</span></div>
             <div class="field"><label for="ec_f">Fecha de firma *</label><input id="ec_f" name="signed" type="date" max="${todayISO()}" value="${cur.ecf_signed_on || ''}"></div>
-            <div class="field"><label for="ec_s">Estado en la DGII *</label><select id="ec_s" name="status">${Object.entries(ECF_DGII).map(([k, [l]]) => o2(k, l, cur.ecf_dgii_status || 'en_proceso'))}</select><span class="hint">Según la consulta en el portal de su proveedor o de la DGII</span></div></div>`,
+            <div class="field"><label for="ec_s">Estado en la DGII *</label><select id="ec_s" name="status">${Object.entries(ECF_DGII).map(([k, [l]]) => o2(k, l, cur.ecf_dgii_status || 'en_proceso'))}</select><span class="hint">Según la consulta en el portal de su proveedor o de la DGII</span></div></div>
+            <div id="ec_dups" aria-live="polite"></div>`,
+          onOpen: (form) => {
+            const input = form.elements.ncf;
+            const dupsBox = form.querySelector('#ec_dups');
+            if (!input || !dupsBox) return;
+            let t = null;
+            const trigger = () => { clearTimeout(t); t = setTimeout(() => lookup(input.value.trim().toUpperCase(), dupsBox), 350); };
+            input.addEventListener('input', trigger);
+            input.addEventListener('blur', () => lookup(input.value.trim().toUpperCase(), dupsBox));
+            if (input.value) lookup(input.value.trim().toUpperCase(), dupsBox);   // pre-llenado desde cur.ncf
+          },
           onSubmit: async (d, form) => {
             const n = (d.ncf || '').trim().toUpperCase();
             if (!/^E\d{12}$/.test(n)) { fieldError(form.elements.ncf, 'E + 12 dígitos (ej. E31, E45)'); return false; }
