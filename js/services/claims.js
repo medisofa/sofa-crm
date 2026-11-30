@@ -241,6 +241,12 @@ export async function submissionClaimMoney(id) {
 
 // ---- 1.7 · B4: e-CF del lote y preparación e-CF del cliente
 export async function setSubmissionEcf(id, v) { must(await sb().rpc('set_submission_ecf', { p_submission: id, p_ncf: v.ncf, p_security_code: v.code, p_signed_on: v.signed, p_dgii_status: v.status })); return true; }
+/** 5.49 · Busca otros lotes del mismo cliente que ya usen un e-NCF.
+ *  Devuelve array vacío si no hay coincidencia o si el NCF aún no es válido. */
+export async function ncfDuplicates(submissionId, ncf) {
+  const { data, error } = await sb().rpc('ncf_duplicates', { p_submission: submissionId, p_ncf: ncf });
+  if (error) throw error; return data || [];
+}
 export async function setClientEcf(orgId, v) { must(await sb().rpc('set_client_ecf', { p_org: orgId, p_status: v.status, p_provider: v.provider || null, p_required_from: v.from, p_ready_on: v.ready || null })); return true; }
 export async function ecfReadiness({ realOnly = false } = {}) {
   let q = sb().from('v_ecf_readiness').select('id, legal_name, ecf_status, ecf_required_from, days_left, ecf_provider, open_submissions');
