@@ -459,7 +459,11 @@ async function renderStaff(root, context) {
     if (selectedId) sel.value = selectedId;
     return sel;
   }
-  const field = (label, el) => h('label', {}, label, el);
+  // 5.49 · Fix TDZ: debe ser function (hoisted), no const flecha.
+  // showTab() en línea ~440 corre tabRecibidos()/tabNuevo()/etc. ANTES de llegar
+  // aquí, y esas pestañas usan field(...) desde drawDraft y otros helpers.
+  // Con const, JavaScript explotaba con "Cannot access 'field' before initialization".
+  function field(label, el) { return h('label', {}, label, el); }
 
   /* ── Vista de detalle de borrador (compartida entre Nuevo y Borradores) ── */
   function drawDraft(r, container) {
