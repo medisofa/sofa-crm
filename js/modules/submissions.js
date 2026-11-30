@@ -41,21 +41,56 @@ export async function render(main, ctx) {
   }).catch((e) => paint($('#k', main), html`<div class="note bad">${friendlyError(e)}</div>`));
 
   const list = $('#l', main);
+  // 5.49 · Tabla rediseñada: cada fila es UN LOTE (no una reclamación).
+  //   · ARS prominente (era secundaria y la pill "Sin código" la tapaba).
+  //   · "Reclamaciones" = conteo real de líneas del lote (antes "Servicios" con "—").
+  //   · Factura = NCF + fecha de emisión (antes no estaba en la lista).
+  //   · Recibido = fecha en que la ARS recibió el lote + nº de acuse (antes solo
+  //     estaba en un subtexto del estado).
+  //   · Se quita "Expediente" (docs_pct era confuso en la lista; vive en el detalle).
+  //   · Prestador baja a subtexto bajo el folio: una fila sigue siendo un lote,
+  //     no un prestador.
   const load = () => loadInto(list, () => listSubmissions({ ...st, size: CONFIG.PAGE_SIZE, realOnly: staff }), ({ data, count }) => html`
-    <div class="table-wrap"><table class="t cards"><thead><tr><th>Radicación</th><th>Prestador</th><th>ARS</th><th>Período</th><th class="n">Servicios</th><th class="n">Reclamado</th><th>Estado</th><th class="n">Expediente</th><th class="n">Saldo</th></tr></thead>
+    <div class="table-wrap"><table class="t cards"><thead><tr>
+      <th>Radicación</th>
+      <th>ARS</th>
+      <th>Período</th>
+      <th class="n">Reclamaciones</th>
+      <th class="n">Reclamado</th>
+      <th>Factura</th>
+      <th>Recibido</th>
+      <th>Estado</th>
+      <th class="n">Saldo</th>
+    </tr></thead>
     <tbody>${data.map((s) => {
       const [lbl, cls] = subStatus(s.display_status);
       const d = daysTo(s.payment_deadline);
+      const sinCodigo = s.provider_code_status && s.provider_code_status !== 'codificado';
       return html`<tr data-id="${s.id}" style="cursor:pointer">
-        <td data-l="Radicación"><a href="#/radicaciones/${s.id}"><b class="mono">${s.folio}</b></a>${s.sequence > 1 ? html` <span class="pill">#${s.sequence}</span>` : ''}</td>
-        <td data-l="Prestador" title="${s.provider_name}">${s.provider_name}${staff ? html`<div class="small muted">${s.client_name}</div>` : ''}</td>
-        <td data-l="ARS" title="${s.ars_name}">${s.ars_name}${s.provider_code_status !== 'codificado' ? html`<div><span class="pill bad" title="El prestador no tiene código en esta ARS">Sin código</span></div>` : ''}</td>
+        <td data-l="Radicación">
+          <a href="#/radicaciones/${s.id}"><b class="mono">${s.folio}</b></a>${s.sequence > 1 ? html` <span class="pill">#${s.sequence}</span>` : ''}
+          <div class="small muted" title="${s.provider_name}${staff && s.client_name ? ` · ${s.client_name}` : ''}">${s.provider_name}${staff && s.client_name ? html` · ${s.client_name}` : ''}</div>
+        </td>
+        <td data-l="ARS" title="${s.ars_name || ''}">
+          ${s.ars_name || html`<span class="muted">—</span>`}
+          ${sinCodigo ? html`<div><span class="pill bad" title="El prestador no tiene código en esta ARS">Prestador sin código</span></div>` : ''}
+        </td>
         <td data-l="Período">${period(s.period)}</td>
-        <td data-l="Servicios" class="n">${num(s.lines)}</td>
+        <td data-l="Reclamaciones" class="n">${s.lines ? num(s.lines) : html`<span class="muted">0</span>`}</td>
         <td data-l="Reclamado" class="n">${money(s.claimed)}</td>
-        <td data-l="Estado"><span class="pill ${cls}" title="${lbl} · ${s.display_status}">${lbl}</span>${s.submitted_on ? html`<div class="small muted">Radicada ${date(s.submitted_on)}</div>` : ''}</td>
-        <td data-l="Expediente" class="n">${s.lines ? `${s.docs_pct}%` : '—'}${s.last_total ? html`<div class="small muted">Validación ${s.last_passed}/${s.last_total}</div>` : ''}</td>
-        <td data-l="Saldo" class="n">${s.submitted_on ? money(s.balance) : '—'}${d != null && Number(s.balance) > 0 ? html`<div class="small" style="${d < 0 ? 'color:var(--bad);font-weight:600' : ''}">${d < 0 ? `Vencida hace ${-d} días` : `Vence en ${d} días`}</div>` : ''}</td></tr>`;
+        <td data-l="Factura">
+          ${s.ncf ? html`<span class="mono small">${s.ncf}</span>` : html`<span class="muted">—</span>`}
+          ${s.invoice_date ? html`<div class="small muted">${date(s.invoice_date)}</div>` : ''}
+        </td>
+        <td data-l="Recibido">
+          ${s.submitted_on ? html`${date(s.submitted_on)}` : html`<span class="muted">—</span>`}
+          ${s.ars_receipt_number ? html`<div class="small muted" title="Nº de acuse / recibido de la ARS">Acuse ${s.ars_receipt_number}</div>` : ''}
+        </td>
+        <td data-l="Estado"><span class="pill ${cls}" title="${lbl} · ${s.display_status}">${lbl}</span></td>
+        <td data-l="Saldo" class="n">
+          ${s.submitted_on ? money(s.balance) : html`<span class="muted">—</span>`}
+          ${d != null && Number(s.balance) > 0 ? html`<div class="small" style="${d < 0 ? 'color:var(--bad);font-weight:600' : ''}">${d < 0 ? `Vencida hace ${-d} días` : `Vence en ${d} días`}</div>` : ''}
+        </td></tr>`;
     })}</tbody></table></div>${pager(count, st.page)}`,
   { isEmpty: (r) => !r.data.length,
     empty: () => emptyView('Sin radicaciones', st.group === 'preparacion' ? 'No hay radicaciones en preparación.' : 'No hay radicaciones con estos filtros.',

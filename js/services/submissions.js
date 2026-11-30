@@ -12,7 +12,13 @@ export const GROUPS = {
 };
 
 const LOT_COLS = 'id, folio, period, provider_id, ars_id, plan_id, organization_id, provider_name, client_name, claimed, lines';
-const SUB_LIST_COLS = 'id, folio, sequence, status, display_status, provider_name, client_name, period, claimed, balance, payment_deadline, submitted_on, is_demo, organization_id, ars_id';
+// 5.49 · Añadidas ars_name, lines, provider_code_status, ncf, invoice_date,
+// ars_receipt_number para que la lista muestre ARS, cantidad de reclamaciones,
+// estado de codificación del prestador, factura (NCF + fecha) y fecha de recibido.
+// Antes faltaban ars_name, lines y provider_code_status, lo que causaba:
+//   · ARS en blanco con pill "Sin código" en TODAS las filas (falso positivo).
+//   · Columna "Servicios" mostrando "—" aunque el lote tuviera reclamaciones.
+const SUB_LIST_COLS = 'id, folio, sequence, status, display_status, provider_name, client_name, ars_name, provider_code_status, period, lines, claimed, balance, payment_deadline, submitted_on, ncf, invoice_date, ars_receipt_number, is_demo, organization_id, ars_id';
 /** Lotes que todavía no se han radicado, para el selector «Lote» de Reclamaciones. */
 export async function listPendingLots({ realOnly = false } = {}) {
   let query = sb().from('v_submissions').select(LOT_COLS).gt('lines', 0)
