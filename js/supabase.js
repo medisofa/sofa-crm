@@ -44,9 +44,18 @@ export function configProblem() {
  * 4.7.0 (SEG-22) · La sesión vive en sessionStorage: se borra al cerrar la pestaña o el navegador (antes quedaba en localStorage).
  * Transición: si la pantalla de ingreso (login.html) todavía la guardó en localStorage, aquí se mueve a sessionStorage una sola vez
  * y se borra de localStorage. Si el navegador no deja usar sessionStorage, la sesión queda en memoria (se pierde al recargar).
+ *
+ * 5.50.0 · Equipos de confianza: si el usuario marcó "Recordar en este equipo",
+ *   la sesión va a localStorage (persistentStorage) y sobrevive al cerrar el
+ *   navegador por 60 días. El trusted device token también vive en localStorage
+ *   bajo TRUSTED_TOKEN_KEY y viaja como header x-sofa-trusted-device en cada
+ *   request; el servidor valida con app.mfa_ok() para aceptar sesión AAL1 como
+ *   si fuera AAL2 cuando el token es válido.
  */
 const AUTH_KEY = 'sofa-auth';
+export const TRUSTED_TOKEN_KEY = 'sofa-trusted-device';
 const memoria = new Map();
+
 export const sesionStorage = {
   getItem(k) {
     try {
@@ -70,6 +79,53 @@ export const sesionStorage = {
   }
 };
 
+/** 5.50.0 · Storage que SIEMPRE usa localStorage. Se usa cuando el usuario marcó
+ *  "Recordar en este equipo": la sesión sobrevive al cerrar el navegador. */
+export const persistentStorage = {
+  getItem(k) { try { return window.localStorage.getItem(k); } catch (_) { return memoria.has(k) ? memoria.get(k) : null; } },
+  setItem(k, v) { try { window.localStorage.setItem(k, v); try { window.sessionStorage.removeItem(k); } catch (_) {} } catch (_) { memoria.set(k, v); } },
+  removeItem(k) { memoria.delete(k); try { window.localStorage.removeItem(k); } catch (_) {} try { window.sessionStorage.removeItem(k); } catch (_) {} }
+};
+
+/** Lee el token del trusted device actual (null si este equipo no es de confianza). */
+export function trustedToken() {
+  try { return window.localStorage.getItem(TRUSTED_TOKEN_KEY); } catch (_) { return null; }
+}
+
+/** Guarda el token del trusted device y migra la sesión de Supabase de
+ *  sessionStorage a localStorage para que sobreviva al cerrar el navegador.
+ *  Debe llamarse ANTES de recrear el cliente (location.reload). */
+export function promoteSessionToPersistent(token) {
+  try {
+    window.localStorage.setItem(TRUSTED_TOKEN_KEY, token);
+    // Migrar la sesión Supabase viva (sessionStorage) a localStorage.
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
+      if (k === AUTH_KEY || (k && k.startsWith(AUTH_KEY + '-'))) {
+        const v = window.sessionStorage.getItem(k);
+        if (v != null) window.localStorage.setItem(k, v);
+      }
+    }
+    // Y limpiar el sessionStorage después de copiar (idempotente al reload).
+    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+      const k = window.sessionStorage.key(i);
+      if (k === AUTH_KEY || (k && k.startsWith(AUTH_KEY + '-'))) window.sessionStorage.removeItem(k);
+    }
+  } catch (_) { /* privacy mode: el servidor igual conoce el device, el reload lo descubrirá */ }
+}
+
+/** Borra el estado local de confianza en este equipo. La fila en trusted_devices
+ *  debe revocarse con revokeTrustedDevice(id) por separado (RPC). */
+export function clearTrustedDevice() {
+  try { window.localStorage.removeItem(TRUSTED_TOKEN_KEY); } catch (_) {}
+  try {
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (k === AUTH_KEY || (k && k.startsWith(AUTH_KEY + '-'))) window.localStorage.removeItem(k);
+    }
+  } catch (_) {}
+}
+
 let client = null;
 /** Cliente único de Supabase (null si la configuración no es válida). */
 export function sb() {
@@ -78,9 +134,13 @@ export function sb() {
   if (!window.supabase || typeof window.supabase.createClient !== 'function') {
     throw new Error('No se cargó la librería de Supabase (vendor/supabase-js).');
   }
+  const token = trustedToken();
+  const storage = token ? persistentStorage : sesionStorage;
+  const headers = { 'x-sofa-client': `web/${APP_VERSION}` };
+  if (token) headers['x-sofa-trusted-device'] = token;
   client = window.supabase.createClient(projectUrl(), publishableKey(), {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: AUTH_KEY, storage: sesionStorage },
-    global: { headers: { 'x-sofa-client': `web/${APP_VERSION}` } }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: AUTH_KEY, storage },
+    global: { headers }
   });
   return client;
 }

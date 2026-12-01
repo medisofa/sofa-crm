@@ -69,6 +69,13 @@ function loginView(message) {
     <form id="f" novalidate>
       <div class="field"><label for="email">Correo electrónico</label><input id="email" type="email" autocomplete="username" inputmode="email" required></div>
       ${pwField('password', 'Contraseña', 'current-password')}
+      <label class="field chk" style="display:flex;gap:8px;align-items:flex-start;margin-top:4px;cursor:pointer">
+        <input type="checkbox" id="trust" style="margin-top:3px">
+        <span style="font-size:13px;line-height:1.4;color:var(--muted,#5b6674)">
+          <b style="color:var(--fg,#1d2733)">Confiar en este equipo (60 días)</b><br>
+          No vuelvas a pedirme la verificación en dos pasos ni cerrar sesión en este dispositivo. Solo marca si es tu equipo personal.
+        </span>
+      </label>
       <div id="msg" aria-live="assertive"></div>
       <button class="btn primary block" type="submit">Entrar</button>
     </form>
@@ -79,10 +86,18 @@ function loginView(message) {
   $('#forgot').onclick = () => forgotView($('#email').value);
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
-    const email = $('#email'), pw = $('#password');
+    const email = $('#email'), pw = $('#password'), trust = $('#trust');
     fieldError(email, isEmail(email.value) ? null : 'Escribe un correo válido.');
     fieldError(pw, pw.value ? null : 'Escribe tu contraseña.');
     if (!isEmail(email.value) || !pw.value) return;
+    // 5.50.0 · Guardar la intención de confiar en el equipo. Si el usuario completa MFA
+    // después (en entrada-mfa.js), ahí se consume este flag para registrar el dispositivo
+    // y migrar la sesión a localStorage. Si no completa MFA, la intent queda en
+    // sessionStorage y se pierde al cerrar el navegador: no hace daño.
+    try {
+      if (trust?.checked) window.sessionStorage.setItem('sofa-intent-trust', '1');
+      else window.sessionStorage.removeItem('sofa-intent-trust');
+    } catch (_) { /* privacy mode: no pasa nada, no se marca el equipo */ }
     await busy(e.submitter || $('#f button[type=submit]'), async () => {
       const { error } = await sb().auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
       if (error) { render($('#msg'), note('bad', friendlyError(error))); pw.select(); return; }

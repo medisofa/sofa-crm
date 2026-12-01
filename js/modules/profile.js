@@ -2,6 +2,8 @@
 import { html, render as paint, $ } from '../utils/dom.js';
 import { toast, friendlyError, busy, fieldError, loadInto, confirmDialog } from '../utils/ui.js';
 import { getProfile, updateProfile, myRecentProfileChanges, ackProfileChanges } from '../services/admin.js';
+import { listMyTrustedDevices, revokeTrustedDevice, revokeAllMyTrustedDevices, renameTrustedDevice } from '../services/auth-devices.js';
+import { clearTrustedDevice } from '../supabase.js';
 import { passwordProblem, isPhone } from '../utils/validation.js';
 import { signOut } from '../auth.js';
 import { dateTime } from '../utils/formatters.js';
@@ -25,6 +27,10 @@ export async function render(main, ctx) {
         <div class="list">${ctx.memberships.map((m) => html`<div class="li"><div class="b"><div class="t1">${m.organization}</div><div class="t2">${m.role_name}</div></div>${m.organization_id === ctx.membership.organization_id ? html`<span class="pill ok">Activa</span>` : ''}</div>`)}</div></div>
       <div class="card"><h2>Sesiones</h2><p class="sub">Sesión actual iniciada ${dateTime(ctx.session.user.last_sign_in_at)}.</p>
         <button class="btn danger" id="outAll">Cerrar sesión en todos los dispositivos</button></div>
+      <div class="card" style="grid-column:1/-1"><h2>Equipos de confianza</h2>
+        <p class="sub">Dispositivos donde marcaste «Confiar en este equipo» al iniciar sesión. En ellos, SOFA no te pide el código de verificación en dos pasos durante 60 días. Revoca el acceso de cualquier equipo que ya no uses.</p>
+        <div id="trustedDevices" aria-live="polite"></div>
+      </div>
     </div>`);
 
   // 5.35.10 · Aviso cuando otra persona (Super Admin) editó tu perfil desde la última vez que lo marcaste como visto.
@@ -62,12 +68,90 @@ export async function render(main, ctx) {
     await busy(e.submitter, async () => {
       const { error } = await ctx.sb.auth.updateUser({ password: a.value });
       if (error) { toast(friendlyError(error), 'bad'); return; }
-      a.value = ''; b.value = ''; toast('Contraseña actualizada', 'ok');
+      a.value = ''; b.value = '';
+      // 5.50.0 · Al cambiar la contraseña, se revocan todos los equipos de confianza.
+      // Si alguien había comprometido un token de dispositivo, la ventana se cierra con
+      // el cambio de contraseña. Best-effort: si falla, igual muestra "actualizada".
+      try { await revokeAllMyTrustedDevices('password_changed'); clearTrustedDevice(); await drawTrustedDevices(); }
+      catch (_) { /* silencioso: el cambio ya fue exitoso */ }
+      toast('Contraseña actualizada', 'ok');
     });
   });
   $('#outAll', main).addEventListener('click', async () => {
     if (!await confirmDialog('Cerrar sesión en todos los dispositivos', 'Esto cerrará tu sesión en todos los navegadores y dispositivos donde la tengas abierta. Tendrás que volver a iniciar sesión. ¿Continuar?', 'Cerrar en todos', true)) return;
+    // 5.50.0 · Al cerrar sesión global, también se revocan todos los equipos de confianza.
+    try { await revokeAllMyTrustedDevices('user_signout_all'); clearTrustedDevice(); }
+    catch (_) { /* seguimos con el signOut igual */ }
     signOut('salida', 'global');
+  });
+
+  // 5.50.0 · Equipos de confianza
+  const trustedBox = $('#trustedDevices', main);
+  const fmtAgent = (ua) => {
+    if (!ua) return 'navegador desconocido';
+    const m = ua.match(/\(([^)]+)\)/);
+    const platform = m ? m[1].split(';')[0].trim() : '';
+    const browser = /Chrome\/([\d.]+)/.test(ua) ? 'Chrome' :
+                    /Safari\//.test(ua) && !/Chrome/.test(ua) ? 'Safari' :
+                    /Firefox\/([\d.]+)/.test(ua) ? 'Firefox' :
+                    /Edg\//.test(ua) ? 'Edge' : 'navegador';
+    return `${platform ? platform + ' · ' : ''}${browser}`;
+  };
+  async function drawTrustedDevices() {
+    await loadInto(trustedBox, () => listMyTrustedDevices(), (rows) => {
+      if (!rows.length) return html`<p class="small muted">Este equipo no está marcado como de confianza. La próxima vez que inicies sesión, marca la casilla «Confiar en este equipo» tras verificar el código en dos pasos.</p>`;
+      return html`<div class="list">${rows.map((d) => html`<div class="li" data-id="${d.id}">
+        <div class="b">
+          <div class="t1">${d.label || fmtAgent(d.user_agent)} ${d.is_current ? html`<span class="pill ok">Este equipo</span>` : ''}</div>
+          <div class="t2 small muted">Registrado ${dateTime(d.created_at)} · Último uso ${dateTime(d.last_seen_at)} · Expira en ${d.days_left} día${d.days_left === 1 ? '' : 's'}</div>
+        </div>
+        <div class="row-actions" style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn sm" data-rename="${d.id}" data-label="${d.label || ''}" type="button">Renombrar</button>
+          <button class="btn sm danger" data-revoke="${d.id}" data-current="${d.is_current}" type="button">Revocar</button>
+        </div>
+      </div>`)}
+      <div style="margin-top:12px">
+        <button class="btn danger sm" id="revokeAllTrust" type="button">Revocar todos los equipos de confianza</button>
+      </div>`;
+    }, { isEmpty: () => false, empty: null });
+  }
+  await drawTrustedDevices();
+  trustedBox.addEventListener('click', async (e) => {
+    const rev = e.target.closest('[data-revoke]');
+    if (rev) {
+      const id = rev.dataset.revoke;
+      const isCurrent = rev.dataset.current === 'true';
+      const msg = isCurrent
+        ? 'Vas a revocar ESTE equipo. Al cerrar o recargar la página, deberás volver a iniciar sesión y verificar en dos pasos. ¿Continuar?'
+        : '¿Revocar este equipo? La próxima vez que inicie sesión desde allí, SOFA le pedirá la verificación en dos pasos.';
+      if (!await confirmDialog('Revocar equipo de confianza', msg, 'Revocar', true)) return;
+      try {
+        await revokeTrustedDevice(id);
+        if (isCurrent) clearTrustedDevice();
+        await drawTrustedDevices();
+        toast('Equipo revocado', 'ok');
+      } catch (err) { toast(friendlyError(err), 'bad'); }
+      return;
+    }
+    const ren = e.target.closest('[data-rename]');
+    if (ren) {
+      const id = ren.dataset.rename;
+      const actual = ren.dataset.label || '';
+      const nuevo = window.prompt('Nombre para este equipo (máx. 80 caracteres):', actual);
+      if (nuevo == null) return;
+      try { await renameTrustedDevice(id, nuevo.slice(0, 80)); await drawTrustedDevices(); toast('Nombre guardado', 'ok'); }
+      catch (err) { toast(friendlyError(err), 'bad'); }
+      return;
+    }
+    if (e.target.id === 'revokeAllTrust') {
+      if (!await confirmDialog('Revocar todos los equipos de confianza', 'Todos los equipos marcados como de confianza perderán ese privilegio. La próxima vez que inicies sesión desde cualquiera de ellos, SOFA pedirá verificación en dos pasos. ¿Continuar?', 'Revocar todos', true)) return;
+      try {
+        const n = await revokeAllMyTrustedDevices('user_revoke_all_from_profile');
+        clearTrustedDevice();
+        await drawTrustedDevices();
+        toast(`${n} equipo${n === 1 ? '' : 's'} revocado${n === 1 ? '' : 's'}`, 'ok');
+      } catch (err) { toast(friendlyError(err), 'bad'); }
+    }
   });
 }
 
