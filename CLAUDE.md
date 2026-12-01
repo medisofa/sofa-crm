@@ -91,3 +91,16 @@ repo no tiene un test runner formal: la verificación es manual y debe quedar ex
   `select('*')`. Definir la lista de columnas como constante de módulo (`const ENTITY_LIST_COLS = '...'`)
   cuando la misma proyección se reutiliza en más de una función. Antes de editar, leer todos los módulos
   consumidores para verificar qué propiedades acceden realmente (PR #122).
+- **Bump de versión en todo PR con cambios de frontend.** SOFA se sirve como static site desde GitHub
+  Pages, protegido por un Service Worker (`sw.js`) y por cache-busting con query params en `index.html`.
+  Si un PR toca cualquier `.js` o `.css` de cliente **y no bumpea versión**, el CDN de GitHub Pages
+  (Fastly) sigue sirviendo la copia cacheada del archivo anterior, y el Service Worker no detecta cambio
+  en sí mismo (byte-idéntico) y no se re-instala → los usuarios ven el código viejo aunque el deploy haya
+  corrido con éxito. Pasó en los PRs #224, #225, #226 (fase 1/fase 2 de notificaciones + fix Hospital +
+  rediseño Radicaciones). Para evitarlo, todo PR de frontend debe actualizar los tres sitios a la nueva
+  versión semver (minor al añadir feature, patch al arreglar bug):
+    - `js/version.js` → `APP_VERSION`
+    - `sw.js` → `VERSION` (con prefijo `sofa-shell-`)
+    - `index.html` → todos los `?v=X.Y.Z` de los `<link rel="stylesheet">` y del `<script src="js/app.js">`
+  Mantener los tres **en el mismo número**. El resto de archivos JS no necesita cambio manual: el
+  Service Worker les añade `?sofa_v=<APP_VERSION>` automáticamente al fetch.
