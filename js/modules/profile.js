@@ -4,6 +4,7 @@ import { toast, friendlyError, busy, fieldError, loadInto, confirmDialog } from 
 import { getProfile, updateProfile, myRecentProfileChanges, ackProfileChanges } from '../services/admin.js';
 import { listMyTrustedDevices, revokeTrustedDevice, revokeAllMyTrustedDevices, renameTrustedDevice } from '../services/auth-devices.js';
 import { clearTrustedDevice } from '../supabase.js';
+import { describeDevice } from '../utils/user-agent.js';
 import { passwordProblem, isPhone } from '../utils/validation.js';
 import { signOut } from '../auth.js';
 import { dateTime } from '../utils/formatters.js';
@@ -85,24 +86,14 @@ export async function render(main, ctx) {
     signOut('salida', 'global');
   });
 
-  // 5.50.0 · Equipos de confianza
+  // 5.50.0 · Equipos de confianza (5.52.0 · fallback usa describeDevice unificado)
   const trustedBox = $('#trustedDevices', main);
-  const fmtAgent = (ua) => {
-    if (!ua) return 'navegador desconocido';
-    const m = ua.match(/\(([^)]+)\)/);
-    const platform = m ? m[1].split(';')[0].trim() : '';
-    const browser = /Chrome\/([\d.]+)/.test(ua) ? 'Chrome' :
-                    /Safari\//.test(ua) && !/Chrome/.test(ua) ? 'Safari' :
-                    /Firefox\/([\d.]+)/.test(ua) ? 'Firefox' :
-                    /Edg\//.test(ua) ? 'Edge' : 'navegador';
-    return `${platform ? platform + ' · ' : ''}${browser}`;
-  };
   async function drawTrustedDevices() {
     await loadInto(trustedBox, () => listMyTrustedDevices(), (rows) => {
       if (!rows.length) return html`<p class="small muted">Este equipo no está marcado como de confianza. La próxima vez que inicies sesión, marca la casilla «Confiar en este equipo» tras verificar el código en dos pasos.</p>`;
       return html`<div class="list">${rows.map((d) => html`<div class="li" data-id="${d.id}">
         <div class="b">
-          <div class="t1">${d.label || fmtAgent(d.user_agent)} ${d.is_current ? html`<span class="pill ok">Este equipo</span>` : ''}</div>
+          <div class="t1">${d.label || describeDevice(d.user_agent)} ${d.is_current ? html`<span class="pill ok">Este equipo</span>` : ''}</div>
           <div class="t2 small muted">Registrado ${dateTime(d.created_at)} · Último uso ${dateTime(d.last_seen_at)} · Expira en ${d.days_left} día${d.days_left === 1 ? '' : 's'}</div>
         </div>
         <div class="row-actions" style="display:flex;gap:6px;flex-wrap:wrap">

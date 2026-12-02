@@ -59,11 +59,12 @@ export async function pedirCodigo(app, { onSalir }) {
     try { window.sessionStorage.removeItem('sofa-intent-trust'); } catch (_) { /* ignore */ }
     if (quiereConfiar) {
       try {
-        const [{ registerTrustedDevice }, { promoteSessionToPersistent }] = await Promise.all([
+        const [{ registerTrustedDevice }, { promoteSessionToPersistent }, { describeDevice }] = await Promise.all([
           import('../services/auth-devices.js'),
           import('../supabase.js'),
+          import('../utils/user-agent.js'),
         ]);
-        const label = `${navigator.platform || 'Equipo'} · ${navigator.userAgent?.split(') ')[0]?.split('(')[1] || 'Navegador'}`.slice(0, 80);
+        const label = describeDevice(navigator.userAgent).slice(0, 80);
         const row = await registerTrustedDevice(label, navigator.userAgent);
         if (row?.device_token) promoteSessionToPersistent(row.device_token);
       } catch (e) { console.warn('SOFA · no se pudo registrar equipo de confianza', e); }
