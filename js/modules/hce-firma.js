@@ -1,0 +1,306 @@
+/** SOFA · 5.56.0 · HCE · Firma médico-legal del encuentro.
+ *
+ *  Pantalla focalizada para el médico: toma una cita (appointment_id) desde el
+ *  hash ("#/firmar-encuentro/<id>"), carga el feed de encuentros del paciente
+ *  desde v_encounter_feed, muestra el formulario SOAP y firma el encuentro
+ *  llamando a sign_encounter(). La firma es inmutable (trigger de BD) y el
+ *  SHA se calcula server-side.
+ *
+ *  Compatibilidad: módulo nuevo, no toca historia-clinica.js ni sus flujos.
+ *  Solo el médico asignado (provider_id = auth.uid()) puede firmar (RPC
+ *  server-side lo valida; la UI también esconde el botón si no aplica).
+ *
+ *  Siguiente iteración: encadenar con capture_claim al firmar para encolar
+ *  la reclamación. Este PR entrega solo el flujo de firma.
+ */
+import { sb } from '../supabase.js';
+import { encounterFeedByPatient, signEncounter, getAppointment } from '../services/consultorio.js';
+import { toast, friendlyError } from '../utils/ui.js';
+
+const fmtDate = (iso) => iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const fmtTime = (hms) => hms ? hms.slice(0, 5) : '';
+const fmtTs = (iso) => iso ? new Date(iso).toLocaleString('es-DO', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const shortSha = (sha) => sha ? `${sha.slice(0, 7)}…${sha.slice(-4)}` : '—';
+
+/** CSS encapsulado. Se inyecta una sola vez. */
+function ensureStyles() {
+  if (document.getElementById('hce-firma-css')) return;
+  const style = document.createElement('style');
+  style.id = 'hce-firma-css';
+  style.textContent = `
+    .hfw{display:flex;flex-direction:column;gap:14px;max-width:960px;margin:0 auto}
+    .hfw h2{margin:0}
+    .hfw .hf-sub{color:var(--muted,#5b6674);font-size:13px;margin-top:4px}
+    .hf-card{background:var(--card,#fff);border:1px solid var(--border,#e4e6e0);border-radius:12px;padding:16px 18px;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+    .hf-pat{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    .hf-pat .av{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--primary,#1f6feb),#7c3aed);color:#fff;display:grid;place-items:center;font-weight:700;font-size:16px}
+    .hf-pat .pname{font-weight:600;font-size:15px}
+    .hf-pat .pmeta{color:var(--muted,#5b6674);font-size:12px;margin-top:2px}
+    .hf-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:500}
+    .hf-pill.ok{background:#dff5e6;color:#0f9d58}
+    .hf-pill.warn{background:#fff4e0;color:#d97706}
+    .hf-pill.brand{background:#e6f0ff;color:#1f6feb}
+    .hf-dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;opacity:.8}
+    .hf-soap{display:grid;grid-template-columns:100px 1fr;gap:12px 14px;align-items:start}
+    @media (max-width: 640px){.hf-soap{grid-template-columns:1fr;gap:4px 0}.hf-soap label{padding-top:8px}}
+    .hf-soap label{font-weight:600;color:var(--muted,#5b6674);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:10px}
+    .hf-soap textarea{width:100%;min-height:76px;border:1px solid var(--border,#e4e6e0);border-radius:8px;padding:10px 12px;font:inherit;font-size:13px;resize:vertical;background:var(--bg,#fff);color:inherit;box-sizing:border-box}
+    .hf-soap textarea:focus{outline:2px solid var(--primary,#1f6feb);outline-offset:-1px}
+    .hf-soap input[type=text]{width:100%;border:1px solid var(--border,#e4e6e0);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;box-sizing:border-box}
+    .hf-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;flex-wrap:wrap}
+    .hf-btn{all:unset;cursor:pointer;padding:9px 18px;border-radius:8px;font-weight:500;font-size:13px;background:var(--primary,#1f6feb);color:#fff;transition:background 120ms}
+    .hf-btn:hover{background:#1557c0}
+    .hf-btn:disabled{background:#8ab0e8;cursor:not-allowed}
+    .hf-btn.sec{background:transparent;color:var(--primary,#1f6feb);border:1px solid var(--border,#e4e6e0)}
+    .hf-btn.sec:hover{background:#e6f0ff}
+    .hf-signed-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#dff5e6;color:#0f9d58;border-radius:8px;font-size:13px;font-weight:500;flex-wrap:wrap}
+    .hf-signed-bar code{background:rgba(0,0,0,.06);padding:1px 6px;border-radius:4px;font-size:11px;color:inherit}
+    .hf-feed{display:flex;flex-direction:column;gap:8px}
+    .hf-feed-item{padding:10px 12px;border:1px solid var(--border,#e4e6e0);border-left:3px solid #d1d5db;border-radius:8px;font-size:12px}
+    .hf-feed-item.signed{border-left-color:#0f9d58}
+    .hf-feed-item .ft{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .hf-feed-item .fm{color:var(--muted,#5b6674);margin-top:4px}
+    .hf-err{background:#fdecea;color:#c0392b;padding:10px 14px;border-radius:8px;font-size:13px}
+    .hf-muted{color:var(--muted,#5b6674);font-size:12px}
+  `;
+  document.head.appendChild(style);
+}
+
+/** Parsea el appointment_id del hash. Acepta "#/firmar-encuentro/<uuid>". */
+function appointmentFromHash() {
+  const h = String(location.hash || '').replace(/^#\/?/, '');
+  const parts = h.split('/');
+  return parts[1] || null;
+}
+
+/** Render principal. @param {HTMLElement} root @param {{role?:string}} [ctx] */
+export async function render(root, ctx = {}) {
+  ensureStyles();
+  root.replaceChildren();
+  const w = document.createElement('div');
+  w.className = 'hfw';
+  w.innerHTML = '<h2>Firmar encuentro</h2><div class="hf-sub">Cadena de custodia médico-legal. Una vez firmado, el SOAP queda inmutable.</div>';
+  root.appendChild(w);
+
+  const apptId = appointmentFromHash();
+  if (!apptId) {
+    w.appendChild(renderErr('Ruta incompleta. Acceda desde la cita en la agenda (p. ej. #/firmar-encuentro/<id>).'));
+    return;
+  }
+
+  let appt;
+  try { appt = await getAppointment(apptId); }
+  catch (e) { w.appendChild(renderErr(friendlyError(e))); return; }
+  if (!appt) { w.appendChild(renderErr('Cita no encontrada o sin acceso.')); return; }
+
+  const { data: me } = await sb().auth.getUser();
+  const myUid = me?.user?.id || null;
+  const isMine = myUid && appt.provider_id === myUid;
+
+  w.appendChild(renderPatient(appt));
+
+  if (appt.signed_at) {
+    w.appendChild(renderSignedBanner(appt));
+    w.appendChild(renderReadOnlySoap(appt.clinical_json || {}));
+  } else if (!isMine) {
+    w.appendChild(renderErr('Solo el médico asignado a este encuentro puede firmarlo.'));
+    w.appendChild(renderReadOnlySoap(appt.clinical_json || {}));
+  } else {
+    w.appendChild(renderSoapForm(appt, async (soap) => {
+      try {
+        const res = await signEncounter(apptId, soap);
+        toast('Encuentro firmado · SHA ' + shortSha(res.signature_sha));
+        // Recargar para mostrar banner inmutable
+        render(root, ctx);
+      } catch (e) {
+        toast(friendlyError(e), 'error');
+      }
+    }));
+  }
+
+  // Feed del paciente (encuentros previos). Solo si tenemos patient_id.
+  if (appt.patient_id) {
+    try {
+      const feed = await encounterFeedByPatient(appt.patient_id);
+      w.appendChild(renderFeed(feed, apptId));
+    } catch (e) {
+      // No-crítico: el feed es contexto, no bloquea la firma.
+      console.warn('No se pudo cargar v_encounter_feed:', e);
+    }
+  }
+}
+
+function renderErr(msg) {
+  const d = document.createElement('div');
+  d.className = 'hf-err';
+  d.textContent = msg;
+  return d;
+}
+
+function renderPatient(a) {
+  const card = document.createElement('div');
+  card.className = 'hf-card';
+  const name = String(a.patient_name || 'Paciente').trim();
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join('').toUpperCase() || '·';
+  const payer = a.payer_type === 'ars' && a.ars?.name ? a.ars.name : (a.payer_type === 'privado' ? 'Privado' : 'ARS');
+  const member = a.member_number ? ` · afiliado ${a.member_number}` : '';
+  const auth = a.authorization_number ? ` · autorización ${a.authorization_number}` : '';
+  card.innerHTML = `
+    <div class="hf-pat">
+      <div class="av"></div>
+      <div style="flex:1; min-width:0;">
+        <div class="pname"></div>
+        <div class="pmeta"></div>
+      </div>
+      <div class="hf-status"></div>
+    </div>`;
+  card.querySelector('.av').textContent = initials;
+  card.querySelector('.pname').textContent = name;
+  card.querySelector('.pmeta').textContent = `${payer}${member} · ${fmtDate(a.appointment_date)} ${fmtTime(a.appointment_time)}${auth}`;
+  const status = card.querySelector('.hf-status');
+  if (a.signed_at) {
+    const p = document.createElement('span'); p.className = 'hf-pill ok';
+    p.innerHTML = '<span class="hf-dot"></span> Firmado';
+    status.appendChild(p);
+  } else {
+    const p = document.createElement('span'); p.className = 'hf-pill warn';
+    p.innerHTML = '<span class="hf-dot"></span> Pendiente de firma';
+    status.appendChild(p);
+  }
+  return card;
+}
+
+function renderSignedBanner(a) {
+  const d = document.createElement('div');
+  d.className = 'hf-signed-bar';
+  d.innerHTML = `<span>✓</span><span style="flex:1;">Firmado ${fmtTs(a.signed_at)} · SHA <code></code></span>`;
+  d.querySelector('code').textContent = shortSha(a.signature_sha);
+  return d;
+}
+
+function renderReadOnlySoap(soap) {
+  const card = document.createElement('div');
+  card.className = 'hf-card';
+  card.innerHTML = '<div class="hf-soap"></div>';
+  const g = card.querySelector('.hf-soap');
+  const sections = [
+    ['Subjetivo', soap.subjective],
+    ['Objetivo', soap.objective],
+    ['Análisis', soap.assessment],
+    ['Plan', soap.plan]
+  ];
+  for (const [label, text] of sections) {
+    const l = document.createElement('label'); l.textContent = label;
+    const p = document.createElement('div'); p.textContent = text || '—';
+    p.style.whiteSpace = 'pre-wrap';
+    p.style.fontSize = '13px';
+    p.style.paddingTop = '10px';
+    g.append(l, p);
+  }
+  if (Array.isArray(soap.diagnoses) && soap.diagnoses.length) {
+    const l = document.createElement('label'); l.textContent = 'Diagnósticos';
+    const p = document.createElement('div');
+    p.style.paddingTop = '10px';
+    for (const code of soap.diagnoses) {
+      const t = document.createElement('code');
+      t.textContent = code;
+      t.style.cssText = 'background:#f0f2f8;padding:2px 8px;border-radius:4px;font-size:11px;margin-right:6px;';
+      p.appendChild(t);
+    }
+    g.append(l, p);
+  }
+  return card;
+}
+
+function renderSoapForm(a, onSign) {
+  const card = document.createElement('div');
+  card.className = 'hf-card';
+  const seed = a.clinical_json || {};
+  card.innerHTML = `
+    <div class="hf-soap">
+      <label for="hf-s">Subjetivo</label>
+      <textarea id="hf-s" placeholder="Motivo de consulta, síntomas referidos, antecedentes relevantes…"></textarea>
+      <label for="hf-o">Objetivo</label>
+      <textarea id="hf-o" placeholder="Signos vitales, examen físico, hallazgos de imagen o laboratorio…"></textarea>
+      <label for="hf-a">Análisis</label>
+      <textarea id="hf-a" placeholder="Impresión diagnóstica, interpretación clínica…"></textarea>
+      <label for="hf-p">Plan</label>
+      <textarea id="hf-p" placeholder="Tratamiento, órdenes, seguimiento…"></textarea>
+      <label for="hf-dx">Diagnósticos CIE-10</label>
+      <input id="hf-dx" type="text" placeholder="Ej: I10, R00.2 (separados por coma)">
+    </div>
+    <div class="hf-actions">
+      <button class="hf-btn sec" type="button" data-act="cancel">Cancelar</button>
+      <button class="hf-btn" type="button" data-act="sign">Firmar encuentro</button>
+    </div>
+    <div class="hf-muted" style="margin-top:8px;">Al firmar: el SOAP queda inmutable y se asocia un SHA calculado en el servidor. Las correcciones médico-legales se registran como addendum.</div>
+  `;
+  const $ = (sel) => card.querySelector(sel);
+  $('#hf-s').value = seed.subjective || '';
+  $('#hf-o').value = seed.objective || '';
+  $('#hf-a').value = seed.assessment || '';
+  $('#hf-p').value = seed.plan || '';
+  if (Array.isArray(seed.diagnoses)) $('#hf-dx').value = seed.diagnoses.join(', ');
+
+  $('[data-act=cancel]').addEventListener('click', () => history.back());
+  $('[data-act=sign]').addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const subjective = $('#hf-s').value.trim();
+    const objective = $('#hf-o').value.trim();
+    const assessment = $('#hf-a').value.trim();
+    const plan = $('#hf-p').value.trim();
+    if (!subjective && !objective && !assessment && !plan) {
+      toast('El SOAP no puede estar vacío por completo.', 'error');
+      return;
+    }
+    const diagnoses = $('#hf-dx').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+    const soap = { subjective, objective, assessment, plan, diagnoses, signed_via: 'hce-firma/5.56' };
+    btn.disabled = true;
+    btn.textContent = 'Firmando…';
+    try { await onSign(soap); }
+    finally { btn.disabled = false; btn.textContent = 'Firmar encuentro'; }
+  });
+  return card;
+}
+
+function renderFeed(feed, currentId) {
+  const section = document.createElement('div');
+  section.className = 'hf-card';
+  const h3 = document.createElement('h3');
+  h3.style.cssText = 'margin:0 0 10px;font-size:14px;';
+  h3.textContent = 'Encuentros anteriores del paciente';
+  section.appendChild(h3);
+
+  const rows = (feed || []).filter(r => r.appointment_id !== currentId);
+  if (!rows.length) {
+    const m = document.createElement('div');
+    m.className = 'hf-muted';
+    m.textContent = 'No hay encuentros previos.';
+    section.appendChild(m);
+    return section;
+  }
+  const list = document.createElement('div');
+  list.className = 'hf-feed';
+  for (const r of rows.slice(0, 10)) {
+    const item = document.createElement('div');
+    item.className = 'hf-feed-item' + (r.is_signed ? ' signed' : '');
+    const dx = Array.isArray(r.clinical_json?.diagnoses) ? r.clinical_json.diagnoses.join(', ') : '';
+    item.innerHTML = `
+      <div class="ft">
+        <span><b></b> · <span class="hf-muted"></span></span>
+        <span class="hf-pill ${r.is_signed ? 'ok' : 'warn'}"><span class="hf-dot"></span> ${r.is_signed ? 'Firmado' : 'Sin firmar'}</span>
+      </div>
+      <div class="fm"></div>`;
+    item.querySelector('b').textContent = fmtDate(r.appointment_date);
+    item.querySelector('.hf-muted').textContent = r.ars_name || '—';
+    const fm = item.querySelector('.fm');
+    const parts = [];
+    if (dx) parts.push(`Dx: ${dx}`);
+    if (r.claim_folio) parts.push(`Reclamación ${r.claim_folio} · ${r.claim_status || '—'}`);
+    if (r.line_amount_dop) parts.push(`DOP ${Number(r.line_amount_dop).toLocaleString('es-DO', { minimumFractionDigits: 2 })}`);
+    fm.textContent = parts.join(' · ') || '—';
+    list.appendChild(item);
+  }
+  section.appendChild(list);
+  return section;
+}
