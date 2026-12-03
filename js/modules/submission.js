@@ -3,7 +3,8 @@ import { html, render as paint, raw, $ } from '../utils/dom.js';
 import { loadingView, emptyView, errorView, toast, friendlyError, confirmDialog, busy, fieldError, opt } from '../utils/ui.js';
 import {
   getSubmission, listLines, lineChecklist, requirements, documentTypes, lineChecks, transitionsFrom, statusHistory,
-  validateSubmission, changeStatus, updateSubmission, deleteSubmission, deleteLine, profileNames, organizationContact
+  validateSubmission, changeStatus, updateSubmission, deleteSubmission, deleteLine, profileNames, organizationContact,
+  setLegalRetention
 } from '../services/submissions.js';
 import { listDocuments, uploadDocument, openDocument, deleteDocument, fileProblem, sizeLabel } from '../services/documents.js';
 import { money, num, date, dateTime, period, todayISO } from '../utils/formatters.js';
@@ -204,7 +205,12 @@ export async function render(main, ctx) {
       <div class="kpi"><div class="l">Radicado</div><div class="v">${money(sub.claimed)}</div></div>
       <div class="kpi"><div class="l">Pagado</div><div class="v">${money(sub.paid)}</div></div>
       <div class="kpi"><div class="l">Glosado</div><div class="v">${money(sub.glosado)}</div><div class="h">${money(sub.glosa_in_dispute)} en disputa</div></div>
+      ${Number(sub.legal_retention) > 0
+        ? html`<div class="kpi"><div class="l">Retención de ley</div><div class="v">${money(sub.legal_retention)}</div><div class="h">ISR 15 % · DGII · no es saldo del cliente</div></div>`
+        : ''}
       <div class="kpi"><div class="l">Saldo</div><div class="v">${money(sub.balance)}</div><div class="h">${sub.age_days} días desde la radicación</div></div></div>
+    ${Number(sub.legal_retention) > 0 ? html`<p class="note info" style="margin-top:10px"><b>Retención de ley registrada.</b> La ARS liquidó el 85 % al prestador y el 15 % restante (${money(sub.legal_retention)}) fue retenido por ley para la DGII. No corresponde a saldo pendiente del cliente, por lo que esta radicación figura como <b>Pagada</b>.${sub.legal_retention_notes ? html` <span class="small muted">· ${sub.legal_retention_notes}</span>` : ''}</p>` : ''}
+    ${['super_admin','admin','billing'].includes(role) && Number(sub.balance) > 0 && Number(sub.paid) > 0 ? html`<div style="margin-top:8px"><button class="btn sm" id="retentionBtn" title="Marcar el saldo pendiente como retención de ley (ISR) de la ARS gubernamental">Registrar retención de ley</button></div>` : ''}
     <div class="grid two" style="margin-top:14px">
       <div class="card"><h2>Glosas · ${S.qualitySources?.glosas?.state === 'unavailable' ? 'No comprobadas' : num(glosas.length)}</h2>${S.qualitySources?.glosas?.state === 'unavailable' ? html`<p class="note warn">No comprobado: no se pudieron consultar las glosas.</p>` : glosas.length ? html`<div class="list">${glosas.map((g) => { const [gl, gc] = glosaStatus(g.status); return html`<div class="li"><div class="b"><div class="t1"><a href="#/glosas/${g.id}">${money(g.amount)} · ${g.main_reason || 'Glosa'}</a></div><div class="t2">Notificada ${date(g.notified_on)} · ${num(g.items)} servicios${g.in_dispute > 0 ? ` · ${money(g.in_dispute)} en disputa` : ''}</div></div><span class="pill ${gc}">${gl}</span></div>`; })}</div>` : html`<p class="small muted">Sin glosas.</p>`}</div>
       <div class="card"><h2>Pagos aplicados · ${S.qualitySources?.pays?.state === 'unavailable' ? 'No comprobados' : num(pays.length)}</h2>${S.qualitySources?.pays?.state === 'unavailable' ? html`<p class="note warn">No comprobado: no se pudieron consultar los pagos aplicados. No equivale a saldo sin pagos.</p>` : pays.length ? html`<div class="list">${pays.map((a) => html`<div class="li"><div class="b"><div class="t1">${money(a.amount)}</div><div class="t2">${date(a.payments?.paid_on)} · <span class="mono">${a.payments?.reference}</span></div></div></div>`)}</div>` : html`<p class="small muted">Sin pagos todavía.</p>`}</div>
@@ -513,6 +519,22 @@ export async function render(main, ctx) {
     $('#glosaBtn', box)?.addEventListener('click', async () => {
       try { const { glosaDialog } = await import('./finance-dialogs.js'); const gid = await glosaDialog(S.sub, S.lines); if (gid) { toast('Glosa registrada', 'ok'); location.hash = `#/glosas/${gid}`; } }
       catch (err) { toast(friendlyError(err), 'bad'); }
+    });
+    $('#retentionBtn', box)?.addEventListener('click', async () => {
+      const balance = Number(S.sub.balance) || 0;
+      const suggested = balance > 0 ? balance.toFixed(2) : '';
+      const notes = window.prompt(
+        `Marcar RD$ ${suggested} como retención de ley (ISR 15% de ARS gubernamental).\n` +
+        `No es saldo pendiente del cliente: el lote quedará marcado como "Pagada".\n\n` +
+        `Escriba una constancia (ARS/régimen, reglamento DGII, fecha). Deje vacío para anular.`,
+        'Retención ISR 15% ley PSS'
+      );
+      if (notes == null || notes.trim() === '') return;
+      try {
+        await setLegalRetention(id, balance, notes.trim());
+        toast('Retención de ley registrada. El lote queda marcado como pagado.', 'ok');
+        await refresh();
+      } catch (err) { toast(friendlyError(err), 'bad'); }
     });
     $('#del', box)?.addEventListener('click', async () => {
       if (!(await confirmDialog('Eliminar radicación', `Se eliminará ${S.sub.folio} con sus ${S.lines.length} servicios. Esta acción no se puede deshacer.`, 'Eliminar', true))) return;
