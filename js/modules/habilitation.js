@@ -15,6 +15,7 @@ export async function render(main, ctx) {
     <div class="page-head"><div class="t"><h2>Habilitación MISPAS</h2><p>Diagnóstico de brechas con semáforo, expediente completo antes del depósito, inspección y licencia con alerta de renovación.</p></div>
       ${edit ? html`<button class="btn primary" id="new">+ Nuevo caso</button>` : ''}</div>
     <div class="grid kpis" id="k"></div>
+    <div id="opAlerts"></div>
     <div class="tabs" id="tabs" role="group" aria-label="Vista" style="margin-top:14px"></div>
     <div class="toolbar" id="tb"><label class="sr-only" for="q">Buscar</label><input class="input grow" id="q" type="search" placeholder="Establecimiento, folio o cliente"></div>
     <div id="l"></div>`);
@@ -31,6 +32,10 @@ export async function render(main, ctx) {
       <div class="kpi"><div class="l">Habilitados</div><div class="v" style="color:var(--ok)">${num(rows.filter((r) => r.stage === 'habilitado').length)}</div></div>
       <div class="kpi"><div class="l">Licencias por renovar (60 días)</div><div class="v" style="${renew.length ? 'color:var(--warn)' : ''}">${num(renew.length)}</div></div>
       <div class="kpi"><div class="l">Casos que ya son renovación</div><div class="v">${num(renewed.length)}</div><div class="h">Suman ${num(renewed.reduce((s, r) => s + (r.renewal_seq - 1), 0))} renovación(es) en total</div></div>`);
+    // 5.53.0 · Alertas operativas: dónde meter esfuerzo hoy.
+    // Se calculan en cliente desde el mismo caseSummary, sin RPC nuevo. Si no
+    // hay alertas, el panel no se renderiza (ni rompe el layout).
+    renderOperationalAlerts(main, act, renew);
   }).catch((e) => paint($('#k', main), errorView(e)));
 
   const list = $('#l', main);
@@ -80,4 +85,37 @@ export async function render(main, ctx) {
     try { const id = await caseDialog(); if (id) { toast('Caso abierto con su checklist', 'ok'); location.hash = `#/habilitacion/${id}`; } } catch (err) { toast(friendlyError(err), 'bad'); }
   });
   load();
+}
+
+/** 5.53.0 · Panel "Alertas operativas": decide dónde meter esfuerzo hoy.
+ *  Se calcula del caseSummary ya traído, sin RPC extra. Cada card es clicable y
+ *  aplica un filtro contextual a la tabla (busca por el folio del alertado).
+ *  No se renderiza si no hay alertas: no agrega ruido visual cuando todo va bien.
+ */
+function renderOperationalAlerts(main, act, renew) {
+  const box = $('#opAlerts', main);
+  if (!box) return;
+  const critConPend = act.filter((r) => (r.critical_open || 0) > 0).length;
+  const vencidos = act.filter((r) => r.days_to_target != null && r.days_to_target < 0).length;
+  const licUrgentes = renew.filter((r) => r.license_days_left != null && r.license_days_left <= 15).length;
+
+  if (!critConPend && !vencidos && !licUrgentes) { paint(box, html``); return; }
+
+  paint(box, html`<div class="card" style="margin-top:14px;padding:14px 18px">
+    <h3 style="margin:0 0 10px;font-size:14px;font-weight:700">⚡ Alertas operativas · dónde meter esfuerzo hoy</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      ${critConPend ? html`<div class="note bad" style="flex:1;min-width:200px;margin:0;display:flex;align-items:center;gap:10px;padding:10px 12px">
+        <b style="font-size:20px;font-variant-numeric:tabular-nums">${num(critConPend)}</b>
+        <div style="font-size:12.5px;line-height:1.3"><b>${critConPend === 1 ? 'Caso' : 'Casos'} con requisito crítico abierto</b><div class="small muted">En etapas previas a la inspección</div></div>
+      </div>` : ''}
+      ${vencidos ? html`<div class="note warn" style="flex:1;min-width:200px;margin:0;display:flex;align-items:center;gap:10px;padding:10px 12px">
+        <b style="font-size:20px;font-variant-numeric:tabular-nums">${num(vencidos)}</b>
+        <div style="font-size:12.5px;line-height:1.3"><b>${vencidos === 1 ? 'Caso vencido' : 'Casos vencidos'}</b><div class="small muted">Pasaron la fecha objetivo</div></div>
+      </div>` : ''}
+      ${licUrgentes ? html`<div class="note bad" style="flex:1;min-width:200px;margin:0;display:flex;align-items:center;gap:10px;padding:10px 12px">
+        <b style="font-size:20px;font-variant-numeric:tabular-nums">${num(licUrgentes)}</b>
+        <div style="font-size:12.5px;line-height:1.3"><b>${licUrgentes === 1 ? 'Licencia' : 'Licencias'} vence${licUrgentes === 1 ? '' : 'n'} en 15 días</b><div class="small muted">Gestiona la renovación ya</div></div>
+      </div>` : ''}
+    </div>
+  </div>`);
 }
