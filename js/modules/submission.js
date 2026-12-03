@@ -346,26 +346,81 @@ export async function render(main, ctx) {
     $('#ecfBtn', box)?.addEventListener('click', async () => {   // 1.7 · B4
       const invoiceForm=$('#ff',box);
       if(invoiceForm) pendingInvoice={invoice_date:invoiceForm.invoice_date.value,notes:invoiceForm.notes.value};
-      const { formDialog, opt: o2 } = await import('../utils/ui.js'); const { setSubmissionEcf, getFiscal: gf, ncfDuplicates } = await import('../services/claims.js');
+      const { formDialog, opt: o2 } = await import('../utils/ui.js'); const { setSubmissionEcf, getFiscal: gf, ncfDuplicates, annulSubmission } = await import('../services/claims.js');
       const cur = await gf(id).catch(() => ({}));
       const proposedNcf=/^E/i.test(invoiceForm?.ncf.value || '')?invoiceForm.ncf.value.trim().toUpperCase():cur.ncf;
       // 5.49 · Lookup de duplicados: muestra qué otro(s) lote(s) del cliente ya tienen ese NCF,
       // en lugar de solo decir "ya está usado" al guardar. El backend limita a 10 resultados.
-      const renderDups = (box, dups) => {
+      // 5.60 · Además ofrece anular la radicación conflictiva (si su estado lo permite),
+      // para que el usuario resuelva el duplicado desde el mismo diálogo. Server-side valida
+      // rol, transición y motivo (mínimo reforzado si parte de 'radicada').
+      const ANNULABLE_PRE = new Set(['borrador', 'recibida', 'en_depuracion', 'pendiente_documentos', 'lista_para_radicar']);
+      const ANNULABLE_RAD = 'radicada';
+      const renderDups = (box, dups, onAnnulled) => {
         if (!dups || !dups.length) { paint(box, html``); return; }
         paint(box, html`<div class="note bad" style="margin-top:12px" role="alert">
           <b>Este e-NCF ya está en otro lote del cliente:</b>
           <ul style="margin:8px 0 0;padding-left:18px">
-            ${dups.map((d) => html`<li style="margin:4px 0">
-              <a href="#/radicaciones/${d.id}" target="_blank" rel="noopener"><b class="mono">${d.folio}</b></a>
-              · ${d.ars_name || 'Sin ARS'}
-              · <span class="pill">${d.status_label || d.status}</span>
-              ${d.invoice_date ? html` · factura ${date(d.invoice_date)}` : ''}
-              ${d.ecf_signed_on ? html` · e-CF firmado ${date(d.ecf_signed_on)}` : ''}
-            </li>`)}
+            ${dups.map((d) => {
+              const canAnnulPre = ANNULABLE_PRE.has(d.status);
+              const canAnnulRad = d.status === ANNULABLE_RAD;
+              const canAnnul = canAnnulPre || canAnnulRad;
+              return html`<li style="margin:6px 0">
+                <a href="#/radicaciones/${d.id}" target="_blank" rel="noopener"><b class="mono">${d.folio}</b></a>
+                · ${d.ars_name || 'Sin ARS'}
+                · <span class="pill">${d.status_label || d.status}</span>
+                ${d.invoice_date ? html` · factura ${date(d.invoice_date)}` : ''}
+                ${d.ecf_signed_on ? html` · e-CF firmado ${date(d.ecf_signed_on)}` : ''}
+                ${canAnnul
+                  ? html`<button type="button" class="btn sm" style="margin-left:8px" data-annul="${d.id}" data-folio="${d.folio}" data-status="${d.status}">Anular esta radicación…</button>`
+                  : html`<span class="small muted" style="margin-left:8px">(estado "${d.status_label || d.status}" no admite anulación — emita nota de crédito)</span>`}
+              </li>`;
+            })}
           </ul>
-          <p class="small" style="margin:8px 0 0">Cambie el e-NCF o rectifique el lote enlazado. El guardado será rechazado mientras haya duplicado.</p>
+          <p class="small" style="margin:8px 0 0">Cambie el e-NCF o anule la radicación enlazada para desbloquear el guardado.</p>
         </div>`);
+        // Enlazar botones de anular
+        box.querySelectorAll('[data-annul]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const targetId = btn.dataset.annul;
+            const folio = btn.dataset.folio;
+            const wasRadicada = btn.dataset.status === 'radicada';
+            try {
+              const ok = await formDialog({
+                title: `Anular radicación ${folio}`,
+                submitLabel: wasRadicada ? 'Anular (ya radicada)' : 'Anular',
+                body: html`
+                  <p class="small">Esta acción marca la radicación <b class="mono">${folio}</b> como <b>Anulada</b> y libera su e-NCF para que pueda usarlo en este lote. Queda registro en el historial de la radicación.</p>
+                  ${wasRadicada
+                    ? html`<div class="note bad" style="margin:8px 0" role="alert">
+                        <b>Atención:</b> esta radicación ya fue entregada a la ARS. Anularla en SOFA no la retira de la ARS — coordine aparte con la aseguradora (p. ej. nota de crédito). Confirme que tiene esa gestión en marcha.
+                      </div>
+                      <div class="field"><label><input type="checkbox" name="confirm" required> Confirmo que esta radicación puede anularse en SOFA y que la gestión con la ARS está en marcha.</label></div>`
+                    : ''}
+                  <div class="field">
+                    <label for="an_r">Motivo de la anulación *</label>
+                    <textarea id="an_r" name="reason" required minlength="${wasRadicada ? 30 : 10}" rows="3" placeholder="${wasRadicada ? 'Mínimo 30 caracteres (ya radicada): explique por qué y con qué gestión paralela ante la ARS' : 'Mínimo 10 caracteres'}"></textarea>
+                    <span class="hint">Queda en la bitácora de la radicación.</span>
+                  </div>
+                `,
+                onSubmit: async (d, form) => {
+                  const reason = (d.reason || '').trim();
+                  const min = wasRadicada ? 30 : 10;
+                  if (reason.length < min) { fieldError(form.elements.reason, `Mínimo ${min} caracteres`); return false; }
+                  if (wasRadicada && !d.confirm) { toast('Marque la confirmación doble para anular una radicación ya entregada.', 'bad'); return false; }
+                  try {
+                    await annulSubmission(targetId, reason, wasRadicada);
+                    return true;
+                  } catch (err) { toast(friendlyError(err), 'bad'); return false; }
+                }
+              });
+              if (ok) {
+                toast(`Radicación ${folio} anulada. Puede guardar el e-CF ahora.`, 'ok');
+                if (typeof onAnnulled === 'function') onAnnulled();
+              }
+            } catch (err) { toast(friendlyError(err), 'bad'); }
+          });
+        });
       };
       let lookupToken = 0;
       const lookup = async (ncf, dupsBox) => {
@@ -374,7 +429,7 @@ export async function render(main, ctx) {
         try {
           const dups = await ncfDuplicates(id, ncf);
           if (myToken !== lookupToken) return;   // llegó resultado viejo tras otro cambio
-          renderDups(dupsBox, dups);
+          renderDups(dupsBox, dups, () => lookup(ncf, dupsBox));
         } catch { /* silencioso: no bloquear al usuario si el lookup falla */ }
       };
       try {

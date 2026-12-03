@@ -241,6 +241,19 @@ export async function submissionClaimMoney(id) {
 
 // ---- 1.7 · B4: e-CF del lote y preparación e-CF del cliente
 export async function setSubmissionEcf(id, v) { must(await sb().rpc('set_submission_ecf', { p_submission: id, p_ncf: v.ncf, p_security_code: v.code, p_signed_on: v.signed, p_dgii_status: v.status })); return true; }
+
+/** 5.60 · Anula una radicación para liberar su e-NCF y resolver un conflicto de duplicados.
+ *  Server-side valida: transición permitida para su estado, rol del usuario, motivo mínimo
+ *  (10 chars; 30 si parte de 'radicada'), y confirmación doble obligatoria si estaba radicada.
+ *  Deja auditoría en el status_log vía app.status_change / app.status_comment.
+ *  @param {string} submissionId
+ *  @param {string} reason
+ *  @param {boolean} [confirmRadicada=false]
+ *  @returns {Promise<'anulada'>} */
+export async function annulSubmission(submissionId, reason, confirmRadicada = false) {
+  const { data, error } = await sb().rpc('annul_submission', { p_submission: submissionId, p_reason: reason, p_confirm_radicada: !!confirmRadicada });
+  if (error) throw error; return data || 'anulada';
+}
 /** 5.49 · Busca otros lotes del mismo cliente que ya usen un e-NCF.
  *  Devuelve array vacío si no hay coincidencia o si el NCF aún no es válido. */
 export async function ncfDuplicates(submissionId, ncf) {
