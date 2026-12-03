@@ -92,3 +92,36 @@ export async function setEligibility(appointmentId, status, source, reference, a
   await rpc('set_eligibility', { p_appointment: appointmentId, p_status: status, p_source: source, p_reference: reference, p_authorization_date: authorizationDate || null }); return true;
 }
 export async function setClaimAuthorizationDate(lineId, date) { await rpc('set_claim_authorization_date', { p_line: lineId, p_date: date }); return true; }
+
+/* 5.54 · Motor de "hold" (reserva temporal) para la Agenda.
+ * Evita que dos usuarios tomen el mismo cupo a la vez: la UI reserva el slot con
+ * holdAppointmentSlot(), el backend bloquea la fila con SELECT FOR UPDATE SKIP
+ * LOCKED y deja la cita en status='held' con un TTL corto; luego la UI pide los
+ * datos del paciente y confirma con confirmHeldAppointment() o libera con
+ * releaseHeldSlot() si el usuario cancela. Un cron barre los holds que expiren. */
+/** @param {{provider:string, center?:string|null, date:string, time:string, duration?:number, patient_name?:string|null, patient_doc?:string|null, phone?:string|null, payer?:string, ars?:string|null, ttl_seconds?:number}} v
+ *  @returns {Promise<{hold_id:string, hold_until:string, hold_status:'held'}>} */
+export async function holdAppointmentSlot(v) {
+  const rows = await rpc('hold_appointment_slot', {
+    p_provider: v.provider, p_center: v.center || null,
+    p_date: v.date, p_time: v.time,
+    p_duration_min: Number(v.duration || 30),
+    p_patient_name: v.patient_name || null, p_patient_doc: v.patient_doc || null, p_phone: v.phone || null,
+    p_payer: v.payer || 'ars', p_ars: v.payer === 'ars' ? (v.ars || null) : null,
+    p_ttl_seconds: Number(v.ttl_seconds || 900)
+  });
+  return Array.isArray(rows) ? rows[0] : rows;
+}
+/** @param {string} holdId
+ *  @param {{patient_name?:string, patient_doc?:string, phone?:string, authorization?:string, reason?:string}} [extra] */
+export async function confirmHeldAppointment(holdId, extra = {}) {
+  await rpc('confirm_held_appointment', {
+    p_hold_id: holdId,
+    p_patient_name: extra.patient_name || null, p_patient_doc: extra.patient_doc || null,
+    p_phone: extra.phone || null, p_authorization: extra.authorization || null, p_reason: extra.reason || null
+  });
+  return true;
+}
+/** El dueño del hold lo libera si cierra el diálogo sin confirmar.
+ *  @param {string} holdId */
+export async function releaseHeldSlot(holdId) { await rpc('release_held_slot', { p_hold_id: holdId }); return true; }
