@@ -95,7 +95,9 @@ export async function renderAgenda(box, ctx) {
     const open = !['atendida', 'no_asistio', 'cancelada'].includes(a.status);
     const ars_ = a.payer_type === 'ars';
     const copay = ars_ && !['cancelada', 'no_asistio'].includes(a.status) ? html`<button class="btn sm" type="button" data-copay="${a.id}" title="Copago o diferencia cobrada al afiliado">Copago</button>` : '';
-    if (!open) return copay ? html`<div class="ag-act">${copay}</div>` : '';
+    // 5.57 · HCE firma: la cita atendida puede firmarse o revisarse como firmada.
+    const sign = a.status === 'atendida' ? html`<a class="btn sm${a.signed_at ? '' : ' primary'}" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : '';
+    if (!open) return (copay || sign) ? html`<div class="ag-act">${sign}${copay}</div>` : '';
     const enter = isVirtual(a) && validVisitLink(a.virtual_link);
     const main = a.status === 'programada' ? 'confirm' : a.status === 'confirmada' ? 'arrive' : 'attend';
     const cls = `btn sm ${enter ? '' : 'primary'}`;
@@ -117,6 +119,7 @@ export async function renderAgenda(box, ctx) {
         <button class="btn sm" type="button" data-edit="${a.id}">Editar</button>
         ${ars_ && a.eligibility_status === 'verificada' ? elig : ''}
         ${copay}
+        ${['en_consulta', 'atendida'].includes(a.status) ? html`<a class="btn sm" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : ''}
         <button class="btn sm" type="button" data-st="no_asistio" data-id="${a.id}">No vino</button>
         <button class="btn sm danger" type="button" data-st="cancelada" data-id="${a.id}">Cancelar cita</button></div></details>
     </div>`;
