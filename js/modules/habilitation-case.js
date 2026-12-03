@@ -6,7 +6,7 @@ import { downloadCsv } from '../utils/filters.js';
 import { sb } from '../supabase.js';
 import { getCase, caseItems, updateItem, updateCase, moveCase, caseActivity, leadContact, resetClientSubmission, servicesCatalog, caseServices, setCaseServices, suggestedInspectionForms, caseInspectionForms, addInspectionFormToCase, setCaseFormStatus, removeCaseInspectionForm, STAGES, STAGE_LABEL, ITEM_STATUS, CASE_KIND, MODIFICATION_SUBKIND, INSPECTION_STATUS } from '../services/habilitation.js';
 import { organizationContact, profileNames } from '../services/submissions.js';
-import { listDocuments, uploadDocument, openDocument, fileProblem, sizeLabel } from '../services/documents.js';
+import { listDocuments, uploadDocument, openDocument, fileProblem, sizeLabel, signedUrlsFor } from '../services/documents.js';
 import { money, date, dateTime, todayISO } from '../utils/formatters.js';
 import { can, isStaff } from '../utils/permissions.js';
 import { waLink } from '../utils/whatsapp.js';
@@ -140,6 +140,7 @@ export async function render(main, ctx) {
           ${wa ? html`<a class="btn" target="_blank" rel="noopener" href="${wa}">Enviar brechas por WhatsApp</a>` : ''}
           <button class="btn" id="print">Imprimir informe de brechas</button>
           <button class="btn primary" id="print-expediente">Expediente completo (para el cliente)…</button>
+          <button class="btn" id="print-dossier" title="Dossier con portada formal, checklist por área y cada evidencia embebida como anexo, listo para entregar a inspección DHSES">Dossier para inspector (DHSES)</button>
           <button class="btn" id="csv-hab">⬇ CSV requisitos</button>
           ${edit && !closed ? html`<button class="btn danger" data-move="cancelado">Cancelar</button>` : ''}
         </div></div>
@@ -420,6 +421,153 @@ export async function render(main, ctx) {
           return true;
         },
       });
+    });
+    // 5.61.0 · Dossier para el inspector DHSES: documento formal que el equipo entrega en la
+    // inspección presencial. Diferencias con el expediente tabular de arriba:
+    //   - Portada con instrucciones al inspector y resumen ejecutivo del cumplimiento.
+    //   - Checklist por área con una fila por requisito aplicable.
+    //   - CADA evidencia va embebida como anexo numerado: imágenes se muestran en línea
+    //     (signed URL de 10 minutos), los PDF llevan un recuadro con enlace temporal al archivo
+    //     (no se embeben con <iframe> porque Supabase Storage prohíbe framing cross-origin).
+    //   - Se muestra una nota roja cuando un requisito no tiene evidencia subida,
+    //     para que el inspector tenga constancia visual de la brecha.
+    //   - Pie con líneas de firma del inspector DHSES y del responsable SOFA.
+    // Nota: `window.open` debe llamarse en el click síncrono o el navegador la bloquea;
+    // por eso abrimos la ventana primero, luego firmamos URLs y rellenamos el contenido.
+    $('#print-dossier', box)?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const w = openPrint();
+      if (!w) return;
+      btn.disabled = true; const prev = btn.textContent; btn.textContent = 'Preparando dossier…';
+      try {
+        const { c, items, docs } = S;
+        // Firmar URLs para todos los docs vinculados al caso: los referenciados por un item,
+        // más los subidos sueltos al expediente digital del caso (por si el inspector revisa anexos extra).
+        const linkedIds = new Set(items.map((i) => i.document_id).filter(Boolean));
+        const relevantDocs = docs.filter((d) => linkedIds.has(d.id) || d.entity_type === 'habilitation');
+        const signed = await signedUrlsFor(relevantDocs, 600);
+
+        const fecha = new Date().toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' });
+        const dmy = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+        const aplicables = items.filter((i) => i.status !== 'no_aplica');
+        const areas = [...new Set(aplicables.map((i) => i.area))];
+        const docById = Object.fromEntries(docs.map((d) => [d.id, d]));
+        const statusLabel = { verde: 'Verde — listo', amarillo: 'Amarillo — corregible < 15 días', rojo: 'Rojo — obra/inversión', pendiente: 'Sin evaluar' };
+        const kindOf = (mime) => /^image\//.test(mime || '') ? 'image' : /pdf/i.test(mime || '') ? 'pdf' : 'pdf';
+
+        // Numeramos los anexos en el orden en que aparecen las áreas y los requisitos.
+        const anexos = [];
+        const anexoByItem = {};
+        for (const area of areas) {
+          for (const i of aplicables.filter((x) => x.area === area)) {
+            const doc = i.document_id && docById[i.document_id] ? docById[i.document_id] : null;
+            if (doc || i.client_file_name) {
+              anexos.push({ item: i, doc });
+              anexoByItem[i.id] = anexos.length;
+            }
+          }
+        }
+        // El cliente también subió evidencias por su cuenta (habilitation_items.client_storage_path):
+        // firmamos esos también para que el inspector pueda abrirlos.
+        const clientPathSigned = {};
+        const clientDocs = items
+          .filter((i) => i.client_storage_path)
+          .map((i) => ({ id: `client-${i.id}`, storage_path: i.client_storage_path, bucket: 'habilitation-documents' }));
+        if (clientDocs.length) {
+          Object.assign(clientPathSigned, await signedUrlsFor(clientDocs, 600));
+        }
+
+        const blocks = [
+          { warn: 'Instrucciones al personal de inspección: este dossier consolida la evidencia documental del trámite. Cada anexo lleva un número que corresponde a la fila del checklist. Los enlaces temporales a los PDF caducan en 10 minutos desde la generación — descárguelos antes de cerrar la ventana si necesita archivarlos.' },
+          { h: 'Datos del establecimiento' },
+          { table: { head: ['Concepto', 'Valor'],
+              rows: [
+                ['Establecimiento', c.establishment_name],
+                ['Tipo', c.establishment_type],
+                ['Folio SOFA', c.folio || '—'],
+                ['Tipo de trámite', CASE_KIND[c.case_kind] + (c.case_subkind ? ` (${MODIFICATION_SUBKIND[c.case_subkind] || c.case_subkind})` : '')],
+                ['Etapa actual', STAGE_LABEL[c.stage]],
+                ['Expediente DGHA', c.dgha_file_number || '—'],
+                ['Fecha de depósito en DGHA', dmy(c.submitted_on)],
+                ['Fecha de inspección', dmy(c.inspection_on)],
+                ['Licencia anterior', c.license_number || '—'],
+                ['Licencia vigente hasta', dmy(c.license_valid_until)],
+                ['Código PSS (SISALRIL)', c.pss_code || '—'],
+              ], right: [] } },
+          { h: 'Resumen de cumplimiento' },
+          { table: { head: ['Semáforo', 'Requisitos'],
+              rows: [
+                ['Verde (listo)', String(c.verde)],
+                ['Amarillo (corregible < 15 días)', String(c.amarillo)],
+                ['Rojo (obra/inversión)', String(c.rojo)],
+                ['Sin evaluar', String(c.pendiente)],
+                ['No aplican', String(c.no_aplica)],
+                ['Críticos aún abiertos', String(c.critical_open)],
+                ['Avance total', `${c.ready_pct}% (${c.verde} de ${c.items_applicable})`],
+              ], right: [1] } },
+          { h: `Checklist de requisitos aplicables (${aplicables.length})` },
+          { p: 'Los marcados con ★ son críticos y deben estar en verde para que la DGHA emita la habilitación.' },
+          ...areas.flatMap((area) => {
+            const rows = aplicables.filter((i) => i.area === area);
+            return [
+              { h: area },
+              { table: { head: ['Código', 'Requisito', 'Estado', 'Observación', 'Anexo'],
+                  rows: rows.map((i) => [
+                    i.habilitation_requirements?.code || '—',
+                    (i.is_critical ? '★ ' : '') + i.requirement,
+                    statusLabel[i.status] || i.status,
+                    i.notes || '—',
+                    anexoByItem[i.id] ? `Anexo ${anexoByItem[i.id]}` : i.client_storage_path ? 'Entregado por cliente · ver abajo' : '—',
+                  ]), right: [] } },
+            ];
+          }),
+          { page: true },
+          { h: `Anexos documentales (${anexos.length})` },
+          anexos.length
+            ? { p: 'Cada anexo corresponde a la evidencia subida al expediente digital para el requisito indicado. Las imágenes se muestran en línea; los PDF llevan un enlace temporal.' }
+            : { p: 'Aún no hay evidencias subidas al expediente digital. La inspección deberá requerir la documentación en el acto.' },
+          ...anexos.map(({ item, doc }, idx) => {
+            const n = idx + 1;
+            const caption = `${item.habilitation_requirements?.code || ''} — ${item.requirement} · ${item.area}`.replace(/^\s+—\s+/, '');
+            if (!doc) {
+              return { anexo: { n, caption, kind: 'missing', note: `Evidencia pendiente de digitalizar. El cliente marcó "${item.client_file_name || 'sin nombre'}" como entregado.` } };
+            }
+            const src = signed[doc.id];
+            if (!src) {
+              return { anexo: { n, caption, kind: 'missing', note: `No se pudo generar el enlace temporal de ${doc.file_name}. Vuelva a abrir el dossier.` } };
+            }
+            return { anexo: { n, caption, kind: kindOf(doc.mime_type), src, fileName: doc.file_name } };
+          }),
+          ...(clientDocs.length ? [
+            { page: true },
+            { h: 'Evidencias entregadas por el cliente desde el portal' },
+            ...items.filter((i) => i.client_storage_path).map((i, idx) => ({
+              anexo: {
+                n: `C${idx + 1}`,
+                caption: `${i.habilitation_requirements?.code || ''} — ${i.requirement}`,
+                kind: /\.(png|jpe?g|webp)$/i.test(i.client_file_name || '') ? 'image' : 'pdf',
+                src: clientPathSigned[`client-${i.id}`],
+                fileName: i.client_file_name,
+              }
+            })),
+          ] : []),
+          { page: true },
+          { h: 'Constancia de inspección' },
+          { p: 'El personal de inspección DHSES deja constancia de haber revisado el dossier y los anexos listados.' },
+          { table: { head: ['Responsable', 'Nombre, cédula y firma', 'Fecha'],
+              rows: [
+                ['Inspector DHSES', '__________________________________', '____________________'],
+                ['Representante del establecimiento', '__________________________________', '____________________'],
+                ['Responsable SOFA del trámite', c.owner_name || '__________________________________', fecha],
+              ], right: [] } },
+        ];
+        fillPrint(w, `Dossier de inspección · ${c.establishment_name}`, `DHSES/MSPAS · Folio ${c.folio || '—'} · Generado el ${fecha}`, blocks);
+      } catch (err) {
+        try { w.close(); } catch (_) {}
+        toast(friendlyError(err) || 'No se pudo preparar el dossier.', 'bad');
+      } finally {
+        btn.disabled = false; btn.textContent = prev;
+      }
     });
     $('#csv-hab', box)?.addEventListener('click', () => {
       const { c, items } = S;
