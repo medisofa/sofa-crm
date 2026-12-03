@@ -18,7 +18,7 @@ const LOT_COLS = 'id, folio, period, provider_id, ars_id, plan_id, organization_
 // Antes faltaban ars_name, lines y provider_code_status, lo que causaba:
 //   · ARS en blanco con pill "Sin código" en TODAS las filas (falso positivo).
 //   · Columna "Servicios" mostrando "—" aunque el lote tuviera reclamaciones.
-const SUB_LIST_COLS = 'id, folio, sequence, status, display_status, provider_name, client_name, ars_name, provider_code_status, period, lines, claimed, balance, payment_deadline, submitted_on, ncf, invoice_date, ars_receipt_number, is_demo, organization_id, ars_id';
+const SUB_LIST_COLS = 'id, folio, sequence, status, display_status, provider_name, client_name, ars_name, provider_code_status, period, lines, claimed, balance, legal_retention, payment_deadline, submitted_on, ncf, invoice_date, ars_receipt_number, is_demo, organization_id, ars_id';
 /** Lotes que todavía no se han radicado, para el selector «Lote» de Reclamaciones. */
 export async function listPendingLots({ realOnly = false } = {}) {
   let query = sb().from('v_submissions').select(LOT_COLS).gt('lines', 0)
@@ -57,6 +57,16 @@ export async function newSubmission({ provider, ars, period, plan = null, notes 
   return must(await sb().rpc('new_submission', { p_provider: provider, p_ars: ars, p_period: period, p_plan: plan, p_notes: notes }));
 }
 export async function updateSubmission(id, values) { return must(await sb().from('submissions').update(values).eq('id', id).select('id').single()); }
+/**
+ * Registra la retención de ley (ISR) sobre un lote. ARS gubernamentales (SENASA Contributivo,
+ * Régimen Subsidiado) liquidan el 85% al prestador y el 15% va directo a DGII como retención
+ * del ISR por servicios de salud (Reglamento 16-21). Ese 15% no es saldo pendiente del cliente;
+ * tras registrarlo el lote queda marcado como 'pagada' en v_submissions.display_status.
+ * RPC con SECURITY INVOKER + chequeo de rol (super_admin / admin / billing).
+ */
+export async function setLegalRetention(id, amount, notes = null) {
+  return must(await sb().rpc('set_submission_legal_retention', { p_submission: id, p_amount: amount, p_notes: notes }));
+}
 export async function deleteSubmission(id) { const { error } = await sb().from('submissions').delete().eq('id', id); if (error) throw error; }
 /** Iteración 12: la radicación registra método, lote y evidencia de entrega (la factura fiscal se valida en la base de datos) */
 export async function changeStatus(id, to, { comment = null, override = null, submittedOn = null, receipt = null, deliveryMethod = null, deliveryBatch = null, deliveryEvidence = null } = {}) {
