@@ -138,10 +138,24 @@ export async function encounterFeedByPatient(patientId) {
     .eq('patient_id', patientId).order('appointment_date', { ascending: false }).order('appointment_time', { ascending: false, nullsFirst: false }));
 }
 /** Firma el encuentro con el SOAP ya validado en UI. Idempotente si ya está firmado.
+ *  Solo firma: no encola reclamación. Útil si la UI solo necesita marcar la
+ *  cadena de custodia (p. ej. consulta privada o seguimiento sin procedimiento).
  *  @param {string} appointmentId
- *  @param {{subjective?:string, objective?:string, assessment?:string, plan?:string, diagnoses?:string[], procedures?:any[]}} clinicalSoap
+ *  @param {{subjective?:string, objective?:string, assessment?:string, plan?:string, diagnoses?:string[]}} clinicalSoap
  *  @returns {Promise<{appointment_id:string, signed_at:string, signature_sha:string}>} */
 export async function signEncounter(appointmentId, clinicalSoap) {
   const rows = await rpc('sign_encounter', { p_appointment: appointmentId, p_clinical: clinicalSoap });
   return Array.isArray(rows) ? rows[0] : rows;
+}
+
+/** 5.58 · Firma + encola reclamación en una sola transacción.
+ *  Si clinicalSoap.procedures viene con [{procedure_id, quantity?, amount?, notes?}, ...],
+ *  por cada uno se llama capture_claim y la primera línea se liga a la cita.
+ *  Si no viene o está vacío, solo firma (resultado.queued=false, reason='no_procedures').
+ *  Si la cita ya tiene service_line_id, solo devuelve el estado (reason='already_queued').
+ *  @param {string} appointmentId
+ *  @param {{subjective?:string, objective?:string, assessment?:string, plan?:string, diagnoses?:string[], procedures?:{procedure_id:string, quantity?:number, amount?:number, notes?:string}[]}} clinicalSoap
+ *  @returns {Promise<{appointment_id:string, signed_at:string, signature_sha:string, service_line_id:string|null, queued:boolean, reason?:string, procedures_queued?:number}>} */
+export async function signEncounterAndQueue(appointmentId, clinicalSoap) {
+  return rpc('sign_encounter_and_queue', { p_appointment: appointmentId, p_clinical: clinicalSoap });
 }

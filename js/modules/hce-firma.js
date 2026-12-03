@@ -14,7 +14,7 @@
  *  la reclamación. Este PR entrega solo el flujo de firma.
  */
 import { sb } from '../supabase.js';
-import { encounterFeedByPatient, signEncounter, getAppointment } from '../services/consultorio.js';
+import { encounterFeedByPatient, signEncounterAndQueue, getAppointment } from '../services/consultorio.js';
 import { toast, friendlyError } from '../utils/ui.js';
 
 const fmtDate = (iso) => iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
@@ -108,9 +108,16 @@ export async function render(root, ctx = {}) {
   } else {
     w.appendChild(renderSoapForm(appt, async (soap) => {
       try {
-        const res = await signEncounter(apptId, soap);
+        const res = await signEncounterAndQueue(apptId, soap);
+        // Dos mensajes separados: la firma siempre ocurre, la reclamación depende de los procedimientos.
         toast('Encuentro firmado · SHA ' + shortSha(res.signature_sha));
-        // Recargar para mostrar banner inmutable
+        if (res.queued) {
+          toast(`Reclamación encolada · ${res.procedures_queued} procedimiento(s)`, 'ok');
+        } else if (res.reason === 'no_procedures') {
+          toast('Sin procedimientos: no se encoló reclamación.', 'info');
+        } else if (res.reason === 'already_queued') {
+          toast('La reclamación ya estaba encolada previamente.', 'info');
+        }
         render(root, ctx);
       } catch (e) {
         toast(friendlyError(e), 'error');
