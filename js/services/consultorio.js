@@ -131,7 +131,7 @@ export async function releaseHeldSlot(holdId) { await rpc('release_held_slot', {
  * timestamp, clinical_json); el cliente nunca lo aporta. Una vez firmado,
  * clinical_json/signature_sha/signed_at quedan inmutables (trigger de BD).
  * La facturación la encadena capture_claim (ya existente), por separado. */
-const ENCOUNTER_FEED_COLS = 'appointment_id, patient_display, patient_doc, ars_name, appointment_date, appointment_time, modality, appointment_status, signed_at, is_signed, clinical_json, service_line_id, claim_status, claim_folio, line_amount_dop';
+const ENCOUNTER_FEED_COLS = 'appointment_id, patient_display, patient_doc, ars_name, appointment_date, appointment_time, modality, appointment_status, signed_at, is_signed, clinical_json, service_line_id, claim_status, claim_folio, line_amount_dop, original_encounter_id, addendum_reason';
 /** @param {string} patientId @returns {Promise<any[]>} feed ordenado por fecha desc */
 export async function encounterFeedByPatient(patientId) {
   return must(await sb().from('v_encounter_feed').select(ENCOUNTER_FEED_COLS)
@@ -158,4 +158,23 @@ export async function signEncounter(appointmentId, clinicalSoap) {
  *  @returns {Promise<{appointment_id:string, signed_at:string, signature_sha:string, service_line_id:string|null, queued:boolean, reason?:string, procedures_queued?:number}>} */
 export async function signEncounterAndQueue(appointmentId, clinicalSoap) {
   return rpc('sign_encounter_and_queue', { p_appointment: appointmentId, p_clinical: clinicalSoap });
+}
+
+/** 5.59 · Addendum médico-legal sobre un encuentro firmado.
+ *  Crea un encuentro NUEVO ligado al original, firmado en el acto. Motivo obligatorio (≥10 chars).
+ *  @param {string} originalAppointmentId
+ *  @param {{subjective?:string, objective?:string, assessment?:string, plan?:string, diagnoses?:string[]}} clinicalSoap
+ *  @param {string} reason
+ *  @returns {Promise<{addendum_id:string, original_encounter_id:string, signed_at:string, signature_sha:string}>} */
+export async function appendToSignedEncounter(originalAppointmentId, clinicalSoap, reason) {
+  return rpc('append_to_signed_encounter', { p_original: originalAppointmentId, p_clinical: clinicalSoap, p_reason: reason });
+}
+
+/** 5.59 · Familia de un encuentro: original + addendums, cronológicamente. */
+const ENCOUNTER_FAMILY_COLS = 'root_id, appointment_id, signed_at, is_signed, clinical_json, addendum_reason, is_addendum, status';
+export async function encounterFamily(rootOrAddendumId) {
+  const info = await must(await sb().from('v_encounter_family').select('root_id').eq('appointment_id', rootOrAddendumId).maybeSingle());
+  const rootId = info?.root_id || rootOrAddendumId;
+  return must(await sb().from('v_encounter_family').select(ENCOUNTER_FAMILY_COLS)
+    .eq('root_id', rootId).order('signed_at', { ascending: true }));
 }

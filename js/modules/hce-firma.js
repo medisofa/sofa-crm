@@ -14,7 +14,7 @@
  *  la reclamación. Este PR entrega solo el flujo de firma.
  */
 import { sb } from '../supabase.js';
-import { encounterFeedByPatient, signEncounterAndQueue, getAppointment } from '../services/consultorio.js';
+import { encounterFeedByPatient, signEncounterAndQueue, appendToSignedEncounter, encounterFamily, getAppointment } from '../services/consultorio.js';
 import { toast, friendlyError } from '../utils/ui.js';
 
 const fmtDate = (iso) => iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
@@ -102,6 +102,19 @@ export async function render(root, ctx = {}) {
   if (appt.signed_at) {
     w.appendChild(renderSignedBanner(appt));
     w.appendChild(renderReadOnlySoap(appt.clinical_json || {}));
+    if (isMine) {
+      w.appendChild(renderAddendumBlock(appt, async (soap, reason) => {
+        try {
+          const res = await appendToSignedEncounter(appt.id, soap, reason);
+          toast('Addendum firmado · SHA ' + shortSha(res.signature_sha));
+          render(root, ctx);
+        } catch (e) { toast(friendlyError(e), 'error'); }
+      }));
+      try {
+        const fam = await encounterFamily(appt.id);
+        if (fam && fam.length > 1) w.appendChild(renderFamily(fam, appt.id));
+      } catch (e) { console.warn('No se pudo cargar v_encounter_family:', e); }
+    }
   } else if (!isMine) {
     w.appendChild(renderErr('Solo el médico asignado a este encuentro puede firmarlo.'));
     w.appendChild(renderReadOnlySoap(appt.clinical_json || {}));
@@ -267,6 +280,79 @@ function renderSoapForm(a, onSign) {
     try { await onSign(soap); }
     finally { btn.disabled = false; btn.textContent = 'Firmar encuentro'; }
   });
+  return card;
+}
+
+function renderAddendumBlock(a, onSubmit) {
+  const card = document.createElement('div');
+  card.className = 'hf-card';
+  card.innerHTML = `
+    <h3 style="margin:0 0 10px;font-size:14px;">Agregar addendum</h3>
+    <div class="hf-muted" style="margin-bottom:10px;">
+      El encuentro firmado no se modifica. Un addendum es una nota nueva, también firmada e inmutable, ligada al encuentro original.
+    </div>
+    <details class="hf-addendum">
+      <summary class="hf-btn sec" style="width:fit-content;">Crear addendum</summary>
+      <div style="margin-top:14px;" class="hf-soap">
+        <label for="ha-reason">Motivo</label>
+        <input id="ha-reason" type="text" required minlength="10" placeholder="Ej: ampliación del plan terapéutico tras resultado de laboratorio">
+        <label for="ha-s">Subjetivo</label><textarea id="ha-s"></textarea>
+        <label for="ha-o">Objetivo</label><textarea id="ha-o"></textarea>
+        <label for="ha-a">Análisis</label><textarea id="ha-a"></textarea>
+        <label for="ha-p">Plan</label><textarea id="ha-p"></textarea>
+        <label for="ha-dx">Diagnósticos CIE-10</label>
+        <input id="ha-dx" type="text" placeholder="Ej: I10, R00.2">
+      </div>
+      <div class="hf-actions" style="margin-top:14px;">
+        <button class="hf-btn" type="button" data-act="sign-addendum">Firmar addendum</button>
+      </div>
+    </details>
+  `;
+  const $ = (sel) => card.querySelector(sel);
+  $('[data-act=sign-addendum]').addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const reason = $('#ha-reason').value.trim();
+    if (reason.length < 10) { toast('El motivo del addendum requiere al menos 10 caracteres.', 'error'); return; }
+    const subjective = $('#ha-s').value.trim();
+    const objective = $('#ha-o').value.trim();
+    const assessment = $('#ha-a').value.trim();
+    const plan = $('#ha-p').value.trim();
+    if (!subjective && !objective && !assessment && !plan) {
+      toast('El addendum no puede estar vacío por completo.', 'error'); return;
+    }
+    const diagnoses = $('#ha-dx').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+    const soap = { subjective, objective, assessment, plan, diagnoses, signed_via: 'hce-firma/5.59/addendum' };
+    btn.disabled = true; btn.textContent = 'Firmando addendum…';
+    try { await onSubmit(soap, reason); }
+    finally { btn.disabled = false; btn.textContent = 'Firmar addendum'; }
+  });
+  return card;
+}
+
+function renderFamily(fam, currentId) {
+  const card = document.createElement('div');
+  card.className = 'hf-card';
+  card.innerHTML = '<h3 style="margin:0 0 10px;font-size:14px;">Historial del encuentro</h3>';
+  const list = document.createElement('div');
+  list.className = 'hf-feed';
+  for (const r of fam) {
+    const item = document.createElement('div');
+    item.className = 'hf-feed-item signed';
+    if (r.appointment_id === currentId) item.style.outline = '2px solid var(--primary, #1f6feb)';
+    const label = r.is_addendum ? 'Addendum' : 'Original';
+    item.innerHTML = `
+      <div class="ft">
+        <span><b></b> · <span class="hf-pill brand"><span class="hf-dot"></span></span></span>
+        <span class="hf-muted"></span>
+      </div>
+      <div class="fm hf-muted"></div>`;
+    item.querySelector('b').textContent = fmtTs(r.signed_at);
+    item.querySelectorAll('.hf-pill')[0].lastChild.textContent = ' ' + label;
+    item.querySelectorAll('.hf-muted')[0].textContent = r.appointment_id === currentId ? '(este)' : '';
+    item.querySelector('.fm').textContent = r.addendum_reason || '';
+    list.appendChild(item);
+  }
+  card.appendChild(list);
   return card;
 }
 
