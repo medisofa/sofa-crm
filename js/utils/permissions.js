@@ -57,6 +57,7 @@ export const NAV = [
     { route: 'flujo-pacientes', label: 'Flujo de pacientes', roles: ['super_admin', 'admin', 'assistant', 'operations', 'client', 'capturer', 'asistente'], ready: true },   // 29/10/2026 · ventana del consultorio y su equipo, no de Operación de SOFA
     { route: 'pacientes', label: 'Pacientes', roles: ['super_admin', 'admin', 'client', 'capturer'], ready: true },
     { route: 'historia-clinica', label: 'Historia clínica', roles: ['client', 'super_admin', 'asistente'], ready: true },
+    { route: 'firmar-encuentro', label: 'Firmar encuentro', roles: ['client'], ready: true, hidden: true },   // 5.56 · accedido por hash desde la cita, no desde el menú
     { route: 'mi-ficha', label: 'Mi ficha (ARS y tarifas)', roles: ['client'], ready: true },
     { route: 'documentos-consultorio', label: 'Documentos del consultorio', roles: ['capturer'], ready: true },   // 2.1 · Iteración 31
     { route: 'mi-incorporacion', label: 'Mi incorporación', roles: ['prospect'], ready: true },   // 2.1 · Iteración 30   // 2.0 · Iteración 29 (Super Admin solo con acceso de emergencia)
