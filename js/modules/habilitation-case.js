@@ -136,9 +136,10 @@ export async function render(main, ctx) {
           ${edit && ['ensamblaje', 'depositado', 'inspeccion'].includes(c.stage) ? html`<button class="btn" data-move="correccion">Volver a corrección</button>` : ''}
           ${edit && closed ? html`<button class="btn" data-move="diagnostico">Reabrir</button>` : ''}
           ${edit && c.stage === 'habilitado' ? html`<button class="btn" id="renew">Abrir renovación</button>` : ''}
+          ${staff && edit ? html`<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px">Etapa: <select id="stage-jump" class="input" style="padding:6px 8px;height:auto" title="Como Administrador puede saltar directamente a cualquier etapa; el sistema pedirá un motivo de excepción si falta un requisito previo.">${STAGES.concat(['cancelado']).map((s) => opt(s, STAGE_LABEL[s], c.stage))}</select></label>` : ''}
           ${wa ? html`<a class="btn" target="_blank" rel="noopener" href="${wa}">Enviar brechas por WhatsApp</a>` : ''}
           <button class="btn" id="print">Imprimir informe de brechas</button>
-          <button class="btn" id="print-expediente">Expediente completo (para el cliente)</button>
+          <button class="btn primary" id="print-expediente">Expediente completo (para el cliente)…</button>
           <button class="btn" id="csv-hab">⬇ CSV requisitos</button>
           ${edit && !closed ? html`<button class="btn danger" data-move="cancelado">Cancelar</button>` : ''}
         </div></div>
@@ -215,6 +216,25 @@ export async function render(main, ctx) {
 
   function bind(orgForDocs) {
     box.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => busy(b, () => doMove(b.dataset.move))));
+    // 5.60.2 · Selector de etapa libre (solo Administración de SOFA). El RPC
+    // move_habilitation_case ya autoriza saltos fuera de ruta para super_admin /
+    // admin con motivo de excepción ≥10 chars. El dropdown expone todas las
+    // etapas; si el servidor rechaza con "un Admin puede continuar…", doMove()
+    // dispara overrideDialog para capturar el motivo. Si el admin cancela el
+    // diálogo (o la llamada falla), revertimos el select al estado real.
+    const stageJump = $('#stage-jump', box);
+    if (stageJump) {
+      stageJump.addEventListener('change', async () => {
+        const target = stageJump.value;
+        if (target === S.c.stage) return;
+        const label = STAGE_LABEL[target] || target;
+        const { confirmDialog } = await import('../utils/ui.js');
+        const ok = await confirmDialog(`Cambiar etapa a "${label}"`, 'Como Administrador puede saltar directamente a esta etapa. Si faltan requisitos previos (requisitos sin evaluar, críticos abiertos, DGHA sin registrar, etc.) el sistema le pedirá el motivo de la excepción, que queda registrado en el historial del caso.', 'Sí, cambiar etapa');
+        if (!ok) { stageJump.value = S.c.stage; return; }
+        try { await doMove(target); }
+        finally { stageJump.value = S.c.stage; }
+      });
+    }
     $('#print', box)?.addEventListener('click', () => {
       const { c, items } = S;
       const w = openPrint();
@@ -267,10 +287,15 @@ export async function render(main, ctx) {
     //   - Índice del expediente: lista de archivos cargados con nombre, tamaño y fecha.
     //   - Pie con líneas de firma (responsable del caso + representante del cliente).
     // Se imprime vía openPrint() y el cliente "Guardar como PDF" desde el navegador.
-    $('#print-expediente', box)?.addEventListener('click', () => {
+    // 5.60.2 · El botón "Expediente completo" ahora abre primero un diálogo con
+    // vista previa + checklist de validación del expediente. Se arman los blocks
+    // una vez; el checklist se calcula de los mismos datos, el admin revisa qué
+    // está completo y qué no, y al confirmar se dispara el openPrint con los
+    // mismos blocks. No bloquea: el admin puede imprimir aunque haya warnings
+    // (quedan documentados en el PDF con el estado real), pero se destacan en
+    // rojo los que faltan para que no se entregue un expediente parcial sin saberlo.
+    function buildExpedienteBlocks() {
       const { c, items, docs } = S;
-      const w = openPrint();
-      if (!w) return;
       const fecha = new Date().toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' });
       const dmy = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
       const aplicables = items.filter((i) => i.status !== 'no_aplica');
@@ -326,7 +351,75 @@ export async function render(main, ctx) {
               ['Por el cliente (representante)', '____________________________', '____________________________'],
             ], right: [] } },
       ];
-      fillPrint(w, `Expediente de Habilitación · ${c.establishment_name}`, `SOFA · Folio ${c.folio || '—'} · Generado el ${fecha}`, blocks);
+      return { fecha, aplicables, areas, blocks, title: `Expediente de Habilitación · ${c.establishment_name}`, sub: `SOFA · Folio ${c.folio || '—'} · Generado el ${fecha}` };
+    }
+    function expedienteChecklist() {
+      const { c, items, docs } = S;
+      const aplicables = items.filter((i) => i.status !== 'no_aplica');
+      const pendientes = aplicables.filter((i) => i.status === 'pendiente').length;
+      const verdes = aplicables.filter((i) => i.status === 'verde');
+      const verdesSinEvidencia = verdes.filter((i) => !i.document_id && !i.client_file_name).length;
+      return [
+        { key: 'dgha', ok: !!c.dgha_file_number, label: 'Número de expediente DGHA registrado', detail: c.dgha_file_number || 'Sin registrar — recomendado antes de entregar' },
+        { key: 'owner', ok: !!c.owner_name, label: 'Responsable del caso asignado', detail: c.owner_name || 'Sin asignar' },
+        { key: 'eval', ok: pendientes === 0, label: 'Todos los requisitos aplicables evaluados', detail: pendientes === 0 ? `${aplicables.length} evaluados` : `${pendientes} sin evaluar` },
+        { key: 'critical', ok: c.critical_open === 0, label: 'Sin requisitos críticos abiertos', detail: c.critical_open === 0 ? 'Todos los críticos en verde' : `${c.critical_open} críticos abiertos` },
+        { key: 'rojo', ok: c.rojo === 0, warn: c.rojo > 0, label: 'Sin requisitos en rojo', detail: c.rojo === 0 ? 'Sin obras pendientes' : `${c.rojo} rojos (requieren obra o inversión)` },
+        { key: 'docs', ok: docs.length > 0, label: 'Expediente digital con al menos un archivo', detail: `${docs.length} documento${docs.length === 1 ? '' : 's'} cargados` },
+        { key: 'ev-verde', ok: verdesSinEvidencia === 0, warn: verdesSinEvidencia > 0 && verdesSinEvidencia < verdes.length, label: 'Evidencia digital por cada requisito verde', detail: verdesSinEvidencia === 0 ? `${verdes.length}/${verdes.length} con evidencia` : `${verdes.length - verdesSinEvidencia}/${verdes.length} con evidencia — ${verdesSinEvidencia} sin archivo` },
+        { key: 'target', ok: !!c.target_date, label: 'Fecha objetivo definida', detail: c.target_date ? new Date(`${c.target_date}T00:00:00`).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' }) : 'Sin fecha objetivo' },
+      ];
+    }
+    $('#print-expediente', box)?.addEventListener('click', async () => {
+      const { c, items, docs } = S;
+      const { formDialog } = await import('../utils/ui.js');
+      const built = buildExpedienteBlocks();
+      const checks = expedienteChecklist();
+      const okCount = checks.filter((x) => x.ok).length;
+      const warnCount = checks.filter((x) => !x.ok && x.warn).length;
+      const badCount = checks.filter((x) => !x.ok && !x.warn).length;
+      const icon = (x) => x.ok ? html`<span style="color:var(--ok);font-weight:700">✓</span>` : x.warn ? html`<span style="color:var(--warn);font-weight:700">!</span>` : html`<span style="color:var(--bad);font-weight:700">✗</span>`;
+      await formDialog({
+        title: 'Expediente completo (para el cliente)',
+        submitLabel: 'Imprimir y entregar',
+        wide: true,
+        body: html`
+          <div class="grid" style="gap:14px;grid-template-columns:1fr 1fr">
+            <div>
+              <h3 style="margin:0 0 8px;font-size:14px">Checklist de validación</h3>
+              <p class="small muted" style="margin:0 0 10px">Revisión automática del expediente antes de entregarlo. Puede imprimir con observaciones pendientes, pero se recomienda cerrar los rojos primero.</p>
+              <div class="note ${badCount ? 'bad' : warnCount ? 'warn' : 'ok'}" style="margin-bottom:10px">
+                <b>${okCount} de ${checks.length} verificaciones OK</b>${badCount ? ` · ${badCount} falta${badCount === 1 ? '' : 'n'}` : ''}${warnCount ? ` · ${warnCount} advertencia${warnCount === 1 ? '' : 's'}` : ''}
+              </div>
+              <ul style="list-style:none;padding:0;margin:0">
+                ${checks.map((x) => html`<li style="display:flex;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line)">
+                  <div style="min-width:18px;text-align:center">${icon(x)}</div>
+                  <div style="flex:1"><div style="font-weight:500">${x.label}</div><div class="small muted">${x.detail}</div></div>
+                </li>`)}
+              </ul>
+            </div>
+            <div>
+              <h3 style="margin:0 0 8px;font-size:14px">Vista previa del documento</h3>
+              <div style="border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--panel);max-height:60vh;overflow:auto">
+                <div style="font-size:12px;color:var(--muted);margin-bottom:4px">${built.sub}</div>
+                <h4 style="margin:0 0 10px;font-size:16px">${built.title}</h4>
+                <div class="small"><b>§1 Datos del trámite</b> — establecimiento, folio SOFA, etapa, avance, semáforo completo, expediente DGHA, licencia, fechas, notas (16 campos).</div>
+                <div class="small" style="margin-top:6px"><b>§2 Checklist de requisitos (${built.aplicables.length} aplicables)</b> — todos los requisitos agrupados por área (${built.areas.length} área${built.areas.length === 1 ? '' : 's'}), con estado, observación y referencia de evidencia digital.</div>
+                <details style="margin-top:4px"><summary class="small" style="cursor:pointer">Ver áreas incluidas</summary><ul class="small muted" style="margin:4px 0 0 18px">${built.areas.map((a) => html`<li>${a}</li>`)}</ul></details>
+                <div class="small" style="margin-top:6px"><b>§3 Índice del expediente digital (${docs.length} documento${docs.length === 1 ? '' : 's'})</b>${docs.length ? '' : ' — vacío'}</div>
+                ${docs.length ? html`<details style="margin-top:4px"><summary class="small" style="cursor:pointer">Ver archivos</summary><ul class="small muted" style="margin:4px 0 0 18px">${docs.map((d) => html`<li>${d.file_name} <span class="muted">(${sizeLabel(d.size_bytes)})</span></li>`)}</ul></details>` : ''}
+                <div class="small" style="margin-top:6px"><b>§4 Constancia de entrega</b> — líneas de firma para el responsable del caso${c.owner_name ? ` (${c.owner_name})` : ''} y el representante del cliente.</div>
+              </div>
+            </div>
+          </div>
+        `,
+        onSubmit: () => {
+          const w = openPrint();
+          if (!w) { toast('El navegador bloqueó la ventana de impresión', 'bad'); return false; }
+          fillPrint(w, built.title, built.sub, built.blocks);
+          return true;
+        },
+      });
     });
     $('#csv-hab', box)?.addEventListener('click', () => {
       const { c, items } = S;
