@@ -66,6 +66,7 @@ export async function render(main, ctx) {
           ${edit && c.stage === 'habilitado' ? html`<button class="btn" id="renew">Abrir renovación</button>` : ''}
           ${wa ? html`<a class="btn" target="_blank" rel="noopener" href="${wa}">Enviar brechas por WhatsApp</a>` : ''}
           <button class="btn" id="print">Imprimir informe de brechas</button>
+          <button class="btn" id="print-expediente">Expediente completo (para el cliente)</button>
           <button class="btn" id="csv-hab">⬇ CSV requisitos</button>
           ${edit && !closed ? html`<button class="btn danger" data-move="cancelado">Cancelar</button>` : ''}
         </div></div>
@@ -182,6 +183,75 @@ export async function render(main, ctx) {
         }),
       ];
       fillPrint(w, `Informe de Brechas Normativas · ${c.establishment_name}`, `DGHA/MSPAS · Generado el ${fecha}`, blocks);
+    });
+    // 5.60.1 · Expediente completo del caso de habilitación para entregar al cliente.
+    // A diferencia del "Informe de brechas" (que lista solo lo abierto), este arma:
+    //   - Datos del trámite (DGHA, licencia, fechas, honorario) para constancia.
+    //   - TODOS los requisitos aplicables por área, con estado, observación y si
+    //     tiene evidencia digital en el expediente.
+    //   - Índice del expediente: lista de archivos cargados con nombre, tamaño y fecha.
+    //   - Pie con líneas de firma (responsable del caso + representante del cliente).
+    // Se imprime vía openPrint() y el cliente "Guardar como PDF" desde el navegador.
+    $('#print-expediente', box)?.addEventListener('click', () => {
+      const { c, items, docs } = S;
+      const w = openPrint();
+      if (!w) return;
+      const fecha = new Date().toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' });
+      const dmy = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+      const aplicables = items.filter((i) => i.status !== 'no_aplica');
+      const areas = [...new Set(aplicables.map((i) => i.area))];
+      const docById = Object.fromEntries(docs.map((d) => [d.id, d]));
+      const statusLabel = { verde: 'Verde — listo', amarillo: 'Amarillo — corregible < 15 días', rojo: 'Rojo — obra/inversión', pendiente: 'Sin evaluar' };
+      const blocks = [
+        { table: { head: ['Concepto', 'Valor'],
+            rows: [
+              ['Establecimiento', c.establishment_name],
+              ['Tipo', c.establishment_type],
+              ['Folio SOFA', c.folio || '—'],
+              ['Tipo de trámite', CASE_KIND[c.case_kind] + (c.case_subkind ? ` (${MODIFICATION_SUBKIND[c.case_subkind] || c.case_subkind})` : '')],
+              ['Etapa actual', STAGE_LABEL[c.stage]],
+              ['Avance', `${c.ready_pct}% (${c.verde} de ${c.items_applicable} requisitos aplicables en verde)`],
+              ['Semáforo', `${c.verde} verde · ${c.amarillo} amarillo · ${c.rojo} rojo · ${c.pendiente} sin evaluar · ${c.no_aplica} no aplican`],
+              ['Críticos abiertos', String(c.critical_open)],
+              ['Expediente DGHA', c.dgha_file_number || '—'],
+              ['Fecha de depósito', dmy(c.submitted_on)],
+              ['Fecha de inspección', dmy(c.inspection_on)],
+              ['N.º de licencia', c.license_number || '—'],
+              ['Licencia vigente hasta', dmy(c.license_valid_until)],
+              ['Código PSS (SISALRIL)', c.pss_code || '—'],
+              ['Fecha objetivo', dmy(c.target_date)],
+              ['Notas del caso', c.notes || '—'],
+            ], right: [] } },
+        { h: `Checklist de requisitos aplicables (${aplicables.length})` },
+        { p: 'A continuación el estado detallado de cada requisito aplicable al trámite, agrupado por área normativa. Los marcados con ★ son críticos: deben estar en verde para armar el expediente ante la DGHA.' },
+        ...areas.flatMap((a) => {
+          const rows = aplicables.filter((i) => i.area === a);
+          return [
+            { h: a },
+            { table: { head: ['Código', 'Requisito', 'Estado', 'Observación / acción', 'Evidencia'],
+                rows: rows.map((i) => [
+                  i.habilitation_requirements?.code || '—',
+                  (i.is_critical ? '★ ' : '') + i.requirement,
+                  statusLabel[i.status] || i.status,
+                  i.notes || '—',
+                  i.document_id && docById[i.document_id] ? `✓ ${docById[i.document_id].file_name}` : i.client_file_name ? `✓ ${i.client_file_name} (cliente)` : '—',
+                ]), right: [] } },
+          ];
+        }),
+        { h: `Índice del expediente digital (${docs.length} documento${docs.length === 1 ? '' : 's'})` },
+        docs.length
+          ? { table: { head: ['#', 'Archivo', 'Tamaño', 'Cargado'],
+              rows: docs.map((d, idx) => [String(idx + 1), d.file_name, sizeLabel(d.size_bytes), new Date(d.uploaded_at).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' })]), right: ['Tamaño'] } }
+          : { p: 'Aún no hay archivos subidos al expediente digital.' },
+        { h: 'Constancia de entrega' },
+        { p: 'Este expediente resume el estado del trámite de habilitación del establecimiento al momento de su emisión. El cliente declara haber recibido copia digital o impresa de los documentos listados en el índice.' },
+        { table: { head: ['Responsable', 'Nombre y firma', 'Fecha'],
+            rows: [
+              ['Por SOFA (responsable del caso)', c.owner_name || '____________________________', fecha],
+              ['Por el cliente (representante)', '____________________________', '____________________________'],
+            ], right: [] } },
+      ];
+      fillPrint(w, `Expediente de Habilitación · ${c.establishment_name}`, `SOFA · Folio ${c.folio || '—'} · Generado el ${fecha}`, blocks);
     });
     $('#csv-hab', box)?.addEventListener('click', () => {
       const { c, items } = S;
