@@ -9,7 +9,14 @@ pre{white-space:pre-wrap;font:inherit;margin:0}table{border-collapse:collapse;wi
 th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f2f4f7}td.r,th.r{text-align:right}
 .big{font:700 22px system-ui,sans-serif;margin:6px 0}.bar{position:sticky;top:0;background:#223A5D;padding:10px;text-align:center}
 .bar button{font:600 14px system-ui,sans-serif;padding:8px 16px;border-radius:8px;border:0;margin:0 4px;cursor:pointer}
-@media print{.bar,.warn{display:none}main{padding:0}}`;
+figure.anexo{margin:14px 0;padding:10px;border:1px solid #d0d7de;border-radius:8px;background:#fafbfc;page-break-inside:avoid}
+figure.anexo figcaption{font:600 12px system-ui,sans-serif;margin:0 0 8px;color:#223A5D}
+figure.anexo img{max-width:100%;max-height:900px;display:block;margin:0 auto;border:1px solid #ccc}
+figure.anexo .falta{color:#9a0000;background:#fff2f2;border:1px dashed #9a0000;padding:10px;border-radius:6px;font:13px system-ui,sans-serif}
+figure.anexo .pdf{background:#eef3ff;border:1px solid #223A5D;padding:10px;border-radius:6px;font:13px system-ui,sans-serif}
+figure.anexo .pdf a{color:#223A5D;font-weight:600;word-break:break-all}
+hr.page{border:0;border-top:1px dashed #bbb;margin:22px 0}
+@media print{.bar,.warn{display:none}main{padding:0}hr.page{page-break-before:always;border:0}figure.anexo{page-break-inside:avoid}}`;
 
 /** Llamar dentro del clic. Devuelve la ventana (o null si el navegador la bloqueó). */
 export function openPrint() {
@@ -45,6 +52,29 @@ export function fillPrint(w, title, sub, blocks) {
       main.append(el('table', {}, el('thead', {}, el('tr', {}, b.table.head.map((x, i) => el('th', { class: right.has(i) ? 'r' : null }, x)))),
         el('tbody', {}, b.table.rows.map((r) => el('tr', {}, r.map((x, i) => el('td', { class: right.has(i) ? 'r' : null }, x)))))));
     }
+    // 5.61.0 · Dossier de habilitación: cada evidencia va en su propia página.
+    // b.anexo = { n, caption, kind: 'image'|'pdf'|'missing', src, fileName }
+    //   kind:'image' → <img src=signedUrl>, para que el inspector vea la evidencia en línea.
+    //   kind:'pdf'   → recuadro con enlace al PDF (los PDF no se embeben para no violar X-Frame-Options de Supabase Storage).
+    //   kind:'missing' → recuadro rojo explicando qué falta.
+    else if (b.anexo) {
+      const fig = el('figure', { class: 'anexo' });
+      fig.append(el('figcaption', {}, `Anexo ${b.anexo.n} · ${b.anexo.caption}`));
+      if (b.anexo.kind === 'image' && b.anexo.src) {
+        fig.append(el('img', { src: b.anexo.src, alt: b.anexo.caption, loading: 'lazy' }));
+        if (b.anexo.fileName) fig.append(el('div', { class: 'sub' }, b.anexo.fileName));
+      } else if (b.anexo.kind === 'pdf' && b.anexo.src) {
+        const box = el('div', { class: 'pdf' });
+        box.append(el('div', {}, `Documento PDF adjunto al expediente digital${b.anexo.fileName ? ` · ${b.anexo.fileName}` : ''}.`));
+        const link = el('a', { href: b.anexo.src, target: '_blank', rel: 'noopener' }, 'Abrir PDF en pestaña nueva (enlace temporal de 10 minutos)');
+        box.append(el('div', {}, link));
+        fig.append(box);
+      } else {
+        fig.append(el('div', { class: 'falta' }, b.anexo.note || 'Evidencia no disponible: el documento no está subido al expediente digital.'));
+      }
+      main.append(fig);
+    }
+    else if (b.page) main.append(el('hr', { class: 'page' }));
   }
   d.body.append(el('div', { class: 'bar' }, pr, cl), main);
   return true;

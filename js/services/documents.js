@@ -61,6 +61,26 @@ export async function listDocuments({ submissionId = null, entityType = null, en
   return must(await q.order('uploaded_at', { ascending: false }).limit(limit));
 }
 
+/**
+ * Firma URLs para un lote de documentos. Útil para embeber evidencias en un dossier
+ * imprimible donde la ventana se abre una sola vez y todas las imágenes cargan desde
+ * enlaces temporales. TTL por defecto 10 minutos (el inspector revisa, imprime y guarda).
+ * Devuelve un mapa { docId: signedUrl } — los documentos sin ruta o con error se omiten.
+ */
+export async function signedUrlsFor(docs, ttlSeconds = 600) {
+  if (!Array.isArray(docs) || !docs.length) return {};
+  const client = sb();
+  const entries = await Promise.all(docs.map(async (d) => {
+    if (!d?.id || !d?.storage_path) return null;
+    try {
+      const { data, error } = await client.storage.from(d.bucket || BUCKET).createSignedUrl(d.storage_path, ttlSeconds);
+      if (error || !data?.signedUrl) return null;
+      return [d.id, data.signedUrl];
+    } catch { return null; }
+  }));
+  return Object.fromEntries(entries.filter(Boolean));
+}
+
 /** Abre el documento con una URL firmada de 5 minutos */
 export async function openDocument(doc) {
   if (!doc?.storage_path) throw new Error('El documento no tiene ruta de almacenamiento registrada. Solicita una revisión del expediente.');
