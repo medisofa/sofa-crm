@@ -55,3 +55,39 @@ export async function saveRequirement(v, id = null) {
 export async function leadOptions() { return must(await sb().from('leads').select('id, company, whatsapp').is('converted_org_id', null).order('company').limit(1000)); }
 export async function leadContact(id) { return must(await sb().from('leads').select('id, company, whatsapp').eq('id', id).maybeSingle()); }
 export async function resetClientSubmission(itemId, note = null) { return must(await sb().rpc('habilitation_item_reset_client', { p_item: itemId, p_note: note || null })); }
+
+// 5.61.0 · Catálogo de servicios y formularios de inspección DHSES.
+// servicesCatalog/familiesCatalog: catálogos globales (lectura abierta a usuarios activos).
+// caseServices/caseForms: datos por caso con RLS del caso.
+// suggestInspectionForms: devuelve formularios aplicables a los servicios del cliente que todavía no están en el caso.
+export const INSPECTION_STATUS = {
+  pendiente: ['Pendiente', ''],
+  en_proceso: ['En proceso', 'info'],
+  completado: ['Completado', 'ok'],
+  aprobado: ['Aprobado por DHSES', 'ok'],
+  observaciones: ['Con observaciones', 'warn'],
+};
+export async function servicesCatalog() {
+  return must(await sb().from('v_habilitation_services_catalog').select('*').eq('is_active', true).order('family_sort').order('sort_order'));
+}
+export async function caseServices(caseId) {
+  return must(await sb().from('v_habilitation_case_services').select('*').eq('case_id', caseId).order('family_sort').order('service_sort'));
+}
+export async function setCaseServices(caseId, serviceIds) {
+  return must(await sb().rpc('set_case_services', { p_case: caseId, p_service_ids: serviceIds }));
+}
+export async function suggestedInspectionForms(caseId) {
+  return must(await sb().rpc('suggest_inspection_forms_for_case', { p_case: caseId }));
+}
+export async function caseInspectionForms(caseId) {
+  return must(await sb().from('v_habilitation_case_forms').select('*').eq('case_id', caseId).order('is_critical', { ascending: false }).order('sort_order'));
+}
+export async function addInspectionFormToCase(caseId, formId, notes = null) {
+  return must(await sb().rpc('add_inspection_form_to_case', { p_case: caseId, p_form: formId, p_notes: notes }));
+}
+export async function setCaseFormStatus(caseFormId, status, notes = null, documentId = null) {
+  return must(await sb().rpc('set_case_form_status', { p_case_form: caseFormId, p_status: status, p_notes: notes, p_document_id: documentId }));
+}
+export async function removeCaseInspectionForm(caseFormId) {
+  return must(await sb().rpc('remove_case_inspection_form', { p_case_form: caseFormId }));
+}
