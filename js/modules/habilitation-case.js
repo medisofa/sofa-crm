@@ -4,7 +4,7 @@ import { loadingView, emptyView, errorView, toast, friendlyError, busy, opt, fie
 import { openPrint, fillPrint } from '../utils/print-doc.js';
 import { downloadCsv } from '../utils/filters.js';
 import { sb } from '../supabase.js';
-import { getCase, caseItems, updateItem, updateCase, moveCase, caseActivity, leadContact, resetClientSubmission, STAGES, STAGE_LABEL, ITEM_STATUS, CASE_KIND, MODIFICATION_SUBKIND } from '../services/habilitation.js';
+import { getCase, caseItems, updateItem, updateCase, moveCase, caseActivity, leadContact, resetClientSubmission, servicesCatalog, caseServices, setCaseServices, suggestedInspectionForms, caseInspectionForms, addInspectionFormToCase, setCaseFormStatus, removeCaseInspectionForm, STAGES, STAGE_LABEL, ITEM_STATUS, CASE_KIND, MODIFICATION_SUBKIND, INSPECTION_STATUS } from '../services/habilitation.js';
 import { organizationContact, profileNames } from '../services/submissions.js';
 import { listDocuments, uploadDocument, openDocument, fileProblem, sizeLabel } from '../services/documents.js';
 import { money, date, dateTime, todayISO } from '../utils/formatters.js';
@@ -26,10 +26,18 @@ export async function render(main, ctx) {
     try {
       const c = await getCase(id);
       if (!c) { paint(box, emptyView('Caso no encontrado', 'No existe o tu rol no tiene acceso.', html`<a class="btn" href="#/habilitacion">Volver</a>`)); return; }
-      const [items, docs, acts, contact] = await Promise.all([caseItems(id), listDocuments({ entityType: 'habilitation', entityId: id }), staff ? caseActivity(id).catch(() => []) : Promise.resolve([]),
-        staff ? (c.organization_id ? organizationContact(c.organization_id) : c.lead_id ? leadContact(c.lead_id) : Promise.resolve(null)).catch(() => null) : Promise.resolve(null)]);
+      const [items, docs, acts, contact, svcCat, caseSvcs, caseFms, sugFms] = await Promise.all([
+        caseItems(id),
+        listDocuments({ entityType: 'habilitation', entityId: id }),
+        staff ? caseActivity(id).catch(() => []) : Promise.resolve([]),
+        staff ? (c.organization_id ? organizationContact(c.organization_id) : c.lead_id ? leadContact(c.lead_id) : Promise.resolve(null)).catch(() => null) : Promise.resolve(null),
+        servicesCatalog().catch(() => []),
+        caseServices(id).catch(() => []),
+        caseInspectionForms(id).catch(() => []),
+        suggestedInspectionForms(id).catch(() => []),
+      ]);
       const names = await profileNames(acts.map((a) => a.created_by)).catch(() => ({}));
-      S = { c, items, docs, acts, contact, names }; draw();
+      S = { c, items, docs, acts, contact, names, svcCat, caseSvcs, caseFms, sugFms }; draw();
     } catch (err) { console.error(err); paint(box, errorView(err)); }
   }
 
@@ -45,7 +53,7 @@ export async function render(main, ctx) {
   }
 
   function draw() {
-    const { c, items, docs, acts, contact, names } = S;
+    const { c, items, docs, acts, contact, names, svcCat, caseSvcs, caseFms, sugFms } = S;
     ctx.setTitle(c.folio || 'Habilitación');
     const idx = STAGES.indexOf(c.stage);
     const areas = [...new Set(items.map((i) => i.area))];
@@ -54,6 +62,70 @@ export async function render(main, ctx) {
     const orgForDocs = c.organization_id || c.operator_id;
     const closed = ['habilitado', 'cancelado'].includes(c.stage);
     const wa = contact?.whatsapp ? waLink(contact.whatsapp, waMessage()) : null;
+
+    // 5.61.0 · Servicios y formularios de inspección DHSES del caso.
+    // El admin selecciona los servicios reales del cliente (agrupados por familia),
+    // y el sistema sugiere los formularios de inspección DHSES aplicables a esos
+    // servicios. Cada formulario añadido al caso lleva su estado y puede llevar
+    // evidencia (archivo del expediente) adjunta. Esto afina el diagnóstico de
+    // cumplimiento más allá del checklist genérico por tipo de establecimiento.
+    const svcByFamily = (svcCat || []).reduce((acc, s) => { (acc[s.family_name] ||= []).push(s); return acc; }, {});
+    const selectedSvcIds = new Set((caseSvcs || []).map((s) => s.service_id));
+    function renderServicesCard() {
+      const total = (svcCat || []).length;
+      const chosen = selectedSvcIds.size;
+      return html`<div class="card" style="margin-top:14px"><h2>Servicios del establecimiento · ${chosen} de ${total}</h2>
+        <p class="sub">Marque los servicios que ofrece el establecimiento. Las sugerencias de formularios de inspección y los checklist específicos se ajustan a esta selección. Los servicios están agrupados por familia (base del catálogo de habilitación).</p>
+        ${edit ? html`<div class="toolbar no-print" style="margin:0 0 8px">
+          <button class="btn sm" id="svc-save-all" title="Guarda la selección actual">Guardar selección</button>
+          <button class="btn sm" id="svc-clear" title="Desmarca todos">Desmarcar todos</button>
+        </div>` : ''}
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+          ${Object.keys(svcByFamily).sort((a, b) => svcByFamily[a][0].family_sort - svcByFamily[b][0].family_sort).map((fam) => html`<div style="border:1px solid var(--line);border-radius:6px;padding:10px">
+            <div style="font-weight:600;font-size:13px;margin-bottom:6px">${fam}</div>
+            ${svcByFamily[fam].map((s) => html`<label style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13px">
+              <input type="checkbox" data-svc="${s.service_id}" ${selectedSvcIds.has(s.service_id) ? 'checked' : ''} ${edit ? '' : 'disabled'}>
+              <span style="flex:1">${s.service_name} <span class="small muted">(${s.form_count} form.)</span></span>
+            </label>`)}
+          </div>`)}
+        </div></div>`;
+    }
+    function renderInspectionFormsCard() {
+      const cFms = caseFms || [];
+      const sFms = sugFms || [];
+      const criticosPend = cFms.filter((f) => f.is_critical && !['completado', 'aprobado'].includes(f.status)).length;
+      return html`<div class="card" style="margin-top:14px"><h2>Formularios de inspección DHSES · ${cFms.length} en el expediente${sFms.length ? ` · ${sFms.length} sugerido${sFms.length === 1 ? '' : 's'}` : ''}</h2>
+        <p class="sub">Formularios de inspección aplicables al expediente. Los sugeridos se calculan según los servicios seleccionados arriba y las vinculaciones del catálogo (DHSES/MSP). Al agregar un formulario al caso, puede subir evidencia de su cumplimiento y cambiar su estado conforme avanza.</p>
+        ${criticosPend ? html`<div class="note warn" style="margin:8px 0" role="alert">Hay ${criticosPend} formulario${criticosPend === 1 ? '' : 's'} crítico${criticosPend === 1 ? '' : 's'} sin completar. DHSES normalmente no otorga habilitación con críticos abiertos.</div>` : ''}
+
+        ${sFms.length ? html`<h3 style="font-size:13px;margin:14px 0 6px">Sugerencias según los servicios del cliente</h3>
+          <div class="list">${sFms.map((f) => html`<div class="li" data-sug="${f.form_id}">
+            <div class="b"><div class="t1"><span class="mono">${f.form_code}</span> · ${f.form_name}${f.is_critical ? html` <span class="pill bad" style="font-size:10px">Crítico</span>` : ''}</div>
+              <div class="t2">${f.issuer}${f.description ? ` · ${f.description}` : ''}</div>
+              <div class="t2" style="margin-top:2px"><span class="muted">Aplica a:</span> ${f.matched_services}</div></div>
+            ${edit ? html`<button class="btn sm primary" data-add-form="${f.form_id}">+ Agregar al caso</button>` : ''}
+          </div>`)}</div>` : (selectedSvcIds.size === 0 ? html`<p class="small muted">Marque servicios arriba para que el sistema sugiera formularios de inspección aplicables.</p>` : html`<p class="small muted">No hay formularios sugeridos para los servicios actuales. Si el cliente ofrece más, agréguelos arriba; o añada un formulario a mano desde el botón "Agregar formulario a mano".</p>`)}
+
+        <h3 style="font-size:13px;margin:14px 0 6px">En el expediente (${cFms.length})</h3>
+        ${cFms.length ? html`<div class="list">${cFms.map((f) => html`<div class="li" data-cif="${f.case_form_id}">
+          <div class="b"><div class="t1"><span class="mono">${f.form_code}</span> · ${f.form_name}${f.is_critical ? html` <span class="pill bad" style="font-size:10px">Crítico</span>` : ''}
+            <span class="pill ${INSPECTION_STATUS[f.status]?.[1] || ''}" style="font-size:10px">${INSPECTION_STATUS[f.status]?.[0] || f.status}</span></div>
+            <div class="t2">${f.issuer}${f.description ? ` · ${f.description}` : ''}</div>
+            ${f.document_id ? html`<div class="t2" style="margin-top:2px">📎 <button class="btn link" data-open="${f.document_id}">${f.document_name || 'Evidencia adjunta'}</button></div>` : ''}
+            ${f.notes ? html`<div class="t2" style="margin-top:2px"><span class="muted">Notas:</span> ${f.notes}</div>` : ''}</div>
+          ${edit ? html`<div class="ctl" style="gap:6px">
+            <select class="input" data-cif-status="${f.case_form_id}" title="Estado">${Object.entries(INSPECTION_STATUS).map(([k, [l]]) => opt(k, l, f.status))}</select>
+            <label class="btn sm" style="cursor:pointer" title="Subir evidencia del formulario">📎<input type="file" data-cif-upload="${f.case_form_id}" accept="application/pdf,image/jpeg,image/png,image/webp" hidden></label>
+            <button class="btn sm" data-cif-notes="${f.case_form_id}" title="Editar notas">✎</button>
+            <button class="btn sm danger" data-cif-remove="${f.case_form_id}" title="Quitar del caso">✕</button>
+          </div>` : ''}
+        </div>`)}</div>` : html`<p class="small muted">Aún no hay formularios agregados al expediente.</p>`}
+
+        ${edit ? html`<div class="toolbar no-print" style="margin:10px 0 0">
+          <button class="btn sm" id="cif-add-manual">+ Agregar formulario a mano</button>
+        </div>` : ''}
+      </div>`;
+    }
 
     paint(box, html`
       <div class="page-head"><div class="t"><p class="no-print"><a href="#/habilitacion">← Habilitación</a></p>
@@ -64,9 +136,10 @@ export async function render(main, ctx) {
           ${edit && ['ensamblaje', 'depositado', 'inspeccion'].includes(c.stage) ? html`<button class="btn" data-move="correccion">Volver a corrección</button>` : ''}
           ${edit && closed ? html`<button class="btn" data-move="diagnostico">Reabrir</button>` : ''}
           ${edit && c.stage === 'habilitado' ? html`<button class="btn" id="renew">Abrir renovación</button>` : ''}
+          ${staff && edit ? html`<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px">Etapa: <select id="stage-jump" class="input" style="padding:6px 8px;height:auto" title="Como Administrador puede saltar directamente a cualquier etapa; el sistema pedirá un motivo de excepción si falta un requisito previo.">${STAGES.concat(['cancelado']).map((s) => opt(s, STAGE_LABEL[s], c.stage))}</select></label>` : ''}
           ${wa ? html`<a class="btn" target="_blank" rel="noopener" href="${wa}">Enviar brechas por WhatsApp</a>` : ''}
           <button class="btn" id="print">Imprimir informe de brechas</button>
-          <button class="btn" id="print-expediente">Expediente completo (para el cliente)</button>
+          <button class="btn primary" id="print-expediente">Expediente completo (para el cliente)…</button>
           <button class="btn" id="csv-hab">⬇ CSV requisitos</button>
           ${edit && !closed ? html`<button class="btn danger" data-move="cancelado">Cancelar</button>` : ''}
         </div></div>
@@ -116,6 +189,9 @@ export async function render(main, ctx) {
           : html`<p class="small muted">Ningún requisito con este filtro.</p>`}
       </div>
 
+      ${renderServicesCard()}
+      ${renderInspectionFormsCard()}
+
       <div class="grid two" style="margin-top:14px">
         <div class="card"><h2>Expediente · ${docs.length} documentos</h2><div id="docLink"></div>
           ${docs.length ? html`<div class="list">${docs.map((d) => html`<div class="li"><div class="b"><div class="t1">${d.file_name}</div><div class="t2">${sizeLabel(d.size_bytes)} · ${dateTime(d.uploaded_at)}</div></div><button class="btn sm" data-open="${d.id}">Abrir</button></div>`)}</div>` : html`<p class="small muted">Sube la evidencia desde cada requisito.</p>`}</div>
@@ -140,6 +216,25 @@ export async function render(main, ctx) {
 
   function bind(orgForDocs) {
     box.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => busy(b, () => doMove(b.dataset.move))));
+    // 5.60.2 · Selector de etapa libre (solo Administración de SOFA). El RPC
+    // move_habilitation_case ya autoriza saltos fuera de ruta para super_admin /
+    // admin con motivo de excepción ≥10 chars. El dropdown expone todas las
+    // etapas; si el servidor rechaza con "un Admin puede continuar…", doMove()
+    // dispara overrideDialog para capturar el motivo. Si el admin cancela el
+    // diálogo (o la llamada falla), revertimos el select al estado real.
+    const stageJump = $('#stage-jump', box);
+    if (stageJump) {
+      stageJump.addEventListener('change', async () => {
+        const target = stageJump.value;
+        if (target === S.c.stage) return;
+        const label = STAGE_LABEL[target] || target;
+        const { confirmDialog } = await import('../utils/ui.js');
+        const ok = await confirmDialog(`Cambiar etapa a "${label}"`, 'Como Administrador puede saltar directamente a esta etapa. Si faltan requisitos previos (requisitos sin evaluar, críticos abiertos, DGHA sin registrar, etc.) el sistema le pedirá el motivo de la excepción, que queda registrado en el historial del caso.', 'Sí, cambiar etapa');
+        if (!ok) { stageJump.value = S.c.stage; return; }
+        try { await doMove(target); }
+        finally { stageJump.value = S.c.stage; }
+      });
+    }
     $('#print', box)?.addEventListener('click', () => {
       const { c, items } = S;
       const w = openPrint();
@@ -192,10 +287,15 @@ export async function render(main, ctx) {
     //   - Índice del expediente: lista de archivos cargados con nombre, tamaño y fecha.
     //   - Pie con líneas de firma (responsable del caso + representante del cliente).
     // Se imprime vía openPrint() y el cliente "Guardar como PDF" desde el navegador.
-    $('#print-expediente', box)?.addEventListener('click', () => {
+    // 5.60.2 · El botón "Expediente completo" ahora abre primero un diálogo con
+    // vista previa + checklist de validación del expediente. Se arman los blocks
+    // una vez; el checklist se calcula de los mismos datos, el admin revisa qué
+    // está completo y qué no, y al confirmar se dispara el openPrint con los
+    // mismos blocks. No bloquea: el admin puede imprimir aunque haya warnings
+    // (quedan documentados en el PDF con el estado real), pero se destacan en
+    // rojo los que faltan para que no se entregue un expediente parcial sin saberlo.
+    function buildExpedienteBlocks() {
       const { c, items, docs } = S;
-      const w = openPrint();
-      if (!w) return;
       const fecha = new Date().toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' });
       const dmy = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
       const aplicables = items.filter((i) => i.status !== 'no_aplica');
@@ -251,7 +351,75 @@ export async function render(main, ctx) {
               ['Por el cliente (representante)', '____________________________', '____________________________'],
             ], right: [] } },
       ];
-      fillPrint(w, `Expediente de Habilitación · ${c.establishment_name}`, `SOFA · Folio ${c.folio || '—'} · Generado el ${fecha}`, blocks);
+      return { fecha, aplicables, areas, blocks, title: `Expediente de Habilitación · ${c.establishment_name}`, sub: `SOFA · Folio ${c.folio || '—'} · Generado el ${fecha}` };
+    }
+    function expedienteChecklist() {
+      const { c, items, docs } = S;
+      const aplicables = items.filter((i) => i.status !== 'no_aplica');
+      const pendientes = aplicables.filter((i) => i.status === 'pendiente').length;
+      const verdes = aplicables.filter((i) => i.status === 'verde');
+      const verdesSinEvidencia = verdes.filter((i) => !i.document_id && !i.client_file_name).length;
+      return [
+        { key: 'dgha', ok: !!c.dgha_file_number, label: 'Número de expediente DGHA registrado', detail: c.dgha_file_number || 'Sin registrar — recomendado antes de entregar' },
+        { key: 'owner', ok: !!c.owner_name, label: 'Responsable del caso asignado', detail: c.owner_name || 'Sin asignar' },
+        { key: 'eval', ok: pendientes === 0, label: 'Todos los requisitos aplicables evaluados', detail: pendientes === 0 ? `${aplicables.length} evaluados` : `${pendientes} sin evaluar` },
+        { key: 'critical', ok: c.critical_open === 0, label: 'Sin requisitos críticos abiertos', detail: c.critical_open === 0 ? 'Todos los críticos en verde' : `${c.critical_open} críticos abiertos` },
+        { key: 'rojo', ok: c.rojo === 0, warn: c.rojo > 0, label: 'Sin requisitos en rojo', detail: c.rojo === 0 ? 'Sin obras pendientes' : `${c.rojo} rojos (requieren obra o inversión)` },
+        { key: 'docs', ok: docs.length > 0, label: 'Expediente digital con al menos un archivo', detail: `${docs.length} documento${docs.length === 1 ? '' : 's'} cargados` },
+        { key: 'ev-verde', ok: verdesSinEvidencia === 0, warn: verdesSinEvidencia > 0 && verdesSinEvidencia < verdes.length, label: 'Evidencia digital por cada requisito verde', detail: verdesSinEvidencia === 0 ? `${verdes.length}/${verdes.length} con evidencia` : `${verdes.length - verdesSinEvidencia}/${verdes.length} con evidencia — ${verdesSinEvidencia} sin archivo` },
+        { key: 'target', ok: !!c.target_date, label: 'Fecha objetivo definida', detail: c.target_date ? new Date(`${c.target_date}T00:00:00`).toLocaleDateString('es-DO', { year: 'numeric', month: 'long', day: 'numeric' }) : 'Sin fecha objetivo' },
+      ];
+    }
+    $('#print-expediente', box)?.addEventListener('click', async () => {
+      const { c, items, docs } = S;
+      const { formDialog } = await import('../utils/ui.js');
+      const built = buildExpedienteBlocks();
+      const checks = expedienteChecklist();
+      const okCount = checks.filter((x) => x.ok).length;
+      const warnCount = checks.filter((x) => !x.ok && x.warn).length;
+      const badCount = checks.filter((x) => !x.ok && !x.warn).length;
+      const icon = (x) => x.ok ? html`<span style="color:var(--ok);font-weight:700">✓</span>` : x.warn ? html`<span style="color:var(--warn);font-weight:700">!</span>` : html`<span style="color:var(--bad);font-weight:700">✗</span>`;
+      await formDialog({
+        title: 'Expediente completo (para el cliente)',
+        submitLabel: 'Imprimir y entregar',
+        wide: true,
+        body: html`
+          <div class="grid" style="gap:14px;grid-template-columns:1fr 1fr">
+            <div>
+              <h3 style="margin:0 0 8px;font-size:14px">Checklist de validación</h3>
+              <p class="small muted" style="margin:0 0 10px">Revisión automática del expediente antes de entregarlo. Puede imprimir con observaciones pendientes, pero se recomienda cerrar los rojos primero.</p>
+              <div class="note ${badCount ? 'bad' : warnCount ? 'warn' : 'ok'}" style="margin-bottom:10px">
+                <b>${okCount} de ${checks.length} verificaciones OK</b>${badCount ? ` · ${badCount} falta${badCount === 1 ? '' : 'n'}` : ''}${warnCount ? ` · ${warnCount} advertencia${warnCount === 1 ? '' : 's'}` : ''}
+              </div>
+              <ul style="list-style:none;padding:0;margin:0">
+                ${checks.map((x) => html`<li style="display:flex;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line)">
+                  <div style="min-width:18px;text-align:center">${icon(x)}</div>
+                  <div style="flex:1"><div style="font-weight:500">${x.label}</div><div class="small muted">${x.detail}</div></div>
+                </li>`)}
+              </ul>
+            </div>
+            <div>
+              <h3 style="margin:0 0 8px;font-size:14px">Vista previa del documento</h3>
+              <div style="border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--panel);max-height:60vh;overflow:auto">
+                <div style="font-size:12px;color:var(--muted);margin-bottom:4px">${built.sub}</div>
+                <h4 style="margin:0 0 10px;font-size:16px">${built.title}</h4>
+                <div class="small"><b>§1 Datos del trámite</b> — establecimiento, folio SOFA, etapa, avance, semáforo completo, expediente DGHA, licencia, fechas, notas (16 campos).</div>
+                <div class="small" style="margin-top:6px"><b>§2 Checklist de requisitos (${built.aplicables.length} aplicables)</b> — todos los requisitos agrupados por área (${built.areas.length} área${built.areas.length === 1 ? '' : 's'}), con estado, observación y referencia de evidencia digital.</div>
+                <details style="margin-top:4px"><summary class="small" style="cursor:pointer">Ver áreas incluidas</summary><ul class="small muted" style="margin:4px 0 0 18px">${built.areas.map((a) => html`<li>${a}</li>`)}</ul></details>
+                <div class="small" style="margin-top:6px"><b>§3 Índice del expediente digital (${docs.length} documento${docs.length === 1 ? '' : 's'})</b>${docs.length ? '' : ' — vacío'}</div>
+                ${docs.length ? html`<details style="margin-top:4px"><summary class="small" style="cursor:pointer">Ver archivos</summary><ul class="small muted" style="margin:4px 0 0 18px">${docs.map((d) => html`<li>${d.file_name} <span class="muted">(${sizeLabel(d.size_bytes)})</span></li>`)}</ul></details>` : ''}
+                <div class="small" style="margin-top:6px"><b>§4 Constancia de entrega</b> — líneas de firma para el responsable del caso${c.owner_name ? ` (${c.owner_name})` : ''} y el representante del cliente.</div>
+              </div>
+            </div>
+          </div>
+        `,
+        onSubmit: () => {
+          const w = openPrint();
+          if (!w) { toast('El navegador bloqueó la ventana de impresión', 'bad'); return false; }
+          fillPrint(w, built.title, built.sub, built.blocks);
+          return true;
+        },
+      });
     });
     $('#csv-hab', box)?.addEventListener('click', () => {
       const { c, items } = S;
@@ -363,6 +531,78 @@ export async function render(main, ctx) {
         } catch (err) { toast(friendlyError(err), 'bad'); }
       });
     }));
+
+    // Servicios del establecimiento: guardar la selección actual, o limpiar.
+    const readSelectedSvcs = () => Array.from(box.querySelectorAll('input[type=checkbox][data-svc]:checked')).map((cb) => cb.dataset.svc);
+    $('#svc-save-all', box)?.addEventListener('click', async (e) => {
+      await busy(e.target, async () => {
+        try { const n = await setCaseServices(id, readSelectedSvcs()); toast(`${n} servicio${n === 1 ? '' : 's'} guardado${n === 1 ? '' : 's'}. Sugerencias actualizadas.`, 'ok'); await refresh(); }
+        catch (err) { toast(friendlyError(err), 'bad'); }
+      });
+    });
+    $('#svc-clear', box)?.addEventListener('click', () => {
+      box.querySelectorAll('input[type=checkbox][data-svc]').forEach((cb) => { cb.checked = false; });
+    });
+
+    // Formularios de inspección: agregar sugerido, cambiar estado, subir evidencia, editar notas, quitar.
+    box.querySelectorAll('[data-add-form]').forEach((b) => b.addEventListener('click', async () => {
+      await busy(b, async () => {
+        try { await addInspectionFormToCase(id, b.dataset.addForm); toast('Formulario añadido al expediente', 'ok'); await refresh(); }
+        catch (err) { toast(friendlyError(err), 'bad'); }
+      });
+    }));
+    box.querySelectorAll('[data-cif-status]').forEach((sel) => sel.addEventListener('change', async () => {
+      try { await setCaseFormStatus(sel.dataset.cifStatus, sel.value); toast('Estado del formulario actualizado', 'ok'); await refresh(); }
+      catch (err) { toast(friendlyError(err), 'bad'); }
+    }));
+    box.querySelectorAll('[data-cif-upload]').forEach((inp) => inp.addEventListener('change', async () => {
+      const f = inp.files?.[0]; if (!f) return;
+      const problem = fileProblem(f); if (problem) { toast(problem, 'bad'); inp.value = ''; return; }
+      try {
+        const doc = await uploadDocument({ orgId: orgForDocs, entityType: 'habilitation', entityId: id, file: f, bucket: 'habilitation-documents' });
+        await setCaseFormStatus(inp.dataset.cifUpload, S.caseFms.find((x) => x.case_form_id === inp.dataset.cifUpload)?.status || 'en_proceso', null, doc.id);
+        toast('Evidencia del formulario cargada', 'ok'); await refresh();
+      } catch (err) { toast(friendlyError(err), 'bad'); inp.value = ''; }
+    }));
+    box.querySelectorAll('[data-cif-notes]').forEach((b) => b.addEventListener('click', async () => {
+      const { formDialog } = await import('../utils/ui.js');
+      const cif = S.caseFms.find((x) => x.case_form_id === b.dataset.cifNotes); if (!cif) return;
+      await formDialog({
+        title: `Notas · ${cif.form_code}`,
+        submitLabel: 'Guardar notas',
+        body: html`<div class="field"><label for="cn">Notas del formulario</label><textarea id="cn" name="notes" rows="4" maxlength="2000" placeholder="Observaciones de la inspección, pendientes, etc.">${cif.notes || ''}</textarea></div>`,
+        onSubmit: async (d) => { try { await setCaseFormStatus(cif.case_form_id, cif.status, d.notes || null); return true; } catch (err) { toast(friendlyError(err), 'bad'); return false; } }
+      });
+      await refresh();
+    }));
+    box.querySelectorAll('[data-cif-remove]').forEach((b) => b.addEventListener('click', async () => {
+      const cif = S.caseFms.find((x) => x.case_form_id === b.dataset.cifRemove); if (!cif) return;
+      const { confirmDialog } = await import('../utils/ui.js');
+      const ok = await confirmDialog(`Quitar ${cif.form_code} del expediente`, 'Se elimina el vínculo del formulario con este caso. La evidencia ya subida al expediente se mantiene en el bucket; solo se desvincula.', 'Quitar', true);
+      if (!ok) return;
+      try { await removeCaseInspectionForm(cif.case_form_id); toast('Formulario quitado', 'ok'); await refresh(); }
+      catch (err) { toast(friendlyError(err), 'bad'); }
+    }));
+    $('#cif-add-manual', box)?.addEventListener('click', async () => {
+      const { formDialog } = await import('../utils/ui.js');
+      const already = new Set((S.caseFms || []).map((f) => f.form_id));
+      const allSvcForms = new Set();
+      (S.sugFms || []).forEach((f) => allSvcForms.add(f.form_id));
+      // Catálogo completo de formularios: lo obtenemos agrupando por código. Usamos sugFms para los detalles
+      // ya cargados; para el resto haríamos una query — por ahora dejamos un selector con los ya conocidos y
+      // los formularios del catálogo via el mismo RPC extendido se puede añadir después.
+      const { data: cat } = await sb().from('habilitation_inspection_forms').select('id, code, name, issuer, is_critical').eq('is_active', true).order('is_critical', { ascending: false }).order('sort_order');
+      const options = (cat || []).filter((f) => !already.has(f.id));
+      if (!options.length) { toast('Ya añadió todos los formularios del catálogo a este caso', 'ok'); return; }
+      await formDialog({
+        title: 'Agregar formulario a mano',
+        submitLabel: 'Agregar',
+        body: html`<div class="field"><label for="fx">Formulario</label><select id="fx" name="form" required>${options.map((f) => html`<option value="${f.id}">${f.code} · ${f.name}${f.is_critical ? ' (crítico)' : ''}</option>`)}</select><span class="hint">Catálogo completo DHSES. Para aparecer en sugerencias automáticas, vincúlelo a servicios desde la administración del catálogo.</span></div>
+                   <div class="field"><label for="fn">Notas (opcional)</label><input id="fn" name="notes" maxlength="500"></div>`,
+        onSubmit: async (d) => { try { await addInspectionFormToCase(id, d.form, d.notes || null); return true; } catch (err) { toast(friendlyError(err), 'bad'); return false; } }
+      });
+      await refresh();
+    });
   }
   await refresh();
 }
