@@ -125,3 +125,23 @@ export async function confirmHeldAppointment(holdId, extra = {}) {
 /** El dueño del hold lo libera si cierra el diálogo sin confirmar.
  *  @param {string} holdId */
 export async function releaseHeldSlot(holdId) { await rpc('release_held_slot', { p_hold_id: holdId }); return true; }
+
+/* 5.55 · HCE: firma médico-legal del encuentro.
+ * El SHA SIEMPRE se calcula server-side a partir de (appointment_id, user_id,
+ * timestamp, clinical_json); el cliente nunca lo aporta. Una vez firmado,
+ * clinical_json/signature_sha/signed_at quedan inmutables (trigger de BD).
+ * La facturación la encadena capture_claim (ya existente), por separado. */
+const ENCOUNTER_FEED_COLS = 'appointment_id, patient_display, patient_doc, ars_name, appointment_date, appointment_time, modality, appointment_status, signed_at, is_signed, clinical_json, service_line_id, claim_status, claim_folio, line_amount_dop';
+/** @param {string} patientId @returns {Promise<any[]>} feed ordenado por fecha desc */
+export async function encounterFeedByPatient(patientId) {
+  return must(await sb().from('v_encounter_feed').select(ENCOUNTER_FEED_COLS)
+    .eq('patient_id', patientId).order('appointment_date', { ascending: false }).order('appointment_time', { ascending: false, nullsFirst: false }));
+}
+/** Firma el encuentro con el SOAP ya validado en UI. Idempotente si ya está firmado.
+ *  @param {string} appointmentId
+ *  @param {{subjective?:string, objective?:string, assessment?:string, plan?:string, diagnoses?:string[], procedures?:any[]}} clinicalSoap
+ *  @returns {Promise<{appointment_id:string, signed_at:string, signature_sha:string}>} */
+export async function signEncounter(appointmentId, clinicalSoap) {
+  const rows = await rpc('sign_encounter', { p_appointment: appointmentId, p_clinical: clinicalSoap });
+  return Array.isArray(rows) ? rows[0] : rows;
+}
