@@ -37,6 +37,7 @@ export const BILLING_ROUTES = ['autoentrenamiento', 'mi-dashboard', 'hoy', 'dash
  */
 export const NAV = [
   { group: 'Operación', items: [
+    { route: 'gestion-sofa', label: 'Centro de gestión SoFa', roles: ['super_admin', 'admin'], ready: true },
     { route: 'mi-dashboard', label: 'Inicio', roles: [...ALL, 'capturer'], ready: true },
     { route: 'autoentrenamiento', label: 'Mi autoentrenamiento', roles: Object.keys(ROLES), ready: true },   // 1.9 · primera página según el rol · 2.0: se llama «Inicio»
     { route: 'inicio', label: 'Panel SOFA', roles: STAFF, ready: true },   // 2.0: el panel general queda para el personal de SOFA
@@ -298,7 +299,7 @@ export const ESENCIALES = {
   // Administrador · administra SOFA como empresa. extra:'*' = NO se le retira nada;
   // solo se acorta el menú diario. Todo lo demás sigue a un clic desde el buscador.
   admin: {
-    menu: ['mi-dashboard', 'inicio', 'hoy', 'mi-bandeja', 'clientes', 'salud-clientes', 'direccion',
+    menu: ['gestion-sofa', 'mi-dashboard', 'inicio', 'hoy', 'mi-bandeja', 'clientes', 'salud-clientes', 'direccion',
            'usuarios', 'permisos', 'alta-usuarios', 'parametros', 'planes', 'suscripciones', 'puesta-en-marcha',
            'cola-correos', 'rendimiento', 'solicitudes', 'perfil', 'seguridad'],
     extra: '*'
@@ -306,7 +307,7 @@ export const ESENCIALES = {
 
   // Super Admin · lo del Administrador más el control del sistema. También extra:'*'.
   super_admin: {
-    menu: ['mi-dashboard', 'inicio', 'hoy', 'mi-bandeja', 'clientes', 'salud-clientes', 'direccion',
+    menu: ['gestion-sofa', 'mi-dashboard', 'inicio', 'hoy', 'mi-bandeja', 'clientes', 'salud-clientes', 'direccion',
            'usuarios', 'permisos', 'alta-usuarios', 'parametros', 'planes', 'suscripciones', 'puesta-en-marcha',
            'cola-correos', 'rendimiento', 'salud-sistema', 'revision', 'hc-control', 'solicitudes', 'perfil', 'seguridad'],
     extra: '*'
@@ -429,15 +430,30 @@ export const FAMILIES = [
  * Los roles que no estén aquí usan FAMILIES, que sigue siendo la estructura común del equipo.
  */
 export const FAMILIAS_ROL = {
+  admin: managementFamilies(),
+  super_admin: managementFamilies(),
   client: [
-    { key: 'dia',         group: 'Mi día',        routes: ['mi-dashboard', 'agenda'] },
-    { key: 'pacientes',   group: 'Mis pacientes', routes: ['pacientes', 'historia-clinica', 'saldos-pacientes'] },
+    { key: 'dia',         group: 'Mi día',        routes: ['mi-dashboard'] },
+    { key: 'atencion',    group: 'Atención',      routes: ['agenda', 'pacientes', 'historia-clinica', 'saldos-pacientes'] },
     { key: 'trabajo',     group: 'Mi trabajo',    routes: ['captura', 'hospitalizacion'] },
     { key: 'dinero',      group: 'Mi dinero',     routes: ['mi-dinero', 'mis-glosas', 'mi-productividad', 'reporte-contador'] },
     { key: 'consultorio', group: 'Mi consultorio',routes: ['mi-ficha', 'tarifas-privadas', 'mis-secretarias', 'centros', 'clinica'] },
     { key: 'cuenta',      group: 'Mi cuenta',     routes: ['autoentrenamiento', 'mi-cuenta-sofa', 'novedades', 'perfil', 'seguridad'] }
   ]
 };
+
+// Agrupa accesos existentes; no modifica las autorizaciones de cada ruta.
+function managementFamilies() {
+  return [
+    { key: 'resumen', group: 'Resumen gerencial', routes: ['gestion-sofa', 'mi-dashboard', 'direccion'] },
+    { key: 'clientes', group: 'Consultorios', routes: ['clientes', 'salud-clientes', 'puesta-en-marcha'] },
+    { key: 'servicio', group: 'Servicio y seguimiento', routes: ['hoy', 'mi-bandeja', 'tareas', 'solicitudes', 'casos-servicio'] },
+    { key: 'resultados', group: 'Resultados y acompañamiento', routes: ['dashboard', 'reportes', 'rendimiento', 'guias', 'autoentrenamiento'] },
+    { key: 'finanzas', group: 'Finanzas de SoFa', routes: ['planes', 'suscripciones', 'honorarios'] },
+    { key: 'admin', group: 'Equipo y permisos', routes: ['usuarios', 'alta-usuarios', 'permisos', 'parametros', 'cola-correos', 'salud-sistema', 'revision', 'hc-control'] },
+    { key: 'cuenta', group: 'Mi cuenta', routes: ['perfil', 'seguridad', 'novedades', 'diagnostico', 'cambio-clave'] }
+  ];
+}
 
 export const allRoutes = () => NAV.flatMap((g) => g.items);
 export const findRoute = (r) => allRoutes().find((i) => i.route === r) || null;
