@@ -14,8 +14,18 @@
  *  la reclamación. Este PR entrega solo el flujo de firma.
  */
 import { sb } from '../supabase.js';
-import { encounterFeedByPatient, signEncounterAndQueue, appendToSignedEncounter, encounterFamily, getAppointment } from '../services/consultorio.js';
+import { encounterFeedByPatient, signEncounterAndQueue, appendToSignedEncounter, encounterFamily, getAppointment, cie10Suggest } from '../services/consultorio.js';
 import { toast, friendlyError } from '../utils/ui.js';
+
+/** 5.64 · Traducción de errores médico-legales a mensajes al usuario.
+ *  P0IDM: operación duplicada (misma idempotency_key ya aplicada en la org).
+ *  P0IMM: intento de mutar un encuentro firmado (trigger de inmutabilidad). */
+function signError(e) {
+  const code = e?.code || e?.details?.code || '';
+  if (code === 'P0IDM') return 'Esta firma ya fue registrada. Si no viste el resultado, recarga la cita.';
+  if (code === 'P0IMM') return 'El encuentro ya está firmado y es inmutable. Usa un addendum para corregir.';
+  return friendlyError(e);
+}
 
 const fmtDate = (iso) => iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const fmtTime = (hms) => hms ? hms.slice(0, 5) : '';
@@ -62,6 +72,23 @@ function ensureStyles() {
     .hf-feed-item .fm{color:var(--muted,#5b6674);margin-top:4px}
     .hf-err{background:#fdecea;color:#c0392b;padding:10px 14px;border-radius:8px;font-size:13px}
     .hf-muted{color:var(--muted,#5b6674);font-size:12px}
+    /* 5.64 · Picker CIE-10 */
+    .cie10-pick{position:relative}
+    .cie10-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:38px;border:1px solid var(--border,#e4e6e0);border-radius:8px;padding:6px 8px;background:var(--bg,#fff);box-sizing:border-box}
+    .cie10-chips:focus-within{outline:2px solid var(--primary,#1f6feb);outline-offset:-1px}
+    .cie10-chip{display:inline-flex;align-items:center;gap:6px;background:#e6f0ff;color:#1557c0;padding:2px 4px 2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+    .cie10-chip .x{cursor:pointer;background:rgba(21,87,192,.15);border-radius:50%;width:16px;height:16px;display:grid;place-items:center;font-size:10px;line-height:1}
+    .cie10-chip .x:hover{background:rgba(21,87,192,.3)}
+    .cie10-chip .ttl{color:#1557c0;opacity:.75;font-weight:400;font-size:11px}
+    .cie10-input{flex:1;min-width:90px;border:none;outline:none;background:transparent;font:inherit;font-size:13px;color:inherit;padding:2px 2px}
+    .cie10-dropdown{position:absolute;left:0;right:0;top:calc(100% + 2px);background:var(--card,#fff);border:1px solid var(--border,#e4e6e0);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.08);z-index:20;max-height:260px;overflow:auto}
+    .cie10-opt{padding:8px 10px;cursor:pointer;display:flex;gap:8px;align-items:baseline;border-bottom:1px solid rgba(0,0,0,.04)}
+    .cie10-opt:last-child{border-bottom:none}
+    .cie10-opt:hover,.cie10-opt.active{background:#f0f4fb}
+    .cie10-opt code{font-weight:700;color:#1557c0;font-size:12px;background:none;padding:0}
+    .cie10-opt .t{flex:1;font-size:12px;color:var(--fg,#111)}
+    .cie10-opt .r{font-size:10px;color:var(--muted,#5b6674);text-transform:uppercase;letter-spacing:.04em}
+    .cie10-empty{padding:10px 12px;font-size:12px;color:var(--muted,#5b6674)}
   `;
   document.head.appendChild(style);
 }
@@ -103,12 +130,12 @@ export async function render(root, ctx = {}) {
     w.appendChild(renderSignedBanner(appt));
     w.appendChild(renderReadOnlySoap(appt.clinical_json || {}));
     if (isMine) {
-      w.appendChild(renderAddendumBlock(appt, async (soap, reason) => {
+      w.appendChild(renderAddendumBlock(appt, async (soap, reason, idemKey) => {
         try {
-          const res = await appendToSignedEncounter(appt.id, soap, reason);
+          const res = await appendToSignedEncounter(appt.id, soap, reason, idemKey);
           toast('Addendum firmado · SHA ' + shortSha(res.signature_sha));
           render(root, ctx);
-        } catch (e) { toast(friendlyError(e), 'error'); }
+        } catch (e) { toast(signError(e), 'error'); }
       }));
       try {
         const fam = await encounterFamily(appt.id);
@@ -119,9 +146,9 @@ export async function render(root, ctx = {}) {
     w.appendChild(renderErr('Solo el médico asignado a este encuentro puede firmarlo.'));
     w.appendChild(renderReadOnlySoap(appt.clinical_json || {}));
   } else {
-    w.appendChild(renderSoapForm(appt, async (soap) => {
+    w.appendChild(renderSoapForm(appt, async (soap, idemKey) => {
       try {
-        const res = await signEncounterAndQueue(apptId, soap);
+        const res = await signEncounterAndQueue(apptId, soap, idemKey);
         // Dos mensajes separados: la firma siempre ocurre, la reclamación depende de los procedimientos.
         toast('Encuentro firmado · SHA ' + shortSha(res.signature_sha));
         if (res.queued) {
@@ -133,7 +160,7 @@ export async function render(root, ctx = {}) {
         }
         render(root, ctx);
       } catch (e) {
-        toast(friendlyError(e), 'error');
+        toast(signError(e), 'error');
       }
     }));
   }
@@ -232,6 +259,120 @@ function renderReadOnlySoap(soap) {
   return card;
 }
 
+/** 5.64 · Picker CIE-10 contra cie10_catalog.
+ *  Chips + input con dropdown. Debounce 220ms. Esc cierra, ↑/↓/Enter navegan.
+ *  @param {HTMLElement} host contenedor vacío donde se monta el picker
+ *  @param {{initial?:string[], procedureId?:string, placeholder?:string}} opts
+ *  @returns {{getCodes:()=>string[]}} */
+function mountCie10Picker(host, opts = {}) {
+  const codes = new Map(); // code -> title_es
+  for (const c of (opts.initial || [])) if (c) codes.set(String(c).toUpperCase(), '');
+  host.classList.add('cie10-pick');
+  host.innerHTML = `
+    <div class="cie10-chips" tabindex="-1">
+      <input class="cie10-input" type="text" autocomplete="off" spellcheck="false" placeholder="${opts.placeholder || 'Busca código o descripción (ej: I10, hipertensión)'}">
+    </div>
+    <div class="cie10-dropdown" hidden></div>`;
+  const chipsWrap = host.querySelector('.cie10-chips');
+  const input = host.querySelector('.cie10-input');
+  const dd = host.querySelector('.cie10-dropdown');
+  let activeIdx = -1;
+  let currentOpts = [];
+  let timer = null;
+  let token = 0;
+
+  const renderChips = () => {
+    chipsWrap.querySelectorAll('.cie10-chip').forEach(n => n.remove());
+    const frag = document.createDocumentFragment();
+    for (const [code, title] of codes) {
+      const chip = document.createElement('span');
+      chip.className = 'cie10-chip';
+      chip.innerHTML = `<span><b></b>${title ? ' · <span class="ttl"></span>' : ''}</span><span class="x" aria-label="Quitar">×</span>`;
+      chip.querySelector('b').textContent = code;
+      if (title && chip.querySelector('.ttl')) chip.querySelector('.ttl').textContent = title;
+      chip.querySelector('.x').addEventListener('click', (ev) => { ev.stopPropagation(); codes.delete(code); renderChips(); });
+      frag.appendChild(chip);
+    }
+    chipsWrap.insertBefore(frag, input);
+  };
+
+  const close = () => { dd.hidden = true; activeIdx = -1; currentOpts = []; };
+  const add = (code, title) => {
+    const C = String(code || '').toUpperCase().trim();
+    if (!C) return;
+    codes.set(C, title || codes.get(C) || '');
+    input.value = '';
+    renderChips();
+    close();
+    input.focus();
+  };
+  const renderDropdown = () => {
+    dd.replaceChildren();
+    if (!currentOpts.length) {
+      const empty = document.createElement('div');
+      empty.className = 'cie10-empty';
+      empty.textContent = 'Sin resultados.';
+      dd.appendChild(empty);
+      dd.hidden = false;
+      return;
+    }
+    currentOpts.forEach((opt, i) => {
+      const row = document.createElement('div');
+      row.className = 'cie10-opt' + (i === activeIdx ? ' active' : '');
+      row.innerHTML = '<code></code><span class="t"></span><span class="r"></span>';
+      row.querySelector('code').textContent = opt.code;
+      row.querySelector('.t').textContent = opt.title_es || opt.title_en || '';
+      row.querySelector('.r').textContent = opt.matched_by || opt.confidence || '';
+      row.addEventListener('mousedown', (ev) => { ev.preventDefault(); add(opt.code, opt.title_es || opt.title_en || ''); });
+      dd.appendChild(row);
+    });
+    dd.hidden = false;
+  };
+  const search = async (q) => {
+    const my = ++token;
+    try {
+      const rows = await cie10Suggest({ query: q || null, procedureId: !q ? (opts.procedureId || null) : null, limit: 10 });
+      if (my !== token) return;
+      currentOpts = Array.isArray(rows) ? rows : [];
+      activeIdx = currentOpts.length ? 0 : -1;
+      renderDropdown();
+    } catch (e) {
+      if (my !== token) return;
+      currentOpts = [];
+      renderDropdown();
+    }
+  };
+
+  input.addEventListener('input', () => {
+    const v = input.value.trim();
+    clearTimeout(timer);
+    if (v.length < 2) { close(); return; }
+    timer = setTimeout(() => search(v), 220);
+  });
+  input.addEventListener('focus', () => {
+    if (opts.procedureId && !input.value.trim()) search('');
+  });
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') { close(); return; }
+    if (ev.key === 'Backspace' && !input.value && codes.size) {
+      const last = [...codes.keys()].pop(); codes.delete(last); renderChips(); return;
+    }
+    if (dd.hidden) return;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); activeIdx = Math.min(activeIdx + 1, currentOpts.length - 1); renderDropdown(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); activeIdx = Math.max(activeIdx - 1, 0); renderDropdown(); }
+    else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const opt = currentOpts[activeIdx];
+      if (opt) add(opt.code, opt.title_es || opt.title_en || '');
+    }
+  });
+  chipsWrap.addEventListener('click', (ev) => { if (ev.target === chipsWrap) input.focus(); });
+  document.addEventListener('mousedown', (ev) => { if (!host.contains(ev.target)) close(); }, { capture: true });
+
+  renderChips();
+  return { getCodes: () => [...codes.keys()] };
+}
+
 function renderSoapForm(a, onSign) {
   const card = document.createElement('div');
   card.className = 'hf-card';
@@ -246,8 +387,8 @@ function renderSoapForm(a, onSign) {
       <textarea id="hf-a" placeholder="Impresión diagnóstica, interpretación clínica…"></textarea>
       <label for="hf-p">Plan</label>
       <textarea id="hf-p" placeholder="Tratamiento, órdenes, seguimiento…"></textarea>
-      <label for="hf-dx">Diagnósticos CIE-10</label>
-      <input id="hf-dx" type="text" placeholder="Ej: I10, R00.2 (separados por coma)">
+      <label>Diagnósticos CIE-10</label>
+      <div id="hf-dx-pick"></div>
     </div>
     <div class="hf-actions">
       <button class="hf-btn sec" type="button" data-act="cancel">Cancelar</button>
@@ -260,7 +401,14 @@ function renderSoapForm(a, onSign) {
   $('#hf-o').value = seed.objective || '';
   $('#hf-a').value = seed.assessment || '';
   $('#hf-p').value = seed.plan || '';
-  if (Array.isArray(seed.diagnoses)) $('#hf-dx').value = seed.diagnoses.join(', ');
+  const picker = mountCie10Picker($('#hf-dx-pick'), {
+    initial: Array.isArray(seed.diagnoses) ? seed.diagnoses : [],
+    procedureId: a.service_line_id || null
+  });
+
+  // 5.64 · Etapa 3 · Idempotency key por diálogo. Se reutiliza entre reintentos de
+  // red para que el servidor desduplique vía (operation, key, org) con SQLSTATE P0IDM.
+  const idemKey = (globalThis.crypto?.randomUUID?.() || `hf-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
   $('[data-act=cancel]').addEventListener('click', () => history.back());
   $('[data-act=sign]').addEventListener('click', async (ev) => {
@@ -273,11 +421,11 @@ function renderSoapForm(a, onSign) {
       toast('El SOAP no puede estar vacío por completo.', 'error');
       return;
     }
-    const diagnoses = $('#hf-dx').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-    const soap = { subjective, objective, assessment, plan, diagnoses, signed_via: 'hce-firma/5.56' };
+    const diagnoses = picker.getCodes();
+    const soap = { subjective, objective, assessment, plan, diagnoses, signed_via: 'hce-firma/5.64' };
     btn.disabled = true;
     btn.textContent = 'Firmando…';
-    try { await onSign(soap); }
+    try { await onSign(soap, idemKey); }
     finally { btn.disabled = false; btn.textContent = 'Firmar encuentro'; }
   });
   return card;
@@ -300,8 +448,8 @@ function renderAddendumBlock(a, onSubmit) {
         <label for="ha-o">Objetivo</label><textarea id="ha-o"></textarea>
         <label for="ha-a">Análisis</label><textarea id="ha-a"></textarea>
         <label for="ha-p">Plan</label><textarea id="ha-p"></textarea>
-        <label for="ha-dx">Diagnósticos CIE-10</label>
-        <input id="ha-dx" type="text" placeholder="Ej: I10, R00.2">
+        <label>Diagnósticos CIE-10</label>
+        <div id="ha-dx-pick"></div>
       </div>
       <div class="hf-actions" style="margin-top:14px;">
         <button class="hf-btn" type="button" data-act="sign-addendum">Firmar addendum</button>
@@ -309,6 +457,9 @@ function renderAddendumBlock(a, onSubmit) {
     </details>
   `;
   const $ = (sel) => card.querySelector(sel);
+  const picker = mountCie10Picker($('#ha-dx-pick'), { procedureId: a.service_line_id || null });
+  // 5.64 · idempotency key del addendum, distinto del de la firma original
+  const idemKey = (globalThis.crypto?.randomUUID?.() || `ha-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   $('[data-act=sign-addendum]').addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;
     const reason = $('#ha-reason').value.trim();
@@ -320,10 +471,10 @@ function renderAddendumBlock(a, onSubmit) {
     if (!subjective && !objective && !assessment && !plan) {
       toast('El addendum no puede estar vacío por completo.', 'error'); return;
     }
-    const diagnoses = $('#ha-dx').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-    const soap = { subjective, objective, assessment, plan, diagnoses, signed_via: 'hce-firma/5.59/addendum' };
+    const diagnoses = picker.getCodes();
+    const soap = { subjective, objective, assessment, plan, diagnoses, signed_via: 'hce-firma/5.64/addendum' };
     btn.disabled = true; btn.textContent = 'Firmando addendum…';
-    try { await onSubmit(soap, reason); }
+    try { await onSubmit(soap, reason, idemKey); }
     finally { btn.disabled = false; btn.textContent = 'Firmar addendum'; }
   });
   return card;

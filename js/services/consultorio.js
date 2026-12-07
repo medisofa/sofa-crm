@@ -156,8 +156,9 @@ export async function signEncounter(appointmentId, clinicalSoap) {
  *  @param {string} appointmentId
  *  @param {{subjective?:string, objective?:string, assessment?:string, plan?:string, diagnoses?:string[], procedures?:{procedure_id:string, quantity?:number, amount?:number, notes?:string}[]}} clinicalSoap
  *  @returns {Promise<{appointment_id:string, signed_at:string, signature_sha:string, service_line_id:string|null, queued:boolean, reason?:string, procedures_queued?:number}>} */
-export async function signEncounterAndQueue(appointmentId, clinicalSoap) {
-  return rpc('sign_encounter_and_queue', { p_appointment: appointmentId, p_clinical: clinicalSoap });
+export async function signEncounterAndQueue(appointmentId, clinicalSoap, idempotencyKey = null) {
+  // 5.64 · Etapa 3 · idempotencyKey (UUID por diálogo) dedupe en servidor por (operation, key, org). SQLSTATE P0IDM si se repite.
+  return rpc('sign_encounter_and_queue', { p_appointment: appointmentId, p_clinical: clinicalSoap, p_idempotency_key: idempotencyKey });
 }
 
 /** 5.59 · Addendum médico-legal sobre un encuentro firmado.
@@ -166,8 +167,18 @@ export async function signEncounterAndQueue(appointmentId, clinicalSoap) {
  *  @param {{subjective?:string, objective?:string, assessment?:string, plan?:string, diagnoses?:string[]}} clinicalSoap
  *  @param {string} reason
  *  @returns {Promise<{addendum_id:string, original_encounter_id:string, signed_at:string, signature_sha:string}>} */
-export async function appendToSignedEncounter(originalAppointmentId, clinicalSoap, reason) {
-  return rpc('append_to_signed_encounter', { p_original: originalAppointmentId, p_clinical: clinicalSoap, p_reason: reason });
+export async function appendToSignedEncounter(originalAppointmentId, clinicalSoap, reason, idempotencyKey = null) {
+  // 5.64 · Etapa 3 · idempotencyKey (UUID por diálogo). SQLSTATE P0IDM si se repite.
+  return rpc('append_to_signed_encounter', { p_original: originalAppointmentId, p_clinical: clinicalSoap, p_reason: reason, p_idempotency_key: idempotencyKey });
+}
+
+/** 5.64 · Etapa 3 · Autocomplete CIE-10 contra `cie10_catalog`.
+ *  - Con `procedureId`: sugiere códigos según las reglas (`cie10_suggestion_rules`) para ese procedimiento.
+ *  - Con `query` (≥2 chars): busca por código, title_es o title_en en el catálogo.
+ *  @param {{procedureId?:string, query?:string, limit?:number}} v
+ *  @returns {Promise<{code:string, title_es:string, title_en:string, confidence:string, rationale:string, matched_by:string, simon:string|null, cups:string|null}[]>} */
+export async function cie10Suggest(v = {}) {
+  return rpc('cie10_suggest', { p_procedure: v.procedureId || null, p_query: v.query || null, p_limit: v.limit || 12 });
 }
 
 /** 5.63 · Etapa 2 · Pre-validación administrativa al agendar. No bloquea: retorna issues
