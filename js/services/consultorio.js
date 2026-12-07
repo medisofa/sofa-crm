@@ -198,22 +198,80 @@ export async function prevalidateArsBooking(v) {
 }
 
 /** 5.66 · Etapa 3 Fase B.1 · Referencia SIMON por línea de servicio.
- *  SIMON es un código del catálogo (como CUPS/CIE-10), no un canal de reporte.
- *  Esta función lee de service_lines (donde capture_claim guarda simon_code_snapshot)
- *  para que facturación consulte qué SIMON le corresponde a cada línea antes de
- *  radicar. No hay estados, no hay cola, no hay envío. Pantalla consultiva.
- *  @param {{dateFrom?:string, dateTo?:string, arsId?:string, centerId?:string, onlyWithSimon?:boolean, limit?:number}} [v] */
+ *  SIMON es un código del catálogo (nomenclador oficial de SISALRIL), no un canal de reporte.
+ *
+ *  Dos capas SIMON por línea:
+ *    - SIMON de la prestación: `service_lines.simon_code_snapshot` (poblado por capture_claim).
+ *    - SIMON del prestador: provider_ars_codes.code para el par (provider, ars) específico
+ *      de esa línea. Sin él, la ARS glosa la reclamación automáticamente. Este chequeo lo
+ *      hacemos en 3 queries del cliente para evitar una migración nueva.
+ *
+ *  @param {{dateFrom?:string, dateTo?:string, arsId?:string, centerId?:string, onlyWithSimon?:boolean, onlyAtRisk?:boolean, limit?:number}} [v] */
 const SIMON_REF_COLS = 'id, service_date, patient_name, member_number, authorization_number, claim_folio, claim_status, simon_code_snapshot, cups_code_snapshot, service_name_snapshot, amount, quantity, submission_id, procedure_id, procedures(description, internal_code, service_type_code), submissions:submission_id(ars_id, ars(name))';
 export async function listSimonReference(v = {}) {
+  // 1 · Líneas base
   let q = sb().from('service_lines').select(SIMON_REF_COLS).order('service_date', { ascending: false });
   if (v.dateFrom) q = q.gte('service_date', v.dateFrom);
   if (v.dateTo) q = q.lte('service_date', v.dateTo);
   if (v.centerId) q = q.eq('center_id', v.centerId);
   if (v.onlyWithSimon) q = q.not('simon_code_snapshot', 'is', null);
   q = q.limit(v.limit || 200);
-  const rows = must(await q);
-  // Filtro por ARS del lado del cliente porque es FK vía submissions
-  return v.arsId ? rows.filter(r => r.submissions?.ars_id === v.arsId) : rows;
+  let rows = must(await q);
+  if (v.arsId) rows = rows.filter(r => r.submissions?.ars_id === v.arsId);
+  if (!rows.length) return [];
+
+  // 2 · appointments → provider_id por línea. Una línea puede no tener cita (captura directa).
+  const lineIds = rows.map(r => r.id);
+  const { data: appts } = await sb()
+    .from('appointments')
+    .select('service_line_id, provider_id, providers:provider_id(full_name, exequatur)')
+    .in('service_line_id', lineIds);
+  const byLine = new Map();
+  for (const a of (appts || [])) if (a.service_line_id) byLine.set(a.service_line_id, a);
+
+  // 3 · provider_ars_codes para los pares (provider_id, ars_id) involucrados.
+  //     Sólo nos interesa el status='codificado' (vigente). Cualquier otro status = riesgo de glosa.
+  const pairs = new Set();
+  const providerIds = new Set();
+  const arsIds = new Set();
+  for (const r of rows) {
+    const a = byLine.get(r.id);
+    const ars = r.submissions?.ars_id;
+    if (a?.provider_id && ars) {
+      pairs.add(`${a.provider_id}|${ars}`);
+      providerIds.add(a.provider_id);
+      arsIds.add(ars);
+    }
+  }
+  let codesByPair = new Map();
+  if (providerIds.size && arsIds.size) {
+    const { data: codes } = await sb()
+      .from('provider_ars_codes')
+      .select('provider_id, ars_id, code, status')
+      .in('provider_id', [...providerIds])
+      .in('ars_id', [...arsIds]);
+    for (const c of (codes || [])) codesByPair.set(`${c.provider_id}|${c.ars_id}`, c);
+  }
+
+  // Materializar en cada fila el enriquecimiento. will_glose=true cuando el médico
+  // NO tiene código SIMON vigente con esa ARS; la reclamación saldría al vacío.
+  const enriched = rows.map(r => {
+    const appt = byLine.get(r.id);
+    const ars = r.submissions?.ars_id;
+    const pair = appt?.provider_id && ars ? `${appt.provider_id}|${ars}` : null;
+    const code = pair ? codesByPair.get(pair) : null;
+    const willGlose = !!appt?.provider_id && !!ars && (!code || code.status !== 'codificado' || !code.code);
+    return {
+      ...r,
+      provider_id: appt?.provider_id || null,
+      provider_name: appt?.providers?.full_name || null,
+      provider_exequatur: appt?.providers?.exequatur || null,
+      provider_simon_code: code?.code || null,
+      provider_ars_status: code?.status || (appt?.provider_id && ars ? 'sin_codigo' : null),
+      will_glose: willGlose
+    };
+  });
+  return v.onlyAtRisk ? enriched.filter(r => r.will_glose) : enriched;
 }
 
 /** 5.59 · Familia de un encuentro: original + addendums, cronológicamente. */
