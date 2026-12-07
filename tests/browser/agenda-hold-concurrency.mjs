@@ -161,8 +161,75 @@ try {
   assert.equal(log.filter(x => x.call === 'releaseHeldSlot').length, 1, 'Cancelar con hold activo debe soltarlo en el acto');
   assert.equal(log.filter(x => x.call === 'confirmHeldAppointment').length, 0, 'Cancelar NO debe confirmar nada');
 
+  // ── Cambiar de slot libera el hold anterior ───────────────────────────────
+  // Cuarto escenario: usuario reserva un cupo y luego cambia de idea sin cerrar
+  // el diálogo. El hold del slot anterior debe liberarse al tomar el nuevo.
+  await page.evaluate(() => { window.__log = []; });
+  await page.locator('#ag_new').click();
+  await page.locator('#ap_d').fill('2026-12-14');
+  await page.waitForFunction(() => document.querySelectorAll('[data-slot]').length >= 2);
+  const slots = page.locator('[data-slot]');
+  await slots.nth(0).click();
+  await page.waitForFunction(() => document.querySelector('#ap_t')?.value);
+  const firstHoldTime = await page.locator('#ap_t').inputValue();
+  await slots.nth(1).click();
+  await page.waitForFunction(slot => document.querySelector('#ap_t')?.value && document.querySelector('#ap_t')?.value !== slot, firstHoldTime);
+  log = await page.evaluate(() => window.__log);
+  assert.equal(log.filter(x => x.call === 'releaseHeldSlot').length, 1, 'Cambiar de slot debe liberar el hold anterior');
+  assert.equal(log.filter(x => x.call === 'holdAppointmentSlot').length, 2, 'Debe haber dos holds: el viejo (liberado) y el nuevo (vivo)');
+  // Cierra: libera el segundo hold.
+  await page.locator('dialog.dlg [data-cancel]').click();
+  await page.waitForFunction(() => !document.querySelector('dialog.dlg'));
+  log = await page.evaluate(() => window.__log);
+  assert.equal(log.filter(x => x.call === 'releaseHeldSlot').length, 2, 'Al cerrar, el segundo hold también se libera');
+
+  // ── «Paciente sin cita» (walk-in) NO usa el motor de hold ─────────────────
+  // El paciente ya está presente — tomar el cupo "ahora" no necesita reserva con TTL.
+  await page.evaluate(() => { window.__log = []; });
+  await page.locator('#ag_walk').click();
+  await page.locator('#ap_t').waitFor();
+  // El diálogo de walk-in no renderiza #ap_slots ni #ap_hold.
+  assert.equal(await page.locator('#ap_slots').count(), 0, 'Walk-in no muestra el panel de slots libres');
+  assert.equal(await page.locator('#ap_hold').count(), 0, 'Walk-in no muestra el panel de reserva (no hay hold)');
+  await page.locator('#ap_pay').selectOption('privado');
+  await page.locator('#ap_n').fill('Paciente walk-in sintético');
+  await page.locator('dialog.dlg button[type=submit]').click();
+  await page.waitForFunction(() => !document.querySelector('dialog.dlg'), null, { timeout: 5000 });
+  log = await page.evaluate(() => window.__log);
+  assert.equal(log.filter(x => x.call === 'holdAppointmentSlot').length, 0, 'Walk-in NO debe llamar al motor de hold');
+  assert.equal(log.filter(x => x.call === 'confirmHeldAppointment').length, 0, 'Walk-in NO debe confirmar un hold');
+  assert.equal(log.filter(x => x.call === 'saveAppointment').length, 1, 'Walk-in debe seguir usando saveAppointment');
+
+  // ── Editar una cita existente NO usa el motor de hold ─────────────────────
+  // El cupo ya fue reservado y confirmado — editar solo re-escribe los datos.
+  await page.evaluate(() => {
+    window.__log = [];
+    // Inyectamos una cita existente en el listado del día para poder abrirla desde «Editar».
+    window.__appts = [{
+      id: 'appt-existing', appointment_time: '10:00:00', patient_name: 'Paciente ya existente',
+      patient_doc: '001', phone: '', payer_type: 'privado', status: 'programada',
+      service_line_id: null, modality: 'presencial', ars: null
+    }];
+  });
+  // Recargar la agenda para que listAppointments devuelva la nueva fila.
+  await page.locator('#ag_d').fill('2026-12-14');
+  await page.waitForFunction(() => document.querySelector('[data-appt="appt-existing"]'), null, { timeout: 5000 });
+  // Abrir el menú «Más» y pulsar «Editar».
+  await page.locator('[data-appt="appt-existing"] details.ag-more > summary').click();
+  await page.locator('[data-edit="appt-existing"]').click();
+  await page.locator('#ap_d').waitFor();
+  // Editar: NO debe renderizar el panel #ap_hold (no hay hold en flujo de edición).
+  assert.equal(await page.locator('#ap_hold').count(), 0, 'Editar una cita NO muestra el panel de reserva');
+  // Guardar sin cambios → saveAppointment (no confirm_held_appointment).
+  await page.locator('dialog.dlg button[type=submit]').click();
+  await page.waitForFunction(() => !document.querySelector('dialog.dlg'), null, { timeout: 5000 });
+  log = await page.evaluate(() => window.__log);
+  assert.equal(log.filter(x => x.call === 'holdAppointmentSlot').length, 0, 'Editar NO debe llamar al motor de hold');
+  assert.equal(log.filter(x => x.call === 'confirmHeldAppointment').length, 0, 'Editar NO debe confirmar un hold');
+  assert.equal(log.filter(x => x.call === 'saveAppointment').length, 1, 'Editar debe seguir usando saveAppointment');
+
   assert.deepEqual(errors, [], 'La página no debe emitir errores de JS: ' + errors.join('\n'));
-  console.log('PASS: motor de hold — reserva, confirmación, conflicto 23P01 y liberación por cancelación.');
+  console.log('PASS: motor de hold — reserva, confirmación, conflicto 23P01, cancelación, cambio de slot, walk-in y edit.');
 } finally {
   await browser.close();
 }
