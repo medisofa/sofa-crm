@@ -29,7 +29,7 @@ const NO_OPS = (list) => list.filter((r) => r !== 'operations');
  * BILLING_ROUTES es la única lista que hay que tocar para cambiar su alcance.
  * 1.9.0: se agrega «Mi dashboard» (primera página de todos los roles).
  */
-export const BILLING_ROUTES = ['hospitalizacion', 'autoentrenamiento', 'mi-dashboard', 'hoy', 'dashboard', 'captura', 'reclamaciones', 'retiros', 'radicaciones', 'perfil', 'diagnostico', 'cambio-clave', 'seguridad', 'mi-bandeja', 'reconsideracion', 'expediente', 'mis-avisos', 'novedades', 'actualidades', 'carga-google', 'puesta-al-dia'];   // 4.9 · I59: + Mi bandeja · 5.0 · I60/I62/I63: + Reconsideración, Expediente digital y Mis avisos // 2.0: + cambiar contraseña y seguridad (antes «Cambiar contraseña» le daba «Sin acceso») // 28/10/2026: + Carga Google Sheets/Form — ESENCIALES.billing ya lo asignaba al menú, pero este filtro lo bloqueaba antes de llegar (quedaba un ítem muerto)
+export const BILLING_ROUTES = ['hospitalizacion', 'autoentrenamiento', 'mi-dashboard', 'hoy', 'dashboard', 'captura', 'reclamaciones', 'retiros', 'radicaciones', 'perfil', 'diagnostico', 'cambio-clave', 'seguridad', 'mi-bandeja', 'reconsideracion', 'expediente', 'mis-avisos', 'novedades', 'actualidades', 'carga-google', 'puesta-al-dia', 'simon-prestadores'];   // 4.9 · I59: + Mi bandeja · 5.0 · I60/I62/I63: + Reconsideración, Expediente digital y Mis avisos // 2.0: + cambiar contraseña y seguridad (antes «Cambiar contraseña» le daba «Sin acceso») // 28/10/2026: + Carga Google Sheets/Form — ESENCIALES.billing ya lo asignaba al menú, pero este filtro lo bloqueaba antes de llegar (quedaba un ítem muerto)
 
 /**
  * Menú (§33). iteration = cuándo llega el módulo completo.
@@ -59,6 +59,7 @@ export const NAV = [
     { route: 'historia-clinica', label: 'Historia clínica', roles: ['client', 'super_admin', 'asistente'], ready: true },
     { route: 'firmar-encuentro', label: 'Firmar encuentro', roles: ['client'], ready: true, hidden: true },   // 5.56 · accedido por hash desde la cita, no desde el menú
     { route: 'simon', label: 'Referencia SIMON', roles: ['client', 'capturer', 'admin', 'super_admin'], ready: true },   // 5.66 · Etapa 3 Fase B.1 · consulta de códigos SIMON por línea (nomenclador, no reporte)
+    { route: 'simon-prestadores', label: 'SIMON del prestador', roles: ['super_admin', 'admin', 'billing'], ready: true },   // 5.67 · Etapa 4 · gestión de códigos SIMON del prestador por ARS (evitar glosas)
     { route: 'mi-ficha', label: 'Mi ficha (ARS y tarifas)', roles: ['client'], ready: true },
     { route: 'documentos-consultorio', label: 'Documentos del consultorio', roles: ['capturer'], ready: true },   // 2.1 · Iteración 31
     { route: 'mi-incorporacion', label: 'Mi incorporación', roles: ['prospect'], ready: true },   // 2.1 · Iteración 30   // 2.0 · Iteración 29 (Super Admin solo con acceso de emergencia)
