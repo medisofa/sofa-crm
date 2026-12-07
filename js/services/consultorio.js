@@ -197,6 +197,37 @@ export async function prevalidateArsBooking(v) {
   });
 }
 
+/** 5.65 · Etapa 3 Fase B · SIMON requests generados al firmar cuando el ARS tiene
+ *  `requires_simon=true` y existe mapping SIMON para el procedimiento.
+ *  Columnas expuestas a UI: minimal set para una tabla de bandeja. No usa select('*'). */
+const SIMON_LIST_COLS = 'id, appointment_id, service_line_id, ars_id, procedure_id, simon_code, cie10_codes, status, external_reference, sent_at, resolved_at, created_at, note, ars(name), procedures(description, internal_code)';
+/** @param {{status?:string, limit?:number}} [v] */
+export async function listSimonRequests(v = {}) {
+  let q = sb().from('simon_requests').select(SIMON_LIST_COLS).order('created_at', { ascending: false });
+  if (v.status) q = q.eq('status', v.status);
+  q = q.limit(v.limit || 100);
+  return must(await q);
+}
+/** @param {string} id @param {string} externalReference @param {string} [note] */
+export async function markSimonSent(id, externalReference, note) {
+  const payload = { status: 'enviado', sent_at: new Date().toISOString(), external_reference: externalReference || null };
+  if (note) payload.note = note;
+  return must(await sb().from('simon_requests').update(payload).eq('id', id).select(SIMON_LIST_COLS).maybeSingle());
+}
+/** @param {string} id @param {'aprobado'|'rechazado'|'anulado'} status @param {object} [response] @param {string} [note] */
+export async function resolveSimonRequest(id, status, response, note) {
+  const payload = { status, resolved_at: new Date().toISOString() };
+  if (response) payload.response_jsonb = response;
+  if (note) payload.note = note;
+  return must(await sb().from('simon_requests').update(payload).eq('id', id).select(SIMON_LIST_COLS).maybeSingle());
+}
+/** 5.65 · Contador para badge en agenda. */
+export async function pendingSimonCount() {
+  const { count, error } = await sb().from('simon_requests').select('id', { head: true, count: 'exact' }).eq('status', 'pendiente_envio');
+  if (error) throw error;
+  return count || 0;
+}
+
 /** 5.59 · Familia de un encuentro: original + addendums, cronológicamente. */
 const ENCOUNTER_FAMILY_COLS = 'root_id, appointment_id, signed_at, is_signed, clinical_json, addendum_reason, is_addendum, status';
 export async function encounterFamily(rootOrAddendumId) {

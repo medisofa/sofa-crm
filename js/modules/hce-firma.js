@@ -149,7 +149,7 @@ export async function render(root, ctx = {}) {
     w.appendChild(renderSoapForm(appt, async (soap, idemKey) => {
       try {
         const res = await signEncounterAndQueue(apptId, soap, idemKey);
-        // Dos mensajes separados: la firma siempre ocurre, la reclamación depende de los procedimientos.
+        // Mensajes separados: firma, reclamación, revisión CIE-10, SIMON. Cada uno es independiente.
         toast('Encuentro firmado · SHA ' + shortSha(res.signature_sha));
         if (res.queued) {
           toast(`Reclamación encolada · ${res.procedures_queued} procedimiento(s)`, 'ok');
@@ -157,6 +157,13 @@ export async function render(root, ctx = {}) {
           toast('Sin procedimientos: no se encoló reclamación.', 'info');
         } else if (res.reason === 'already_queued') {
           toast('La reclamación ya estaba encolada previamente.', 'info');
+        }
+        // 5.65 · Etapa 3 Fase B · banderas de Fase B
+        if (res.dx_review_count > 0) {
+          toast(`Aviso: ${res.dx_review_count} línea(s) marcada(s) para revisión de diagnóstico CIE-10.`, 'info');
+        }
+        if (res.simon_requests_created > 0) {
+          toast(`Generada(s) ${res.simon_requests_created} solicitud(es) SIMON. Revísalas en #/simon.`, 'ok');
         }
         render(root, ctx);
       } catch (e) {
