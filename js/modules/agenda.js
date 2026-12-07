@@ -11,11 +11,13 @@ import { captureProviders, activeArs } from '../services/claims.js';
 import {
   listAppointments, saveAppointment, setAppointmentStatus, listPrivateCharges, registerPrivateCharge, collectPrivateCharge,
   voidPrivateCharge, daySummary, closeDay, reopenDay, privateServices, registerCopay, receiptDocument, setEligibility, agendaWeek, myAgendaScopes,
-  prevalidateArsBooking
+  prevalidateArsBooking,
+  holdAppointmentSlot, confirmHeldAppointment, releaseHeldSlot
 } from '../services/consultorio.js';
 import { visitFields, bindVisitFields, validVisitLink, isVirtual, visitReminder } from '../utils/virtual-visit.js';
 import { APPT_STATUS } from '../utils/appointment-status.js';
 import { freeSlots } from '../utils/agenda-slots.js';
+import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const METHODS = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', cheque: 'Cheque', pendiente: 'Pendiente (paga después)' };
 const hhmm = (t) => (t ? String(t).slice(0, 5) : '—');
@@ -58,6 +60,9 @@ export async function render(main, ctx) {
 /** Bloque reutilizable (Trabajo de hoy o pantalla propia) */
 export async function renderAgenda(box, ctx) {
   const role = ctx.role;
+  // 5.68 · Resetea la memoria del módulo al cambiar de identidad (login/logout o «Ver como»).
+  // Evita que una secretaria/admin que miró al Dr. X vea persistido ese filtro al pasar a Dr. Y.
+  scopeAgendaMemory(mem, ctx, { provider: '', date: '' });
   paint(box, loadingView(3));
   let providers = []; let ars = [];
   try { [providers, ars] = await Promise.all([captureProviders(), activeArs()]); } catch (err) { paint(box, html`<div class="note bad">${friendlyError(err)}</div>`); return; }
@@ -188,9 +193,13 @@ export async function renderAgenda(box, ctx) {
   const backToScheduled = (a, day, time) => (day !== mem.date && ['confirmada', 'en_espera', 'en_consulta'].includes(a.status))
     || (time !== (a.appointment_time ? hhmm(a.appointment_time) : '') && a.status === 'confirmada');
 
-  /** Horas libres del día elegido, y aviso cuando una cita existente se mueve. Si no se pueden consultar, la hora se escribe a mano. */
-  function bindSchedule(f, a) {
+  /** Horas libres del día elegido, y aviso cuando una cita existente se mueve. Si no se pueden consultar, la hora se escribe a mano.
+   *  5.68 · Con `holdState` (solo en «Nueva cita»): al elegir una hora de los slots libres se reserva
+   *  el cupo con TTL 15 min (motor `hold_appointment_slot`). Evita que dos usuarias (p. ej. dos
+   *  secretarias en centros con turnos simultáneos) tomen el mismo cupo mientras capturan datos. */
+  function bindSchedule(f, a, holdState = null) {
     const box_ = f.querySelector('#ap_slots'); const moved = f.querySelector('#ap_moved');
+    const holdMsg = f.querySelector('#ap_hold');
     let seq = 0; let center = a.center_id;
     const warn = () => {
       if (!moved) return;
@@ -215,18 +224,38 @@ export async function renderAgenda(box, ctx) {
           : html`<span class="small muted">Sin horas libres ese día según el horario. Puede escribir la hora.</span>`);
       } catch (err) { console.warn(err); }
     };
-    box_.addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (b) { f.elements.time.value = b.dataset.slot; warn(); } });
+    const tryHoldSlot = async (slot) => {
+      if (!holdState) { f.elements.time.value = slot; warn(); return; }
+      const day = f.elements.date.value;
+      // Si ya había un hold previo (eligió otra hora antes), lo liberamos.
+      if (holdState.id) { const prev = holdState.id; holdState.id = null; releaseHeldSlot(prev).catch(() => {}); }
+      if (holdMsg) { holdMsg.hidden = false; paint(holdMsg, html`<span class="small muted">Reservando cupo…</span>`); }
+      try {
+        if (!center) center = (await myAgendaScopes()).centers_by_provider?.[mem.provider]?.[0]?.id;
+        const r = await holdAppointmentSlot({ provider: mem.provider, center: center || null, date: day, time: slot, duration: 30, ttl_seconds: 900 });
+        holdState.id = r.hold_id; holdState.until = r.hold_until; holdState.center = center || null;
+        f.elements.time.value = slot; warn();
+        if (holdMsg) paint(holdMsg, html`<div class="note ok small">Cupo reservado por 15 minutos mientras captura los datos del paciente.</div>`);
+      } catch (err) {
+        // 23P01 = solapamiento (otra secretaria/médico lo tomó entre la carga de slots y el click).
+        // No fijamos la hora: obligamos a elegir otro slot o escribir manualmente.
+        if (holdMsg) paint(holdMsg, html`<div class="note bad small">${friendlyError(err)}</div>`);
+        load_();   // refrescar los slots libres: el cupo ya no está disponible
+      }
+    };
+    box_.addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (b) { tryHoldSlot(b.dataset.slot); } });
     f.elements.date.addEventListener('change', load_);
     f.addEventListener('change', warn);
     load_();
   }
 
-  const apptDialog = (a = {}, walkIn = false) => formDialog({
+  const apptDialog = (a = {}, walkIn = false, holdState = null) => formDialog({
     title: a.id ? 'Editar cita' : walkIn ? 'Paciente sin cita' : 'Nueva cita', submitLabel: 'Guardar', wide: true,
     body: html`<div class="form-grid">
       ${walkIn ? '' : html`<div class="field"><label for="ap_d">Fecha *</label><input id="ap_d" name="date" type="date" value="${mem.date}"></div>`}
       <div class="field"><label for="ap_t">Hora</label><input id="ap_t" name="time" type="time" value="${a.appointment_time ? hhmm(a.appointment_time) : walkIn ? new Date().toTimeString().slice(0, 5) : ''}"></div>
       ${walkIn ? '' : html`<div id="ap_slots" class="ag-slots" style="grid-column:1/-1"></div>`}
+      ${holdState && !walkIn ? html`<div id="ap_hold" style="grid-column:1/-1" role="status" aria-live="polite" hidden></div>` : ''}
       ${a.id ? html`<div id="ap_moved" class="note warn small" style="grid-column:1/-1" role="status" hidden></div>` : ''}
       <div class="field"><label for="ap_pay">Paga con *</label><select id="ap_pay" name="payer">${opt('ars', 'ARS (seguro)', a.payer_type || 'ars')}${opt('privado', 'Privado', a.payer_type)}</select></div>
       <div class="field" style="grid-column:1/-1"><label for="ap_n">Paciente *</label><input id="ap_n" name="patient" maxlength="150" value="${a.patient_name || ''}"></div>
@@ -241,7 +270,7 @@ export async function renderAgenda(box, ctx) {
       const sync = () => { const ars_ = f.elements.payer.value === 'ars'; ['ars', 'member', 'authorization'].forEach((k) => { f.elements[k].disabled = !ars_; }); };
       f.elements.payer.addEventListener('change', sync); sync();
       bindVisitFields(f);
-      if (!walkIn) bindSchedule(f, a);
+      if (!walkIn) bindSchedule(f, a, holdState);
       // 5.63 · Etapa 2 · Pre-validación administrativa al vuelo. Nunca bloquea el guardar:
       // sólo pinta advertencias. Se dispara en cambios de ARS/fecha/pagador con debounce
       // ligero para no bombardear la RPC.
@@ -319,6 +348,23 @@ export async function renderAgenda(box, ctx) {
       if (d.modality === 'virtual' && (d.link || '').trim() && !validVisitLink(d.link.trim())) { fieldError(f.elements.link, 'Pegue el enlace completo, empezando por https://'); return false; }
       const day = walkIn ? mem.date : d.date;
       if (!day) { fieldError(f.elements.date, 'Indique la fecha de la cita'); return false; }
+      // 5.68 · Si hay hold activo (nueva cita, slot elegido): promueve el hold a cita programada
+      // dentro de la misma transacción (confirm_held_appointment). El hold desaparece en el acto;
+      // no hay que liberarlo afuera. Si el hold expiró, el RPC devuelve error 22023 y el diálogo
+      // lo muestra. Si el usuario escribió la hora a mano (sin pasar por los slots), holdState.id
+      // es null y caemos a saveAppointment como antes.
+      if (holdState?.id && !a.id) {
+        try {
+          await confirmHeldAppointment(holdState.id, { patient_name: d.patient.trim(), patient_doc: d.doc, phone: d.phone, authorization: d.authorization, reason: d.reason });
+          holdState.id = null;   // confirmado: ya no hay nada que liberar
+          return true;
+        } catch (err) {
+          // Cualquier error del confirm (expiró, perdió el cupo, falta sesión) sale al catch
+          // genérico del formDialog y repinta el mensaje al pie del formulario.
+          holdState.id = null;   // el hold ya no vale: el llamador externo tampoco debe liberar
+          throw err;
+        }
+      }
       const id = await saveAppointment({ modality: d.modality, link: d.link, id: a.id, provider: mem.provider, date: day, time: d.time, patient: d.patient.trim(), doc: d.doc, member: d.member, phone: d.phone, payer: d.payer, ars: d.ars, authorization: d.authorization, reason: d.reason });
       if (walkIn) await setAppointmentStatus(id, 'en_espera');
       // Una cita movida ya no está confirmada: hay que volver a confirmarla.
@@ -360,7 +406,20 @@ export async function renderAgenda(box, ctx) {
   // ---------------------------------------------------------------- eventos
   el('ag_p')?.addEventListener('change', (e) => { mem.provider = e.target.value; load(); });
   el('ag_d').addEventListener('change', (e) => { mem.date = e.target.value || todayISO(); load(); });
-  el('ag_new').addEventListener('click', () => busy(el('ag_new'), async () => { try { if (await apptDialog()) { toast('Cita agendada', 'ok'); load(); } } catch (err) { toast(friendlyError(err), 'bad'); } }));
+  el('ag_new').addEventListener('click', () => busy(el('ag_new'), async () => {
+    // 5.68 · Motor de hold para evitar la doble reserva.
+    const holdState = { id: null, until: null, center: null };
+    try {
+      const ok = await apptDialog({}, false, holdState);
+      if (ok) { toast('Cita agendada', 'ok'); load(); }
+      // Si el usuario cancela (null) o algún otro error deja un hold vivo, lo liberamos
+      // en el acto. El cron app.release_expired_holds barrería en 15 min; aquí es inmediato.
+      else if (holdState.id) releaseHeldSlot(holdState.id).catch(() => {});
+    } catch (err) {
+      if (holdState.id) releaseHeldSlot(holdState.id).catch(() => {});
+      toast(friendlyError(err), 'bad');
+    }
+  }));
   el('ag_walk').addEventListener('click', () => busy(el('ag_walk'), async () => { try { if (await apptDialog({}, true)) { toast('Paciente en espera', 'ok'); load(); } } catch (err) { toast(friendlyError(err), 'bad'); } }));
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;

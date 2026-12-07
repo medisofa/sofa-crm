@@ -16,6 +16,7 @@ import { openDay } from './agenda.js';
 import { APPT_STATUS, STATUS_CLS } from '../utils/appointment-status.js';
 import { freeSlots, toMin, toHHMM, isoDow } from '../utils/agenda-slots.js';
 import { visitFields, bindVisitFields, validVisitLink, isVirtual, visitReminder } from '../utils/virtual-visit.js';
+import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const DIAS_LARGOS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -33,6 +34,8 @@ function waNumber(raw) {
 }
 
 export async function render(main, ctx) {
+  // 5.68 · Reinicia filtros (médico/centro/semana/día) al cambiar de identidad.
+  scopeAgendaMemory(mem, ctx, { provider: '', center: '', from: '', day: '' });
   paint(main, html`<div class="page-head"><div class="t"><h2>Agenda de la semana</h2><p>Huecos libres, citas y confirmaciones del médico en su centro.</p></div>
     <div class="actions"><a class="btn" href="#/agenda">Ver el día</a></div></div><div id="wk"></div>`);
   const box = $('#wk', main);

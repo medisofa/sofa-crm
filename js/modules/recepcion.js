@@ -9,6 +9,7 @@ import { todayISO } from '../utils/formatters.js';
 import { sb } from '../supabase.js';
 import { receptionDay, myAgendaScopes, setAppointmentStatus, receptionStaff, setReceptionScope } from '../services/consultorio.js';
 import { APPT_STATUS, STATUS_CLS } from '../utils/appointment-status.js';
+import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const mem = { center: '', date: '' };
 const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
@@ -21,6 +22,9 @@ const minsSince = (ts) => (ts ? Math.max(0, Math.round((Date.now() - new Date(ts
 const waitText = (m) => (m > 720 ? 'más de 12 h' : `${m} min`);
 
 export async function render(main, ctx) {
+  // 5.68 · Reinicia filtros (centro/día) al cambiar de identidad: un admin que miró
+  // un centro de otra organización no lo vería persistido al pasar a su propia org.
+  scopeAgendaMemory(mem, ctx, { center: '', date: '' });
   const isAdmin = ['super_admin', 'admin'].includes(ctx.role);
   paint(main, html`<div class="page-head"><div class="t"><h2>Recepción del centro</h2><p>Todos los médicos de su organización en este centro, el día completo.</p></div></div><div id="rc"></div>`);
   const box = $('#rc', main);

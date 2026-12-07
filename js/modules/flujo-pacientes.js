@@ -4,6 +4,7 @@ import { toast, friendlyError, loadingView, emptyView, formDialog, busy } from '
 import { todayISO } from '../utils/formatters.js';
 import { captureProviders } from '../services/claims.js';
 import { setAppointmentStatus, callAppointmentIn, flowBoard } from '../services/consultorio.js';
+import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const REFRESH_MS = 25000;
 const COLS = [
@@ -29,6 +30,8 @@ function elapsed(iso, selectedDate) {
 
 export async function render(main, ctx) {
   dispose();
+  // 5.68 · Reinicia org/fecha al cambiar de identidad, para que no quede un filtro antiguo.
+  scopeAgendaMemory(mem, ctx, { org: '', date: '' });
   paint(main, html`<div class="patient-flow"><div class="page-head"><div class="t"><h2>${ctx.role === 'client' ? 'Plan del día' : 'Flujo de pacientes'}</h2><p>Del registro a la atención, con el estado de cada paciente a la vista.</p></div></div><div id="fp"></div></div>`);
   return renderBoard($('#fp', main), ctx);
 }
