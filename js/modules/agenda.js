@@ -10,7 +10,8 @@ import { can } from '../utils/permissions.js';
 import { captureProviders, activeArs } from '../services/claims.js';
 import {
   listAppointments, saveAppointment, setAppointmentStatus, listPrivateCharges, registerPrivateCharge, collectPrivateCharge,
-  voidPrivateCharge, daySummary, closeDay, reopenDay, privateServices, registerCopay, receiptDocument, setEligibility, agendaWeek, myAgendaScopes
+  voidPrivateCharge, daySummary, closeDay, reopenDay, privateServices, registerCopay, receiptDocument, setEligibility, agendaWeek, myAgendaScopes,
+  prevalidateArsBooking
 } from '../services/consultorio.js';
 import { visitFields, bindVisitFields, validVisitLink, isVirtual, visitReminder } from '../utils/virtual-visit.js';
 import { APPT_STATUS } from '../utils/appointment-status.js';
@@ -127,7 +128,17 @@ export async function renderAgenda(box, ctx) {
 
   function drawList() {
     const closed = summary?.closing && !summary.closing.reopened_at;
-    paint(el('ag_list'), appts.length ? html`<div>${appts.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
+    // 5.63 · Etapa 2 · Banner sticky: cuenta de citas ARS con elegibilidad pendiente del
+    // día mostrado. No duplica #/verificacion (que mira el día siguiente); aquí el usuario
+    // ve el conteo mientras opera la agenda y salta a verificar sin cambiar de pantalla.
+    const openArs = (a) => a.payer_type === 'ars'
+      && a.eligibility_status !== 'verificada'
+      && !['cancelada', 'no_asistio', 'atendida'].includes(a.status);
+    const pendCount = appts.filter(openArs).length;
+    const pendingBanner = pendCount > 0
+      ? html`<div class="note warn small" style="margin:0 0 10px"><b>${pendCount}</b> ${pendCount === 1 ? 'cita ARS de este día sin elegibilidad verificada' : 'citas ARS de este día sin elegibilidad verificada'}. <a href="#/verificacion">Verificar ahora</a></div>`
+      : '';
+    paint(el('ag_list'), appts.length ? html`${pendingBanner}<div>${appts.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
       <div class="ag-row" data-appt="${a.id}">
         <b class="mono">${hhmm(a.appointment_time)}</b>
         <div class="ag-info"><div class="t1">${a.patient_name} <span class="pill ${a.payer_type === 'privado' ? 'info' : ''}">${a.payer_type === 'privado' ? 'Privado' : a.ars?.name || 'ARS'}</span>
@@ -222,6 +233,7 @@ export async function renderAgenda(box, ctx) {
       <div class="field"><label for="ap_ars">ARS</label><select id="ap_ars" name="ars"><option value="">Seleccione…</option>${ars.map((x) => opt(x.id, x.name, a.ars_id))}</select></div>
       <div class="field"><label for="ap_nss">NSS / afiliado</label><input id="ap_nss" name="member" maxlength="40" value="${a.member_number || ''}"></div>
       <div class="field"><label for="ap_aut">Autorización</label><input id="ap_aut" name="authorization" maxlength="60" value="${a.authorization_number || ''}"></div>
+      <div id="ap_prevalidate" style="grid-column:1/-1" role="status" aria-live="polite" hidden></div>
       <div class="field"><label for="ap_doc">Cédula</label><input id="ap_doc" name="doc" maxlength="20" inputmode="numeric" value="${a.patient_doc || ''}"></div>
       <div class="field"><label for="ap_ph">Teléfono</label><input id="ap_ph" name="phone" maxlength="20" inputmode="tel" value="${a.phone || ''}"></div><div id="ap_global" style="grid-column:1/-1"></div>
       <div class="field"><label for="ap_r">Motivo</label><input id="ap_r" name="reason" maxlength="200" value="${a.reason || ''}"></div>${visitFields(a)}</div>`,
@@ -230,6 +242,47 @@ export async function renderAgenda(box, ctx) {
       f.elements.payer.addEventListener('change', sync); sync();
       bindVisitFields(f);
       if (!walkIn) bindSchedule(f, a);
+      // 5.63 · Etapa 2 · Pre-validación administrativa al vuelo. Nunca bloquea el guardar:
+      // sólo pinta advertencias. Se dispara en cambios de ARS/fecha/pagador con debounce
+      // ligero para no bombardear la RPC.
+      const preBox = f.querySelector('#ap_prevalidate');
+      const SEV_CLASS = { warn: 'warn', error: 'bad', info: 'info' };
+      const orgIdForMem = () => providers.find((p) => p.id === mem.provider)?.organization_id || null;
+      let preSeq = 0; let preTimer = 0;
+      const runPrevalidate = async () => {
+        if (preTimer) clearTimeout(preTimer);
+        preTimer = setTimeout(async () => {
+          const my = ++preSeq;
+          const payer = f.elements.payer.value;
+          const ars_ = f.elements.ars.value;
+          const dayForPrevalidate = walkIn ? mem.date : f.elements.date.value;
+          const org = orgIdForMem();
+          if (payer !== 'ars' || !ars_ || !org || !dayForPrevalidate || !mem.provider) {
+            if (preBox) { preBox.hidden = true; paint(preBox, html``); }
+            return;
+          }
+          try {
+            const r = await prevalidateArsBooking({ org, provider: mem.provider, ars: ars_, date: dayForPrevalidate });
+            if (my !== preSeq) return;
+            const issues = Array.isArray(r?.issues) ? r.issues : [];
+            if (!issues.length) {
+              preBox.hidden = true; paint(preBox, html``);
+              return;
+            }
+            preBox.hidden = false;
+            paint(preBox, html`<div class="note warn small"><b>Advertencias antes de guardar</b> (la cita se puede guardar igual):<ul style="margin:6px 0 0 18px;padding:0">${issues.map((it) => html`<li><span class="pill ${SEV_CLASS[it.severity] || 'warn'}">${it.code}</span> ${it.message}</li>`)}</ul></div>`);
+          } catch (err) {
+            if (my !== preSeq) return;
+            // 42501 / 22023: guardia dura. No contaminamos el formulario con el error:
+            // el guardar lo detectará cuando corresponda. Sólo escondemos el banner.
+            if (preBox) { preBox.hidden = true; paint(preBox, html``); }
+          }
+        }, 300);
+      };
+      f.elements.ars.addEventListener('change', runPrevalidate);
+      f.elements.payer.addEventListener('change', runPrevalidate);
+      if (!walkIn && f.elements.date) f.elements.date.addEventListener('change', runPrevalidate);
+      runPrevalidate();
       const matchBox = f.querySelector('#ap_global');
       let seq = 0;
       const checkUniversal = async () => {

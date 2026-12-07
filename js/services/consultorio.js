@@ -170,6 +170,22 @@ export async function appendToSignedEncounter(originalAppointmentId, clinicalSoa
   return rpc('append_to_signed_encounter', { p_original: originalAppointmentId, p_clinical: clinicalSoap, p_reason: reason });
 }
 
+/** 5.63 · Etapa 2 · Pre-validación administrativa al agendar. No bloquea: retorna issues
+ *  severity='warn' para que la UI los muestre y el usuario decida si procede. Los únicos
+ *  fallos duros son 42501 (sin acceso a la org o prestador fuera de la org) y 22023
+ *  (ARS no encontrada). No cubre la elegibilidad del paciente: esa sigue en el motor de
+ *  verificación del día siguiente (`#/verificacion`).
+ *  @param {{org:string, provider:string, ars:string, date:string, procedure?:string, requiresAuthorization?:boolean, authorization?:string}} v
+ *  @returns {Promise<{checked_at:string, issues:{code:string,severity:string,message:string}[], issue_count:number, has_blocking:boolean}>} */
+export async function prevalidateArsBooking(v) {
+  return rpc('prevalidate_ars_booking', {
+    p_org: v.org, p_provider: v.provider, p_ars: v.ars, p_date: v.date,
+    p_procedure: v.procedure || null,
+    p_requires_authorization: !!v.requiresAuthorization,
+    p_authorization_number: v.authorization || null
+  });
+}
+
 /** 5.59 · Familia de un encuentro: original + addendums, cronológicamente. */
 const ENCOUNTER_FAMILY_COLS = 'root_id, appointment_id, signed_at, is_signed, clinical_json, addendum_reason, is_addendum, status';
 export async function encounterFamily(rootOrAddendumId) {
