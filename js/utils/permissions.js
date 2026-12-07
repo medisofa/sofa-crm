@@ -58,6 +58,7 @@ export const NAV = [
     { route: 'pacientes', label: 'Pacientes', roles: ['super_admin', 'admin', 'client', 'capturer'], ready: true },
     { route: 'historia-clinica', label: 'Historia clínica', roles: ['client', 'super_admin', 'asistente'], ready: true },
     { route: 'firmar-encuentro', label: 'Firmar encuentro', roles: ['client'], ready: true, hidden: true },   // 5.56 · accedido por hash desde la cita, no desde el menú
+    { route: 'simon', label: 'SIMON', roles: ['client', 'capturer', 'admin', 'super_admin'], ready: true },   // 5.65 · Etapa 3 Fase B · bandeja de solicitudes SIMON
     { route: 'mi-ficha', label: 'Mi ficha (ARS y tarifas)', roles: ['client'], ready: true },
     { route: 'documentos-consultorio', label: 'Documentos del consultorio', roles: ['capturer'], ready: true },   // 2.1 · Iteración 31
     { route: 'mi-incorporacion', label: 'Mi incorporación', roles: ['prospect'], ready: true },   // 2.1 · Iteración 30   // 2.0 · Iteración 29 (Super Admin solo con acceso de emergencia)

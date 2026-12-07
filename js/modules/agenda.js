@@ -11,7 +11,7 @@ import { captureProviders, activeArs } from '../services/claims.js';
 import {
   listAppointments, saveAppointment, setAppointmentStatus, listPrivateCharges, registerPrivateCharge, collectPrivateCharge,
   voidPrivateCharge, daySummary, closeDay, reopenDay, privateServices, registerCopay, receiptDocument, setEligibility, agendaWeek, myAgendaScopes,
-  prevalidateArsBooking
+  prevalidateArsBooking, pendingSimonCount
 } from '../services/consultorio.js';
 import { visitFields, bindVisitFields, validVisitLink, isVirtual, visitReminder } from '../utils/virtual-visit.js';
 import { APPT_STATUS } from '../utils/appointment-status.js';
@@ -126,6 +126,22 @@ export async function renderAgenda(box, ctx) {
     </div>`;
   }
 
+  async function paintSimonBadge() {
+    // 5.65 · Etapa 3 Fase B · Badge global: suma de SIMON pendiente en la org que ve el usuario.
+    // No bloquea la agenda si falla (RLS puede devolver 0 silenciosamente).
+    try {
+      const n = await pendingSimonCount();
+      const node = document.getElementById('ag_simon_badge');
+      if (!node) return;
+      if (n > 0) {
+        node.innerHTML = `<div class="note info small"><b>${n}</b> solicitud${n === 1 ? '' : 'es'} SIMON pendiente${n === 1 ? '' : 's'} de envío. <a href="#/simon">Abrir bandeja SIMON</a></div>`;
+        node.style.display = 'block';
+      } else {
+        node.style.display = 'none';
+      }
+    } catch (e) { /* silencio: el badge es opcional */ }
+  }
+
   function drawList() {
     const closed = summary?.closing && !summary.closing.reopened_at;
     // 5.63 · Etapa 2 · Banner sticky: cuenta de citas ARS con elegibilidad pendiente del
@@ -138,7 +154,10 @@ export async function renderAgenda(box, ctx) {
     const pendingBanner = pendCount > 0
       ? html`<div class="note warn small" style="margin:0 0 10px"><b>${pendCount}</b> ${pendCount === 1 ? 'cita ARS de este día sin elegibilidad verificada' : 'citas ARS de este día sin elegibilidad verificada'}. <a href="#/verificacion">Verificar ahora</a></div>`
       : '';
-    paint(el('ag_list'), appts.length ? html`${pendingBanner}<div>${appts.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
+    // 5.65 · Etapa 3 Fase B · Badge SIMON pendiente (contador se carga al margen, no bloquea el render).
+    const simonBanner = html`<div id="ag_simon_badge" style="display:none;margin:0 0 10px"></div>`;
+    paintSimonBadge();
+    paint(el('ag_list'), appts.length ? html`${pendingBanner}${simonBanner}<div>${appts.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
       <div class="ag-row" data-appt="${a.id}">
         <b class="mono">${hhmm(a.appointment_time)}</b>
         <div class="ag-info"><div class="t1">${a.patient_name} <span class="pill ${a.payer_type === 'privado' ? 'info' : ''}">${a.payer_type === 'privado' ? 'Privado' : a.ars?.name || 'ARS'}</span>
