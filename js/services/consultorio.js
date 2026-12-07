@@ -197,35 +197,81 @@ export async function prevalidateArsBooking(v) {
   });
 }
 
-/** 5.65 · Etapa 3 Fase B · SIMON requests generados al firmar cuando el ARS tiene
- *  `requires_simon=true` y existe mapping SIMON para el procedimiento.
- *  Columnas expuestas a UI: minimal set para una tabla de bandeja. No usa select('*'). */
-const SIMON_LIST_COLS = 'id, appointment_id, service_line_id, ars_id, procedure_id, simon_code, cie10_codes, status, external_reference, sent_at, resolved_at, created_at, note, ars(name), procedures(description, internal_code)';
-/** @param {{status?:string, limit?:number}} [v] */
-export async function listSimonRequests(v = {}) {
-  let q = sb().from('simon_requests').select(SIMON_LIST_COLS).order('created_at', { ascending: false });
-  if (v.status) q = q.eq('status', v.status);
-  q = q.limit(v.limit || 100);
-  return must(await q);
-}
-/** @param {string} id @param {string} externalReference @param {string} [note] */
-export async function markSimonSent(id, externalReference, note) {
-  const payload = { status: 'enviado', sent_at: new Date().toISOString(), external_reference: externalReference || null };
-  if (note) payload.note = note;
-  return must(await sb().from('simon_requests').update(payload).eq('id', id).select(SIMON_LIST_COLS).maybeSingle());
-}
-/** @param {string} id @param {'aprobado'|'rechazado'|'anulado'} status @param {object} [response] @param {string} [note] */
-export async function resolveSimonRequest(id, status, response, note) {
-  const payload = { status, resolved_at: new Date().toISOString() };
-  if (response) payload.response_jsonb = response;
-  if (note) payload.note = note;
-  return must(await sb().from('simon_requests').update(payload).eq('id', id).select(SIMON_LIST_COLS).maybeSingle());
-}
-/** 5.65 · Contador para badge en agenda. */
-export async function pendingSimonCount() {
-  const { count, error } = await sb().from('simon_requests').select('id', { head: true, count: 'exact' }).eq('status', 'pendiente_envio');
-  if (error) throw error;
-  return count || 0;
+/** 5.66 · Etapa 3 Fase B.1 · Referencia SIMON por línea de servicio.
+ *  SIMON es un código del catálogo (nomenclador oficial de SISALRIL), no un canal de reporte.
+ *
+ *  Dos capas SIMON por línea:
+ *    - SIMON de la prestación: `service_lines.simon_code_snapshot` (poblado por capture_claim).
+ *    - SIMON del prestador: provider_ars_codes.code para el par (provider, ars) específico
+ *      de esa línea. Sin él, la ARS glosa la reclamación automáticamente. Este chequeo lo
+ *      hacemos en 3 queries del cliente para evitar una migración nueva.
+ *
+ *  @param {{dateFrom?:string, dateTo?:string, arsId?:string, centerId?:string, onlyWithSimon?:boolean, onlyAtRisk?:boolean, limit?:number}} [v] */
+const SIMON_REF_COLS = 'id, service_date, patient_name, member_number, authorization_number, claim_folio, claim_status, simon_code_snapshot, cups_code_snapshot, service_name_snapshot, amount, quantity, submission_id, procedure_id, procedures(description, internal_code, service_type_code), submissions:submission_id(ars_id, ars(name))';
+export async function listSimonReference(v = {}) {
+  // 1 · Líneas base
+  let q = sb().from('service_lines').select(SIMON_REF_COLS).order('service_date', { ascending: false });
+  if (v.dateFrom) q = q.gte('service_date', v.dateFrom);
+  if (v.dateTo) q = q.lte('service_date', v.dateTo);
+  if (v.centerId) q = q.eq('center_id', v.centerId);
+  if (v.onlyWithSimon) q = q.not('simon_code_snapshot', 'is', null);
+  q = q.limit(v.limit || 200);
+  let rows = must(await q);
+  if (v.arsId) rows = rows.filter(r => r.submissions?.ars_id === v.arsId);
+  if (!rows.length) return [];
+
+  // 2 · appointments → provider_id por línea. Una línea puede no tener cita (captura directa).
+  const lineIds = rows.map(r => r.id);
+  const { data: appts } = await sb()
+    .from('appointments')
+    .select('service_line_id, provider_id, providers:provider_id(full_name, exequatur)')
+    .in('service_line_id', lineIds);
+  const byLine = new Map();
+  for (const a of (appts || [])) if (a.service_line_id) byLine.set(a.service_line_id, a);
+
+  // 3 · provider_ars_codes para los pares (provider_id, ars_id) involucrados.
+  //     Sólo nos interesa el status='codificado' (vigente). Cualquier otro status = riesgo de glosa.
+  const pairs = new Set();
+  const providerIds = new Set();
+  const arsIds = new Set();
+  for (const r of rows) {
+    const a = byLine.get(r.id);
+    const ars = r.submissions?.ars_id;
+    if (a?.provider_id && ars) {
+      pairs.add(`${a.provider_id}|${ars}`);
+      providerIds.add(a.provider_id);
+      arsIds.add(ars);
+    }
+  }
+  let codesByPair = new Map();
+  if (providerIds.size && arsIds.size) {
+    const { data: codes } = await sb()
+      .from('provider_ars_codes')
+      .select('provider_id, ars_id, code, status')
+      .in('provider_id', [...providerIds])
+      .in('ars_id', [...arsIds]);
+    for (const c of (codes || [])) codesByPair.set(`${c.provider_id}|${c.ars_id}`, c);
+  }
+
+  // Materializar en cada fila el enriquecimiento. will_glose=true cuando el médico
+  // NO tiene código SIMON vigente con esa ARS; la reclamación saldría al vacío.
+  const enriched = rows.map(r => {
+    const appt = byLine.get(r.id);
+    const ars = r.submissions?.ars_id;
+    const pair = appt?.provider_id && ars ? `${appt.provider_id}|${ars}` : null;
+    const code = pair ? codesByPair.get(pair) : null;
+    const willGlose = !!appt?.provider_id && !!ars && (!code || code.status !== 'codificado' || !code.code);
+    return {
+      ...r,
+      provider_id: appt?.provider_id || null,
+      provider_name: appt?.providers?.full_name || null,
+      provider_exequatur: appt?.providers?.exequatur || null,
+      provider_simon_code: code?.code || null,
+      provider_ars_status: code?.status || (appt?.provider_id && ars ? 'sin_codigo' : null),
+      will_glose: willGlose
+    };
+  });
+  return v.onlyAtRisk ? enriched.filter(r => r.will_glose) : enriched;
 }
 
 /** 5.59 · Familia de un encuentro: original + addendums, cronológicamente. */
