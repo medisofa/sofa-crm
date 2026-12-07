@@ -1,63 +1,54 @@
-/** SOFA · 5.65 · Etapa 3 Fase B · Bandeja de solicitudes SIMON.
+/** SOFA · 5.66 · Etapa 3 Fase B.1 · Referencia SIMON por línea de servicio.
  *
- *  Lista los `simon_requests` generados al firmar un encuentro cuyo ARS tiene
- *  `requires_simon=true` y el procedimiento tiene mapping SIMON vía
- *  `cie10_suggestion_rules.simon`. Esta pantalla NO envía al portal MISPAS:
- *  es la bandeja operativa para que facturación anote el nº de referencia
- *  externo (cuando lo envíen fuera de SOFA) y marque el estado de vuelta.
+ *  Rectificación: SIMON es un código del catálogo (equivalente a CUPS/CIE-10),
+ *  no un canal de reporte a un sistema externo. La versión anterior de esta
+ *  pantalla (5.65) presentaba estados "pendiente_envio / enviado / aprobado /
+ *  rechazado" y botones de envío que no correspondían a ningún proceso real.
  *
- *  Alcance intencional de la Fase B (dejado explícito aquí para evitar scope creep
- *  en el próximo PR):
- *   - NO hay envío automático a MISPAS (ni API ni portal).
- *   - NO hay reintentos ni timeouts: el estado lo mueve un humano.
- *   - NO hay anexo de archivos: la evidencia del envío vive fuera de SOFA por ahora.
- *  Lo anterior lo cubre la Etapa 4 cuando el equipo defina el canal de envío real.
+ *  Ahora la pantalla es consultiva: facturación filtra las líneas de servicio
+ *  recientes y ve qué código SIMON tiene cada una (populado por capture_claim
+ *  al firmar, vía service_lines.simon_code_snapshot). Sin acciones.
+ *
+ *  Fuente de verdad: service_lines.simon_code_snapshot. El dato llega ahí
+ *  solo cuando capture_claim lo copia desde el procedure/tariff. Si el
+ *  snapshot está vacío significa que el catálogo todavía no tiene SIMON
+ *  mapeado para ese procedimiento (dato para el equipo de codificación).
  */
-import { listSimonRequests, markSimonSent, resolveSimonRequest } from '../services/consultorio.js';
-import { toast, friendlyError } from '../utils/ui.js';
+import { listSimonReference } from '../services/consultorio.js';
+import { activeArs } from '../services/claims.js';
+import { friendlyError } from '../utils/ui.js';
 
-const STATUS_LABEL = {
-  pendiente_envio: 'Pendiente de envío',
-  enviado: 'Enviado',
-  aprobado: 'Aprobado',
-  rechazado: 'Rechazado',
-  anulado: 'Anulado'
-};
-const STATUS_TONE = { pendiente_envio: 'warn', enviado: 'brand', aprobado: 'ok', rechazado: 'bad', anulado: 'muted' };
-
-const fmtTs = (iso) => iso ? new Date(iso).toLocaleString('es-DO', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const fmtDate = (iso) => iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const money = (n) => n != null ? Number(n).toLocaleString('es-DO', { minimumFractionDigits: 2 }) : '—';
 
 function ensureStyles() {
   if (document.getElementById('simon-css')) return;
   const style = document.createElement('style');
   style.id = 'simon-css';
   style.textContent = `
-    .smn{display:flex;flex-direction:column;gap:14px;max-width:1120px;margin:0 auto}
+    .smn{display:flex;flex-direction:column;gap:14px;max-width:1200px;margin:0 auto}
     .smn h2{margin:0}
     .smn-sub{color:var(--muted,#5b6674);font-size:13px;margin-top:4px}
-    .smn-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    .smn-bar button{all:unset;cursor:pointer;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:500;border:1px solid var(--border,#e4e6e0);color:var(--muted,#5b6674);background:transparent}
-    .smn-bar button.on{background:var(--primary,#1f6feb);color:#fff;border-color:transparent}
-    .smn-table{width:100%;background:var(--card,#fff);border:1px solid var(--border,#e4e6e0);border-radius:12px;overflow:hidden;font-size:13px}
+    .smn-filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;background:var(--card,#fff);border:1px solid var(--border,#e4e6e0);border-radius:12px;padding:12px 14px}
+    .smn-field{display:flex;flex-direction:column;gap:4px}
+    .smn-field label{font-size:11px;color:var(--muted,#5b6674);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+    .smn-field input,.smn-field select{border:1px solid var(--border,#e4e6e0);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;background:var(--bg,#fff);color:inherit;min-width:140px;box-sizing:border-box}
+    .smn-field label.check{display:inline-flex;align-items:center;gap:6px;font-weight:500;text-transform:none;letter-spacing:0;font-size:13px;color:inherit}
+    .smn-counts{color:var(--muted,#5b6674);font-size:12px;margin-left:auto}
+    .smn-table{width:100%;background:var(--card,#fff);border:1px solid var(--border,#e4e6e0);border-radius:12px;overflow:hidden;font-size:13px;border-collapse:collapse}
     .smn-table thead th{background:var(--muted-bg,#f6f7f9);color:var(--muted,#5b6674);text-align:left;padding:10px 12px;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
     .smn-table tbody td{padding:10px 12px;border-top:1px solid var(--border,#e4e6e0);vertical-align:top}
     .smn-table tbody tr:hover{background:rgba(31,111,235,.04)}
     .smn-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:#e6f0ff;color:#1557c0;padding:1px 6px;border-radius:4px;font-weight:600}
-    .smn-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:500}
+    .smn-code.cups{background:#eef0f3;color:#5b6674}
+    .smn-code.missing{background:#fff4e0;color:#d97706;font-weight:500}
+    .smn-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:500;background:#eef0f3;color:#5b6674}
     .smn-pill.ok{background:#dff5e6;color:#0f9d58}
     .smn-pill.warn{background:#fff4e0;color:#d97706}
-    .smn-pill.brand{background:#e6f0ff;color:#1f6feb}
-    .smn-pill.bad{background:#fdecea;color:#c0392b}
-    .smn-pill.muted{background:#eef0f3;color:#5b6674}
-    .smn-dx{display:flex;flex-wrap:wrap;gap:4px}
-    .smn-dx code{background:#f0f2f8;color:#1a1d24;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:500}
-    .smn-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-    .smn-btn{all:unset;cursor:pointer;font-size:12px;padding:4px 10px;border-radius:6px;background:var(--primary,#1f6feb);color:#fff}
-    .smn-btn.sec{background:transparent;color:var(--primary,#1f6feb);border:1px solid var(--border,#e4e6e0)}
-    .smn-btn.danger{background:#fdecea;color:#c0392b}
-    .smn-btn:disabled{opacity:.5;cursor:not-allowed}
-    .smn-empty{padding:30px 20px;text-align:center;color:var(--muted,#5b6674);font-size:13px}
-    .smn-muted{color:var(--muted,#5b6674);font-size:11px}
+    .smn-empty{padding:30px 20px;text-align:center;color:var(--muted,#5b6674);font-size:13px;background:var(--card,#fff);border:1px solid var(--border,#e4e6e0);border-radius:12px}
+    .smn-muted{color:var(--muted,#5b6674);font-size:11px;margin-top:2px}
+    .smn-link{color:var(--primary,#1f6feb);text-decoration:none;font-weight:500}
+    .smn-link:hover{text-decoration:underline}
     @media (max-width:720px){
       .smn-table thead{display:none}
       .smn-table tbody td{display:block;border:none;padding:4px 14px}
@@ -72,60 +63,75 @@ export async function render(root) {
   root.replaceChildren();
   const w = document.createElement('div');
   w.className = 'smn';
+
+  // Default: últimos 30 días.
+  const today = new Date();
+  const monthAgo = new Date(today); monthAgo.setDate(today.getDate() - 30);
+  const iso = (d) => d.toISOString().slice(0, 10);
+
   w.innerHTML = `
     <div>
-      <h2>Solicitudes SIMON</h2>
-      <div class="smn-sub">Bandeja de solicitudes generadas al firmar encuentros con ARS que requieren SIMON. Fase B: el envío a MISPAS se registra manualmente; la automatización llega en Etapa 4.</div>
+      <h2>Referencia SIMON</h2>
+      <div class="smn-sub">Código SIMON asignado a cada línea de servicio (fuente: <code>service_lines.simon_code_snapshot</code>, poblado por <code>capture_claim</code> al firmar). Útil para facturación antes de radicar. Sin cola de envío: SIMON es nomenclador del catálogo.</div>
     </div>
-    <div class="smn-bar" id="smn-filters"></div>
+    <div class="smn-filters">
+      <div class="smn-field"><label for="smn-from">Desde</label><input id="smn-from" type="date" value="${iso(monthAgo)}"></div>
+      <div class="smn-field"><label for="smn-to">Hasta</label><input id="smn-to" type="date" value="${iso(today)}"></div>
+      <div class="smn-field"><label for="smn-ars">ARS</label><select id="smn-ars"><option value="">Todas</option></select></div>
+      <div class="smn-field"><label class="check"><input id="smn-only" type="checkbox"> Solo con SIMON asignado</label></div>
+      <button class="smn-link" id="smn-reload" style="padding:6px 14px;border:1px solid var(--border,#e4e6e0);border-radius:8px;background:transparent;cursor:pointer;font-size:13px">Actualizar</button>
+      <div class="smn-counts" id="smn-counts"></div>
+    </div>
     <div id="smn-list">Cargando…</div>
   `;
   root.appendChild(w);
 
-  const filters = ['pendiente_envio', 'enviado', 'aprobado', 'rechazado', 'anulado'];
-  let currentStatus = 'pendiente_envio';
-  const barEl = w.querySelector('#smn-filters');
-  const listEl = w.querySelector('#smn-list');
+  const $ = (sel) => w.querySelector(sel);
 
-  const drawBar = () => {
-    barEl.replaceChildren();
-    for (const s of filters) {
-      const b = document.createElement('button');
-      b.textContent = STATUS_LABEL[s];
-      if (s === currentStatus) b.classList.add('on');
-      b.addEventListener('click', () => { currentStatus = s; drawBar(); load(); });
-      barEl.appendChild(b);
+  // Poblar ARS
+  try {
+    const arsList = await activeArs();
+    const sel = $('#smn-ars');
+    for (const a of (arsList || [])) {
+      const o = document.createElement('option');
+      o.value = a.id; o.textContent = a.name;
+      sel.appendChild(o);
     }
-    const all = document.createElement('button');
-    all.textContent = 'Todas';
-    if (!currentStatus) all.classList.add('on');
-    all.addEventListener('click', () => { currentStatus = null; drawBar(); load(); });
-    barEl.appendChild(all);
-  };
+  } catch { /* no bloqueante */ }
 
   const load = async () => {
-    listEl.textContent = 'Cargando…';
+    const dateFrom = $('#smn-from').value;
+    const dateTo = $('#smn-to').value;
+    const arsId = $('#smn-ars').value || null;
+    const onlyWithSimon = $('#smn-only').checked;
+    $('#smn-list').textContent = 'Cargando…';
     try {
-      const rows = await listSimonRequests({ status: currentStatus });
-      listEl.replaceChildren(renderTable(rows, load));
+      const rows = await listSimonReference({ dateFrom, dateTo, arsId, onlyWithSimon, limit: 500 });
+      $('#smn-list').replaceChildren(renderTable(rows));
+      const withSimon = rows.filter(r => r.simon_code_snapshot).length;
+      $('#smn-counts').textContent = `${rows.length} línea(s) · ${withSimon} con SIMON · ${rows.length - withSimon} sin SIMON`;
     } catch (e) {
-      listEl.textContent = '';
+      $('#smn-list').replaceChildren();
       const err = document.createElement('div');
       err.className = 'smn-empty';
       err.textContent = friendlyError(e);
-      listEl.appendChild(err);
+      $('#smn-list').appendChild(err);
     }
   };
 
-  drawBar();
+  $('#smn-reload').addEventListener('click', load);
+  $('#smn-from').addEventListener('change', load);
+  $('#smn-to').addEventListener('change', load);
+  $('#smn-ars').addEventListener('change', load);
+  $('#smn-only').addEventListener('change', load);
   await load();
 }
 
-function renderTable(rows, reload) {
+function renderTable(rows) {
   if (!rows || !rows.length) {
     const d = document.createElement('div');
     d.className = 'smn-empty';
-    d.textContent = 'No hay solicitudes en este estado.';
+    d.textContent = 'No hay líneas en el rango seleccionado.';
     return d;
   }
   const t = document.createElement('table');
@@ -133,67 +139,33 @@ function renderTable(rows, reload) {
   t.innerHTML = `
     <thead>
       <tr>
-        <th>Creada</th><th>ARS</th><th>Procedimiento</th><th>SIMON</th>
-        <th>CIE-10</th><th>Estado</th><th>Ref. externa</th><th></th>
+        <th>Fecha</th><th>Paciente</th><th>ARS</th><th>Procedimiento</th>
+        <th>SIMON</th><th>CUPS</th><th>Monto</th><th>Reclamación</th>
       </tr>
     </thead>
     <tbody></tbody>`;
   const tbody = t.querySelector('tbody');
   for (const r of rows) {
     const tr = document.createElement('tr');
-    const cie = (r.cie10_codes || []).map(c => `<code>${c}</code>`).join(' ');
-    const procLabel = r.procedures?.description ? `${r.procedures.description}` : (r.procedure_id ? r.procedure_id.slice(0, 8) : '—');
-    const procCode = r.procedures?.internal_code ? ` · ${r.procedures.internal_code}` : '';
-    const arsName = r.ars?.name || '—';
-    const tone = STATUS_TONE[r.status] || 'muted';
+    const procDesc = r.procedures?.description || r.service_name_snapshot || (r.procedure_id ? r.procedure_id.slice(0, 8) : '—');
+    const procCode = r.procedures?.internal_code || '';
+    const arsName = r.submissions?.ars?.name || '—';
+    const simon = r.simon_code_snapshot;
+    const cups = r.cups_code_snapshot;
+    const claimStatus = r.claim_status || '—';
+    const claimPill = /pag|cerr/i.test(claimStatus) ? 'ok' : /espera|pendiente|preparacion/i.test(claimStatus) ? 'warn' : '';
     tr.innerHTML = `
-      <td>${fmtTs(r.created_at)}</td>
+      <td>${fmtDate(r.service_date)}</td>
+      <td>${r.patient_name || '—'}${r.member_number ? `<div class="smn-muted">NSS ${r.member_number}</div>` : ''}</td>
       <td>${arsName}</td>
-      <td>${procLabel}<div class="smn-muted">${procCode.replace(/^ · /, '')}</div></td>
-      <td><span class="smn-code"></span></td>
-      <td><div class="smn-dx">${cie || '—'}</div></td>
-      <td><span class="smn-pill ${tone}">${STATUS_LABEL[r.status] || r.status}</span>${r.sent_at ? `<div class="smn-muted">${fmtTs(r.sent_at)}</div>` : ''}</td>
-      <td>${r.external_reference ? r.external_reference : '<span class="smn-muted">—</span>'}</td>
-      <td><div class="smn-actions"></div></td>`;
-    tr.querySelector('.smn-code').textContent = r.simon_code;
-    const actions = tr.querySelector('.smn-actions');
-    appendActions(actions, r, reload);
+      <td>${procDesc}${procCode ? `<div class="smn-muted">${procCode}</div>` : ''}</td>
+      <td>${simon ? `<span class="smn-code"></span>` : `<span class="smn-code missing">sin SIMON</span>`}</td>
+      <td>${cups ? `<span class="smn-code cups"></span>` : `<span class="smn-muted">—</span>`}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${money(r.amount)}</td>
+      <td>${r.claim_folio ? `<a class="smn-link" href="#/reclamaciones/${r.id}">${r.claim_folio}</a><div><span class="smn-pill ${claimPill}">${claimStatus}</span></div>` : '<span class="smn-muted">—</span>'}</td>`;
+    if (simon) tr.querySelector('.smn-code').textContent = simon;
+    if (cups) tr.querySelector('.smn-code.cups').textContent = cups;
     tbody.appendChild(tr);
   }
   return t;
-}
-
-function appendActions(host, r, reload) {
-  const mk = (cls, label, onClick, danger) => {
-    const b = document.createElement('button');
-    b.className = 'smn-btn' + (cls ? ' ' + cls : '') + (danger ? ' danger' : '');
-    b.textContent = label;
-    b.addEventListener('click', onClick);
-    return b;
-  };
-  if (r.status === 'pendiente_envio') {
-    host.appendChild(mk('', 'Marcar enviado', async () => {
-      const ref = prompt('Referencia externa del envío SIMON (opcional):', '');
-      if (ref === null) return;
-      try { await markSimonSent(r.id, ref.trim(), null); toast('Marcado como enviado.'); reload(); }
-      catch (e) { toast(friendlyError(e), 'error'); }
-    }));
-    host.appendChild(mk('sec', 'Anular', async () => {
-      if (!confirm('¿Anular esta solicitud SIMON? No se podrá reabrir.')) return;
-      try { await resolveSimonRequest(r.id, 'anulado', null, 'Anulado desde bandeja'); toast('Solicitud anulada.'); reload(); }
-      catch (e) { toast(friendlyError(e), 'error'); }
-    }, true));
-  } else if (r.status === 'enviado') {
-    host.appendChild(mk('', 'Aprobado', async () => {
-      try { await resolveSimonRequest(r.id, 'aprobado'); toast('Marcado como aprobado.'); reload(); }
-      catch (e) { toast(friendlyError(e), 'error'); }
-    }));
-    host.appendChild(mk('danger', 'Rechazado', async () => {
-      const note = prompt('Motivo del rechazo:', '');
-      if (note === null) return;
-      try { await resolveSimonRequest(r.id, 'rechazado', null, note); toast('Marcado como rechazado.'); reload(); }
-      catch (e) { toast(friendlyError(e), 'error'); }
-    }));
-  }
-  // aprobado / rechazado / anulado: sin acciones (estado terminal)
 }
