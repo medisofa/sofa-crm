@@ -5,3 +5,9 @@ node_modules/
 www/
 android/
 ios/
+
+# Documentación operativa interna del equipo (planes, informes de auditoría, decisiones
+# de negocio, credenciales desechables de QA). Nunca se versiona ni se publica: estos
+# archivos pueden mencionar RLS, vectores de ataque, cuentas de prueba y datos sensibles
+# que no deben llegar al repositorio público servido por GitHub Pages.
+.sofa-local/
