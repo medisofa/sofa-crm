@@ -187,7 +187,9 @@ function renderTable(rows) {
       provSimonCell = '<span class="smn-muted">sin prestador</span>';
     } else if (r.will_glose) {
       const statusTxt = statusLabel(r.provider_ars_status);
-      provSimonCell = `<span class="smn-code danger">${r.provider_simon_code || 'sin código'}</span><div><span class="smn-pill danger">Glosará</span></div><div class="smn-muted">${statusTxt}</div>`;
+      const arsId = r.submissions?.ars_id;
+      const link = `#/simon-prestadores?provider=${r.provider_id}${arsId ? `&ars=${arsId}` : ''}`;
+      provSimonCell = `<span class="smn-code danger">${r.provider_simon_code || 'sin código'}</span><div><span class="smn-pill danger">Glosará</span></div><div class="smn-muted">${statusTxt}</div><div><a class="smn-link" href="${link}">Gestionar SIMON →</a></div>`;
     } else {
       provSimonCell = `<span class="smn-code"></span><div><span class="smn-pill ok">vigente</span></div>`;
     }

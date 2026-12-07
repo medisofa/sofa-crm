@@ -34,6 +34,8 @@ export const MODULES = {
   'firmar-encuentro': 'hce-firma.js',
   // 5.65 · Etapa 3 Fase B · Bandeja de solicitudes SIMON (generadas al firmar)
   simon: 'simon.js',
+  // 5.67 · Etapa 4 · Gestión de códigos SIMON del prestador por ARS
+  'simon-prestadores': 'simon-prestadores.js',
   // 2.1 · Iteraciones 30 y 31
   'mi-ficha': 'mi-ficha.js', 'documentos-consultorio': 'documentos-consultorio.js', 'mi-incorporacion': 'mi-incorporacion.js',
   // 2.2 a 2.6 · Iteraciones 32 a 36
