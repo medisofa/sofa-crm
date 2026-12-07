@@ -1,4 +1,4 @@
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type SetAllCookies } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 export async function supabaseServer() {
@@ -10,13 +10,13 @@ export async function supabaseServer() {
   return createServerClient(url, key, {
     cookies: {
       getAll: () => store.getAll(),
-      setAll: (values) => {
+      setAll: ((values) => {
         try {
           values.forEach(({ name, value, options }) => store.set(name, value, options));
         } catch {
           // Server Components may be read-only. Route handlers can persist cookies.
         }
-      }
+      }) satisfies SetAllCookies
     }
   });
 }
