@@ -11,7 +11,7 @@ import { money, date, todayISO, dateTime } from '../utils/formatters.js';
 import { claimStatus, CARE_MODES, DISCREPANCY_STATUS } from '../utils/constants.js';
 import { can, isStaff } from '../utils/permissions.js';
 import {
-  captureProviders, activeArs, contractedServices, searchCatalog, patientLookup, captureClaim, myRecentClaims
+  captureProviders, activeArs, contractedServices, searchCatalog, patientLookup, myRecentClaims
 } from '../services/claims.js';
 import { requiredDocsPreview, dossierStatus } from '../services/dossier.js';
 import { dossierPill } from './dossier-card.js';
@@ -20,13 +20,22 @@ import { viewAsState } from '../utils/view-as-state.js';
 import { initCamara } from './captura-camara.js';
 import { revisarCaptura, capturarConDiagnostico, mostrarAviso, limpiarAvisos, pistaCedula, cie10Suggestions } from '../services/calidad-dato.js';   // I61: calidad del dato
 import { launchARSPortal } from '../services/ars-bridge.js';   // #146: acceso al portal PSS
+import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
-/** Se conserva entre visitas dentro de la misma sesión: médico, ARS, fecha y clínica */
-const memory = { provider: '', ars: '', date: '', clinic: '', careMode: 'ambulatorio' };
-let sessionCount = 0;
+/**
+ * Selecciones conservadas entre visitas DENTRO DE LA MISMA IDENTIDAD: médico, ARS,
+ * fecha, clínica, modalidad y cuenta de la sesión. `scopeAgendaMemory` reinicia el
+ * objeto al cambiar la terna (user_id, organization_id, role, viewAs.sessionId),
+ * evitando que un admin que entró en modo «Ver como» organización A arrastre
+ * `clinic` (texto libre no filtrado por RLS) o `sessionCount` al volver a su
+ * identidad real, como ya cerró Etapa 01 para los módulos de agenda.
+ */
+const memory = { provider: '', ars: '', date: '', clinic: '', careMode: 'ambulatorio', sessionCount: 0 };
+const MEMORY_DEFAULTS = { provider: '', ars: '', date: '', clinic: '', careMode: 'ambulatorio', sessionCount: 0 };
 const pct = (a, b) => (b ? Math.round((10000 * (a - b)) / b) / 100 : 0);
 
 export async function render(main, ctx) {
+  scopeAgendaMemory(memory, ctx, MEMORY_DEFAULTS);
   const role = ctx.role;
   const staff = isStaff(role);
   const S = { providers: [], ars: [], services: [], service: null, catalogPick: null, saving: false };
@@ -34,7 +43,7 @@ export async function render(main, ctx) {
   paint(main, html`
     <div class="page-head"><div class="t"><h2>Captura rápida</h2>
       <p>Registra cada servicio como una reclamación individual. Los códigos SIMON/CUPS y la tarifa salen del contrato del médico con la ARS.</p></div>
-      <div class="toolbar no-print" style="margin:0">${sessionCount ? html`<span class="pill info" id="sessCnt">${sessionCount} registrada${sessionCount > 1 ? 's' : ''} esta sesión</span>` : ''}<a class="btn" href="#/reclamaciones">Ver reclamaciones</a></div></div>
+      <div class="toolbar no-print" style="margin:0">${memory.sessionCount ? html`<span class="pill info" id="sessCnt">${memory.sessionCount} registrada${memory.sessionCount > 1 ? 's' : ''} esta sesión</span>` : ''}<a class="btn" href="#/reclamaciones">Ver reclamaciones</a></div></div>
     <ul class="stepper" aria-label="Flujo de reclamación">
       <li class="now">1 · Captura</li>
       <li>2 · Validación</li>
@@ -469,10 +478,10 @@ export async function render(main, ctx) {
       }
       const [lbl] = claimStatus(r.status);
       toast(`${r.folio} registrada · ${lbl}${r.discrepancy ? ` · ${DISCREPANCY_STATUS[r.discrepancy]?.[0] || r.discrepancy}` : ''}`, r.status === 'pendiente_configuracion' ? 'bad' : 'ok');
-      sessionCount++;
+      memory.sessionCount++;
       const badge = document.getElementById('sessCnt');
-      if (badge) badge.textContent = `${sessionCount} registrada${sessionCount > 1 ? 's' : ''} esta sesión`;
-      else { const s = document.createElement('span'); s.className = 'pill info'; s.id = 'sessCnt'; s.textContent = `${sessionCount} registrada esta sesión`; main.querySelector('.page-head .toolbar')?.prepend(s); }
+      if (badge) badge.textContent = `${memory.sessionCount} registrada${memory.sessionCount > 1 ? 's' : ''} esta sesión`;
+      else { const s = document.createElement('span'); s.className = 'pill info'; s.id = 'sessCnt'; s.textContent = `${memory.sessionCount} registrada esta sesión`; main.querySelector('.page-head .toolbar')?.prepend(s); }
       const keep = el('c_keep').checked;
       const kept = keep ? { p: el('c_pat').value, n: el('c_nss').value, d: el('c_doc').value } : null;
       clearPatient();
