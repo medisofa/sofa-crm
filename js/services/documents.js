@@ -49,7 +49,15 @@ export async function uploadDocument({ orgId, submissionId, lineId = null, docTy
     organization_id: orgId, entity_type: entityType, entity_id: eid, service_line_id: lineId || null,
     document_type_code: docType || null, bucket, storage_path: path, file_name: ready.name, mime_type: ready.type, size_bytes: ready.size
   }).select('id').single();
-  if (error) { await sb().storage.from(bucket).remove([path]).catch(() => {}); throw error; }
+  if (error) {
+    // 5.68.5 · El DB insert falló tras un upload exitoso. Intentamos limpiar
+    // el objeto de Storage para evitar orphans; si el cleanup falla, lo
+    // registramos en consola (igual que el fix de habilitation-case.js §3.2.6)
+    // para dejar rastro de auditoría en vez de tragarlo silenciosamente.
+    await sb().storage.from(bucket).remove([path])
+      .catch((e) => console.warn('[documents] storage orphan tras insert fallido, path:', path, e));
+    throw error;
+  }
   return data;
 }
 
@@ -102,7 +110,11 @@ export async function openDocument(doc) {
 export async function deleteDocument(doc) {
   const { error } = await sb().from('documents').delete().eq('id', doc.id);
   if (error) throw error;
-  await sb().storage.from(doc.bucket || BUCKET).remove([doc.storage_path]).catch(() => {});
+  // 5.68.5 · DB delete OK pero el Storage remove puede fallar (RLS, 500, red).
+  // Dejar rastro en consola para auditoría de orphans en el bucket, sin
+  // bloquear al usuario que ya no ve el documento en la lista.
+  await sb().storage.from(doc.bucket || BUCKET).remove([doc.storage_path])
+    .catch((e) => console.warn('[documents] storage orphan tras delete, path:', doc.storage_path, e));
 }
 export const sizeLabel = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
