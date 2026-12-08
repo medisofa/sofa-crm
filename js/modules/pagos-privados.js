@@ -2,6 +2,8 @@
  *  El médico siempre puede registrar los suyos; una secretaria solo si el médico la autorizó para
  *  esto en «Mis secretarias» (can_payments, mismo patrón que can_book/can_whatsapp). */
 import { rpc, h, money, note, guarded, clientOptions, clientName } from '../services/iter18.js';
+import { confirmDialog, formDialog } from '../utils/ui.js';
+import { html } from '../utils/dom.js';
 
 const METHOD = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', cheque: 'Cheque', otro: 'Otro' };
 
@@ -79,9 +81,15 @@ export async function render(root, ctx = {}) {
   }
 
   async function voidPayment(r) {
-    const reason = prompt(`Motivo para anular el pago de ${r.patient} (${money(r.amount)}):`);
-    if (reason === null) return;
-    try { await rpc('patient_payment_void', { p_id: r.id, p_reason: reason }); await draw(); }
+    if (!(await confirmDialog('Anular pago', `Se marcará como anulado el pago de ${r.patient} por ${money(r.amount)}. La operación queda registrada con su motivo y no se puede deshacer.`, 'Anular', true))) return;
+    const reason = await formDialog({
+      title: 'Motivo de la anulación',
+      body: html`<div class="field"><label for="dlg-void-reason">Motivo *</label><textarea id="dlg-void-reason" name="reason" rows="3" required minlength="5" maxlength="300" placeholder="Ej.: cobro duplicado, paciente pidió reembolso, error de monto"></textarea></div>`,
+      submitLabel: 'Anular pago',
+      onSubmit: (d) => { const t = (d.reason || '').trim(); if (t.length < 5) throw new Error('Describa el motivo con al menos 5 letras.'); return t; }
+    });
+    if (reason == null) return;
+    try { await rpc('patient_payment_void', { p_id: r.id, p_reason: reason }); await draw(); body.prepend(note('Pago anulado.')); }
     catch (e) { body.prepend(note(e.message, 'error')); }
   }
 
