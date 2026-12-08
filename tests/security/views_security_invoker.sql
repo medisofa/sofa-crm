@@ -35,7 +35,12 @@ where n.nspname = 'public'
     'v_habilitation_case_forms',
     'v_habilitation_case_services',
     'v_habilitation_services_catalog',
-    'v_claims'
+    'v_claims',
+    -- Etapa 05 Fase A: resto del money path
+    'v_claim_milestones',
+    'v_financial_events',
+    'v_service_mix',
+    'v_collection_days'
   )
 order by c.relname;
 
@@ -54,12 +59,22 @@ union all select 'v_claims',                count(*) from public.v_claims
 -- work_queue es la cola de pendientes (función INVOKER STABLE); tiene que
 -- devolver 0 sin JWT porque lee de v_submissions y otras vistas INVOKER:
 union all select 'work_queue()',            count(*) from public.work_queue()
+-- Etapa 05 Fase A: resto del money path
+union all select 'v_claim_milestones',      count(*) from public.v_claim_milestones
+union all select 'v_financial_events',      count(*) from public.v_financial_events
+union all select 'v_service_mix',           count(*) from public.v_service_mix
+union all select 'v_collection_days',       count(*) from public.v_collection_days
 -- Tablas base de habilitación: cada una tiene su RLS propia (verificada en
 -- Etapa 03 Fase A/B). Sin JWT ninguna debe devolver filas.
 union all select 'habilitation_cases',             count(*) from public.habilitation_cases
 union all select 'habilitation_items',             count(*) from public.habilitation_items
 union all select 'habilitation_case_services',     count(*) from public.habilitation_case_services
-union all select 'habilitation_case_inspection_forms', count(*) from public.habilitation_case_inspection_forms;
+union all select 'habilitation_case_inspection_forms', count(*) from public.habilitation_case_inspection_forms
+-- Tablas base del money path: sin JWT ninguna debe devolver filas.
+union all select 'submissions',             count(*) from public.submissions
+union all select 'service_lines',           count(*) from public.service_lines
+union all select 'payments',                count(*) from public.payments
+union all select 'payment_allocations',     count(*) from public.payment_allocations;
 rollback;
 
 \echo ''
