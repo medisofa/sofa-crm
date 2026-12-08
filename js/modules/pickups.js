@@ -13,7 +13,7 @@ import { downloadCsv } from '../utils/filters.js';
 import { pii } from '../utils/view-as-state.js';   // 5.35.4 · difumina paciente y afiliado en modo soporte
 import { waLink } from '../utils/whatsapp.js';
 import { CONFIG } from '../config.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 import {
   listPickups, getPickup, pickupItems, pendingPickupClaims, createPickup, confirmPickup, cancelPickup, captureProviders
 } from '../services/claims.js';

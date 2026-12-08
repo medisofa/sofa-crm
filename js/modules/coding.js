@@ -7,7 +7,7 @@ import { headCount } from '../services/stats.js';
 import { money, num, date, todayISO, rangeContains } from '../utils/formatters.js';
 import { can, isStaff } from '../utils/permissions.js';
 import { CONFIG } from '../config.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 import { downloadCsv } from '../utils/filters.js';
 
 export async function render(main, ctx) {

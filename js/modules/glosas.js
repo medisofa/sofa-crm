@@ -8,7 +8,7 @@ import { money, num, date, dateTime, period, todayISO } from '../utils/formatter
 import { glosaStatus, AUDIT_TYPES, ACT_RESULT } from '../utils/constants.js';
 import { can, isStaff } from '../utils/permissions.js';
 import { CONFIG } from '../config.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 
 const pct = (a, b) => (Number(b) > 0 ? Math.round((1000 * Number(a)) / Number(b)) / 10 : 0);
 const bar = (v, max, color = 'var(--navy-2)') => html`<div style="height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden;margin-top:4px"><div style="height:100%;width:${max ? Math.max(2, Math.round((100 * v) / max)) : 0}%;background:${color}"></div></div>`;

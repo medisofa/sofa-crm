@@ -6,7 +6,7 @@ import { profileNames } from '../services/submissions.js';
 import { intelTopic, INTEL_TOPICS, ENTITY_KINDS, THREAT, IDEA_STATUS } from '../utils/constants.js';
 import { date, dateTime, num } from '../utils/formatters.js';
 import { can } from '../utils/permissions.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 
 const ext = (url, label) => (/^https?:\/\//i.test(url || '') ? html`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>` : label);
 const relBar = (r) => html`<span title="Relevancia ${r}/100" style="display:inline-block;width:46px;height:6px;background:var(--surface-2);border-radius:3px;vertical-align:middle;overflow:hidden"><span style="display:block;height:100%;width:${r}%;background:${r >= 60 ? 'var(--red)' : r >= 35 ? 'var(--warn)' : 'var(--ink-3)'}"></span></span>`;

@@ -12,7 +12,7 @@ import { downloadCsv } from '../utils/filters.js';
 import { CONFIG } from '../config.js';
 import { viewAsState } from '../utils/view-as-state.js';
 import { editTariffPrice, formatTariffAmount } from './tariff-price-editor.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 import {
   listContracts, contractHistory, createContractTariff, setContractStatus, importContracts, captureProviders, activeArs, searchCatalog
 } from '../services/claims.js';
