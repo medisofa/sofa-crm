@@ -6,7 +6,7 @@ import { money, num, date, dateTime, period, todayISO } from '../utils/formatter
 import { INVOICE_STATUS, FEE_SOURCE } from '../utils/constants.js';
 import { can, isStaff } from '../utils/permissions.js';
 import { CONFIG } from '../config.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 import * as adm from './fees-admin.js';   // estático: los botones de 1.7 responden apenas se pintan
 
 export async function render(main, ctx) {

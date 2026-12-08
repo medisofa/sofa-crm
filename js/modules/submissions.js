@@ -7,7 +7,7 @@ import { money, num, date, period, todayISO } from '../utils/formatters.js';
 import { subStatus } from '../utils/constants.js';
 import { can, isStaff } from '../utils/permissions.js';
 import { CONFIG } from '../config.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 
 const daysTo = (iso) => (iso ? Math.round((new Date(`${iso}T00:00:00`) - new Date(`${todayISO()}T00:00:00`)) / 86400000) : null);
 

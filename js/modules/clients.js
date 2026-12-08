@@ -5,6 +5,7 @@ import { listClients } from '../services/clients.js';
 import { money, date, num } from '../utils/formatters.js';
 import { CONFIG } from '../config.js';
 import { isStaff, can } from '../utils/permissions.js';
+import { pager } from '../utils/pager.js';
 import { clientDialog } from './crm-dialogs.js';
 
 const STATUS = { incorporacion: ['Incorporación', 'info'], activo: ['Activo', 'ok'], suspendido: ['Suspendido', 'warn'], inactivo: ['Inactivo', ''] };
@@ -39,12 +40,8 @@ export async function render(main, ctx) {
   $('#newc', main)?.addEventListener('click', async () => { const id = await clientDialog(); if (id) location.hash = `#/clientes/${id}`; });
   load();
 }
-export function pager(count, page, size = CONFIG.PAGE_SIZE) {
-  // 4.7.0: si js/config.js no define PAGE_SIZE el tamaño no puede ser «undefined» (daba «página 1 de NaN»); los servicios usan 25 por defecto
-  const tam = Number(size) > 0 ? Number(size) : 25;
-  const pages = Math.max(1, Math.ceil((Number(count) || 0) / tam));
-  if (pages <= 1) return html`<div class="pager">${num(count)} registros</div>`;
-  return html`<div class="pager"><span>${num(count || 0)} registros · página ${(Number(page) || 0) + 1} de ${pages}</span>
-    <button class="btn sm" data-page="${page - 1}" ${page <= 0 ? 'disabled' : ''}>Anterior</button>
-    <button class="btn sm" data-page="${page + 1}" ${page >= pages - 1 ? 'disabled' : ''}>Siguiente</button></div>`;
-}
+// 5.68.3: `pager` se movió a js/utils/pager.js para romper la dependencia
+// transversal (habilitación, market, fees, … importaban un helper de presentación
+// desde el módulo de Clientes PSS). Re-export mantenido durante 1 versión por si
+// un consumidor dinámico (hot-reload, tooling) lo carga por el path antiguo.
+export { pager } from '../utils/pager.js';

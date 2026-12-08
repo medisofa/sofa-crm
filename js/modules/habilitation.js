@@ -5,7 +5,7 @@ import { listCases, caseSummary, requirementsCatalog, saveRequirement, STAGE_LAB
 import { money, num, date } from '../utils/formatters.js';
 import { can, isStaff } from '../utils/permissions.js';
 import { CONFIG } from '../config.js';
-import { pager } from './clients.js';
+import { pager } from '../utils/pager.js';
 
 export async function render(main, ctx) {
   if (ctx.arg) { const m = await import('./habilitation-case.js'); return m.render(main, ctx); }
