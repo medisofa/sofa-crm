@@ -47,5 +47,8 @@ union all select 'v_submission_balance',    count(*) from public.v_submission_ba
 union all select 'v_encounter_feed',        count(*) from public.v_encounter_feed
 union all select 'v_encounter_family',      count(*) from public.v_encounter_family
 union all select 'v_habilitation_cases',    count(*) from public.v_habilitation_cases
-union all select 'v_claims',                count(*) from public.v_claims;
+union all select 'v_claims',                count(*) from public.v_claims
+-- work_queue es la cola de pendientes (función INVOKER STABLE); tiene que
+-- devolver 0 sin JWT porque lee de v_submissions y otras vistas INVOKER:
+union all select 'work_queue()',            count(*) from public.work_queue();
 rollback;
