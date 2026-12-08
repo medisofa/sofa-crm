@@ -1,5 +1,5 @@
--- PENDIENTE DE APLICAR EN PRODUCCIÓN. Requiere aprobación explícita del usuario
--- porque modifica una función de autorización usada en 2 policies RESTRICTIVE
+-- YA APLICADO EN PRODUCCIÓN (2026-12-08, migración `client_submission_ok_truly_fail_closed_etapa05`).
+-- Modifica una función de autorización usada en 2 policies RESTRICTIVE
 -- (service_lines_clinica_propio y payment_allocations_clinica_propio).
 --
 -- Hallazgo [SUGERIDO] defensivo de Etapa 05 Fase A (SOFA-UX-2026).
@@ -29,11 +29,6 @@
 -- Compatibilidad: ninguno de los 2 consumers actuales puede pasar NULL
 -- (columnas NOT NULL). Un consumer futuro que ANTES pasara NULL recibiría
 -- false — pero ningún consumer existente se ve afectado.
---
--- NO SE APLICA AQUÍ: el clasificador de auto-mode bloquea
--- mcp__Supabase__apply_migration para cambios de autorización, como con #266
--- y #271. Una vez el usuario autorice, un commit de seguimiento aplica y
--- cambia la cabecera a "ya aplicado".
 
 CREATE OR REPLACE FUNCTION app.client_submission_ok(p_submission uuid)
  RETURNS boolean

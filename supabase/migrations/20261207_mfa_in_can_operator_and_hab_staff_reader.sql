@@ -1,6 +1,6 @@
--- PENDIENTE DE APLICAR EN PRODUCCIÓN. Requiere aprobación explícita del usuario
--- porque modifica funciones de autorización que gobiernan 60+ policies RLS del CRM
--- staff (habilitación, intel, leads, tasks, contacts, opportunities, growth_targets,
+-- YA APLICADO EN PRODUCCIÓN (2026-12-08, migración `mfa_in_can_operator_and_hab_staff_reader`).
+-- Modifica funciones de autorización que gobiernan 60+ policies RLS del CRM staff
+-- (habilitación, intel, leads, tasks, contacts, opportunities, growth_targets,
 -- plan_milestones, service_requests, storage de docs de habilitación).
 --
 -- Hallazgo [CRÍTICO] de Etapa 03 Fase A (SOFA-UX-2026):

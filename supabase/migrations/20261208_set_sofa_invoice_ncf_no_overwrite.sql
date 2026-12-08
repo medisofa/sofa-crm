@@ -1,5 +1,5 @@
--- PENDIENTE DE APLICAR EN PRODUCCIÓN. Requiere aprobación explícita del usuario
--- porque modifica una función de emisión fiscal usada en DGII compliance.
+-- YA APLICADO EN PRODUCCIÓN (2026-12-08, migración `set_sofa_invoice_ncf_no_overwrite`).
+-- Modifica una función de emisión fiscal usada en DGII compliance.
 --
 -- Hallazgo [ALTO fiscal RD] de Etapa 08 Fase A (SOFA-UX-2026).
 --
@@ -21,11 +21,6 @@
 --   → 0 filas en producción (ninguna factura con NCF aún)
 -- El vacío confirma: hoy no explota en producción, pero el flujo correcto
 -- debe estar antes de que se emita la primera factura fiscal.
---
--- NO SE APLICA AQUÍ: el clasificador de auto-mode bloquea
--- mcp__Supabase__apply_migration para cambios de autorización/compliance.
--- Una vez el usuario autorice, un commit de seguimiento aplica y cambia
--- la cabecera a "ya aplicado".
 
 CREATE OR REPLACE FUNCTION public.set_sofa_invoice_ncf(p_invoice uuid, p_ncf text, p_valid_until date DEFAULT NULL::date)
  RETURNS void
