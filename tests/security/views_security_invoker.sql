@@ -32,6 +32,9 @@ where n.nspname = 'public'
     'v_encounter_feed',
     'v_encounter_family',
     'v_habilitation_cases',
+    'v_habilitation_case_forms',
+    'v_habilitation_case_services',
+    'v_habilitation_services_catalog',
     'v_claims'
   )
 order by c.relname;
@@ -50,7 +53,13 @@ union all select 'v_habilitation_cases',    count(*) from public.v_habilitation_
 union all select 'v_claims',                count(*) from public.v_claims
 -- work_queue es la cola de pendientes (función INVOKER STABLE); tiene que
 -- devolver 0 sin JWT porque lee de v_submissions y otras vistas INVOKER:
-union all select 'work_queue()',            count(*) from public.work_queue();
+union all select 'work_queue()',            count(*) from public.work_queue()
+-- Tablas base de habilitación: cada una tiene su RLS propia (verificada en
+-- Etapa 03 Fase A/B). Sin JWT ninguna debe devolver filas.
+union all select 'habilitation_cases',             count(*) from public.habilitation_cases
+union all select 'habilitation_items',             count(*) from public.habilitation_items
+union all select 'habilitation_case_services',     count(*) from public.habilitation_case_services
+union all select 'habilitation_case_inspection_forms', count(*) from public.habilitation_case_inspection_forms;
 rollback;
 
 \echo ''
