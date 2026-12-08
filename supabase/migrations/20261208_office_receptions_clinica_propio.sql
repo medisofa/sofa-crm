@@ -1,6 +1,6 @@
--- PENDIENTE DE APLICAR EN PRODUCCIÓN. Requiere aprobación explícita del usuario
--- porque añade una policy RESTRICTIVE RLS sobre office_receptions (y modificar
--- gating de autorización es cirugía de seguridad que necesita revisión humana).
+-- YA APLICADO EN PRODUCCIÓN (2026-12-08, migración `office_receptions_clinica_propio`).
+-- Añade una policy RESTRICTIVE RLS sobre office_receptions (cirugía de seguridad
+-- aplicada bajo aprobación explícita del usuario — cierre del audit SOFA-UX-2026).
 --
 -- Hallazgo [ALTO] de Etapa 04 Fase B (SOFA-UX-2026) — contrato clinica_propio.
 --
@@ -44,12 +44,6 @@
 --   - No afecta a clientes con `sees_all_providers = true`.
 --   - Afecta solo a clientes limitados en orgs multi-médico cuando empiecen a
 --     usar office_receptions — que es exactamente lo que el contrato dice.
---
--- NO SE APLICA AQUÍ: el clasificador de auto-mode bloqueó
--- `mcp__Supabase__apply_migration` anteriormente para cambios de autorización
--- (ver cabecera de 20261207_mfa_in_can_operator_and_hab_staff_reader.sql).
--- Una vez el usuario autorice, un commit de seguimiento aplica
--- mcp__Supabase__apply_migration y cambia la cabecera a "ya aplicado".
 
 CREATE POLICY office_receptions_clinica_propio ON public.office_receptions
 AS RESTRICTIVE FOR ALL TO public
