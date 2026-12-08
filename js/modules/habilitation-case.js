@@ -179,7 +179,7 @@ export async function render(main, ctx) {
             <div><div style="font-weight:500">${i.requirement}${i.is_critical ? html` <span class="pill bad" style="font-size:10.5px">Crítico</span>` : ''}</div>
               <div class="small muted">${i.habilitation_requirements?.code || ''}${i.habilitation_requirements?.evidence_hint ? ` · Evidencia: ${i.habilitation_requirements.evidence_hint}` : ''}</div>
               ${edit ? html`<input class="input small" data-notes="${i.id}" value="${i.notes || ''}" placeholder="Observación o acción correctiva" maxlength="300" style="margin-top:6px;min-height:34px" aria-label="Observación">` : i.notes ? html`<div class="small" style="margin-top:4px">${i.notes}</div>` : ''}
-              ${i.client_submitted_at ? html`<div class="small" style="margin-top:4px;color:var(--navy)"><b>Entregado por el cliente</b> · ${dateTime(i.client_submitted_at)}${edit ? html`${i.status !== 'verde' ? html` <button class="btn link" style="color:var(--ok);font-size:11px" data-approve-client="${i.id}">✓ Listo</button>` : ''} <button class="btn link" style="color:var(--bad);font-size:11px" data-reset-client="${i.id}" data-client-path="${i.client_storage_path || ''}">✕ Descartar</button>` : ''}${i.client_note ? html`<div class="muted">"${i.client_note}"</div>` : ''}${i.client_storage_path && i.client_file_name ? html`<div style="margin-top:2px"><button class="btn link" data-open-client="${i.client_storage_path}" data-client-name="${i.client_file_name}">📎 ${i.client_file_name}</button></div>` : ''}</div>` : ''}
+              ${i.client_submitted_at ? html`<div class="small" style="margin-top:4px;color:var(--navy)"><b>Entregado por el cliente</b> · ${dateTime(i.client_submitted_at)}${edit ? html`${i.status !== 'verde' ? html` <button class="btn link" style="color:var(--ok);font-size:11px" data-approve-client="${i.id}">✓ Listo</button>` : ''} <button class="btn link" style="color:var(--bad);font-size:11px" data-reset-client="${i.id}">✕ Descartar</button>` : ''}${i.client_note ? html`<div class="muted">"${i.client_note}"</div>` : ''}${i.client_storage_path && i.client_file_name ? html`<div style="margin-top:2px"><button class="btn link" data-open-client="${i.client_storage_path}" data-client-name="${i.client_file_name}">📎 ${i.client_file_name}</button></div>` : ''}</div>` : ''}
               ${i.document_id && docName[i.document_id] ? html`<div class="small" style="margin-top:4px"><button class="btn link" data-open="${i.document_id}">Evidencia: ${docName[i.document_id].file_name}</button></div>` : ''}</div>
             <div class="ctl">
               ${edit ? html`<label class="sr-only" for="st-${i.id}">Estado</label><select id="st-${i.id}" class="input" data-status="${i.id}">${Object.entries(ITEM_STATUS).map(([k, [l]]) => opt(k, l, i.status))}</select>
@@ -601,15 +601,32 @@ export async function render(main, ctx) {
     box.querySelectorAll('[data-status]').forEach((s) => s.addEventListener('change', async () => {
       s.disabled = true;
       try { await updateItem(s.dataset.status, { status: s.value }); const it = S.items.find((i) => i.id === s.dataset.status); it.status = s.value; S.c = await getCase(id); draw(); }
-      catch (err) { toast(friendlyError(err), 'bad'); s.disabled = false; }
+      catch (err) {
+        // 5.68.4 · Si el RPC falla el <select> conservaba el valor no guardado
+        // y el usuario creía haber cambiado el estado. Revertimos al valor
+        // realmente almacenado para que la UI refleje el estado efectivo.
+        toast(friendlyError(err), 'bad');
+        s.disabled = false;
+        const real = S.items.find((i) => i.id === s.dataset.status)?.status;
+        if (real) s.value = real;
+      }
     }));
     box.querySelectorAll('[data-notes]').forEach((n) => n.addEventListener('change', async () => {
       try { await updateItem(n.dataset.notes, { notes: n.value.trim() || null }); S.items.find((i) => i.id === n.dataset.notes).notes = n.value.trim() || null; toast('Observación guardada', 'ok'); }
-      catch (err) { toast(friendlyError(err), 'bad'); }
+      catch (err) {
+        // 5.68.4 · Idem que data-status: si falla el RPC revertimos el input
+        // al valor stored para que el usuario no vea una observación fantasma.
+        toast(friendlyError(err), 'bad');
+        n.value = S.items.find((i) => i.id === n.dataset.notes)?.notes || '';
+      }
     }));
     box.querySelectorAll('[data-due]').forEach((n) => n.addEventListener('change', async () => {
       try { await updateItem(n.dataset.due, { due_on: n.value || null }); S.items.find((i) => i.id === n.dataset.due).due_on = n.value || null; toast('Fecha guardada', 'ok'); }
-      catch (err) { toast(friendlyError(err), 'bad'); }
+      catch (err) {
+        // 5.68.4 · Revertimos la fecha al stored si falla el RPC.
+        toast(friendlyError(err), 'bad');
+        n.value = S.items.find((i) => i.id === n.dataset.due)?.due_on || '';
+      }
     }));
     box.querySelectorAll('[data-up]').forEach((inp) => inp.addEventListener('change', async () => {
       const file = inp.files[0]; if (!file) return;
@@ -662,7 +679,12 @@ export async function render(main, ctx) {
         try {
           const item = S.items.find((i) => i.id === b.dataset.resetClient);
           const oldPath = await resetClientSubmission(b.dataset.resetClient, r.comment);
-          if (oldPath) await sb().storage.from('habilitation-documents').remove([oldPath]).catch(() => {});
+          // 5.68.4 · El DB ya reseteó client_storage_path. Si el remove de
+          // Storage falla, el archivo queda huérfano en el bucket pero el
+          // usuario ya no bloqueado. Registrar el fallo para auditoría en
+          // vez de tragarlo silenciosamente — era deuda del audit §3.2.6.
+          if (oldPath) await sb().storage.from('habilitation-documents').remove([oldPath])
+            .catch((e) => console.warn('[habilitation] storage orphan tras reset, path:', oldPath, e));
           toast('Entrega descartada. El cliente puede volver a someter el requisito.', 'ok');
           if (S.contact?.whatsapp && item) {
             _pendingWa = {
@@ -706,22 +728,33 @@ export async function render(main, ctx) {
     box.querySelectorAll('[data-cif-upload]').forEach((inp) => inp.addEventListener('change', async () => {
       const f = inp.files?.[0]; if (!f) return;
       const problem = fileProblem(f); if (problem) { toast(problem, 'bad'); inp.value = ''; return; }
+      // 5.68.4 · Resolver el formulario en memoria antes del upload para
+      // preservar su estado actual. El fallback anterior ("en_proceso" si
+      // .find() no encontraba) podía resetear un "aprobado"/"completado" a
+      // "en_proceso" si el DOM quedaba desfasado tras un refresh concurrente.
+      // Si no está en memoria, abortamos y pedimos recargar.
+      const cif = S.caseFms.find((x) => x.case_form_id === inp.dataset.cifUpload);
+      if (!cif) { toast('El formulario ya no está en el expediente. Recarga la ficha e intenta de nuevo.', 'bad'); inp.value = ''; return; }
       try {
         const doc = await uploadDocument({ orgId: orgForDocs, entityType: 'habilitation', entityId: id, file: f, bucket: 'habilitation-documents' });
-        await setCaseFormStatus(inp.dataset.cifUpload, S.caseFms.find((x) => x.case_form_id === inp.dataset.cifUpload)?.status || 'en_proceso', null, doc.id);
+        await setCaseFormStatus(cif.case_form_id, cif.status, null, doc.id);
         toast('Evidencia del formulario cargada', 'ok'); await refresh();
       } catch (err) { toast(friendlyError(err), 'bad'); inp.value = ''; }
     }));
     box.querySelectorAll('[data-cif-notes]').forEach((b) => b.addEventListener('click', async () => {
       const { formDialog } = await import('../utils/ui.js');
       const cif = S.caseFms.find((x) => x.case_form_id === b.dataset.cifNotes); if (!cif) return;
+      // 5.68.4 · onSubmit marca `saved = true` solo si el RPC tuvo éxito.
+      // Refrescar únicamente entonces evita un round-trip de 8 fuentes cuando
+      // el usuario cancela el diálogo.
+      let saved = false;
       await formDialog({
         title: `Notas · ${cif.form_code}`,
         submitLabel: 'Guardar notas',
         body: html`<div class="field"><label for="cn">Notas del formulario</label><textarea id="cn" name="notes" rows="4" maxlength="2000" placeholder="Observaciones de la inspección, pendientes, etc.">${cif.notes || ''}</textarea></div>`,
-        onSubmit: async (d) => { try { await setCaseFormStatus(cif.case_form_id, cif.status, d.notes || null); return true; } catch (err) { toast(friendlyError(err), 'bad'); return false; } }
+        onSubmit: async (d) => { try { await setCaseFormStatus(cif.case_form_id, cif.status, d.notes || null); saved = true; return true; } catch (err) { toast(friendlyError(err), 'bad'); return false; } }
       });
-      await refresh();
+      if (saved) await refresh();
     }));
     box.querySelectorAll('[data-cif-remove]').forEach((b) => b.addEventListener('click', async () => {
       const cif = S.caseFms.find((x) => x.case_form_id === b.dataset.cifRemove); if (!cif) return;
@@ -742,14 +775,17 @@ export async function render(main, ctx) {
       const { data: cat } = await sb().from('habilitation_inspection_forms').select('id, code, name, issuer, is_critical').eq('is_active', true).order('is_critical', { ascending: false }).order('sort_order');
       const options = (cat || []).filter((f) => !already.has(f.id));
       if (!options.length) { toast('Ya añadió todos los formularios del catálogo a este caso', 'ok'); return; }
+      // 5.68.4 · Idem que [data-cif-notes]: refrescar solo si realmente se
+      // añadió un formulario, no si el usuario canceló.
+      let added = false;
       await formDialog({
         title: 'Agregar formulario a mano',
         submitLabel: 'Agregar',
         body: html`<div class="field"><label for="fx">Formulario</label><select id="fx" name="form" required>${options.map((f) => html`<option value="${f.id}">${f.code} · ${f.name}${f.is_critical ? ' (crítico)' : ''}</option>`)}</select><span class="hint">Catálogo completo DHSES. Para aparecer en sugerencias automáticas, vincúlelo a servicios desde la administración del catálogo.</span></div>
                    <div class="field"><label for="fn">Notas (opcional)</label><input id="fn" name="notes" maxlength="500"></div>`,
-        onSubmit: async (d) => { try { await addInspectionFormToCase(id, d.form, d.notes || null); return true; } catch (err) { toast(friendlyError(err), 'bad'); return false; } }
+        onSubmit: async (d) => { try { await addInspectionFormToCase(id, d.form, d.notes || null); added = true; return true; } catch (err) { toast(friendlyError(err), 'bad'); return false; } }
       });
-      await refresh();
+      if (added) await refresh();
     });
   }
   await refresh();
