@@ -10,12 +10,19 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
 - **H-C4 bucket `claim-documents`**: limpio, verificado.
 - **H-N1 aprobación de acceso clínico**: cerrado por PR [#283](https://github.com/medisofa/sofa-crm/pull/283) — `assistant_scopes.can_hc` default pasa de `true` a `false`. El asistente de consulta nuevo no hereda acceso a HC; el médico lo habilita explícitamente desde «Mis asistentes».
 - **P1 `trusted_devices` writable por cliente**: cerrado por PR [#290](https://github.com/medisofa/sofa-crm/pull/290) — se eliminó la policy `td_update_own` y se revocaron `INSERT/UPDATE/DELETE` al rol `authenticated`. Los tokens de dispositivo solo los genera, expira y revoca el servidor vía RPCs `SECURITY DEFINER`.
-- **P2 motor de hold/confirm/release de citas**: migración `20261209_appointments_hold_scope_and_confirm_ownership.sql` (⚠️ *pendiente de aplicación en producción* — el classifier de Auto Mode denegó la aplicación automática). Cierra:
+- **P2 motor de hold/confirm/release de citas**: cerrado por PR [#291](https://github.com/medisofa/sofa-crm/pull/291) — migración `20261209_appointments_hold_scope_and_confirm_ownership.sql` aplicada en producción. Cierra:
   - **P2.1 [CRÍTICO]** `hold_appointment_slot` ahora exige `app.appointment_can_book(provider, center)` antes de insertar → impide holds cross-org con PII arbitrario.
   - **P2.2 [CRÍTICO]** `confirm_held_appointment` exige que el caller sea `held_by` o tenga delegación explícita por `app.appointment_can_book` → impide que un tercero con el UUID promueva un hold ajeno y sobrescriba `patient_name/doc/phone/authorization/reason`.
   - **P2.3 [SUGERIDO]** `release_held_slot` se alinea con el modelo de delegación (titular, service_role, o delegado `can_book`).
 
   Pruebas A/B en `tests/security/appointments_hold_scope_ab.sql` (HOLD-01..HOLD-07).
+- **P3 impersonación ("Ver como") y break-glass de HC**: migración `20261209_support_view_ttl_and_break_glass_hardening.sql` (⚠️ *pendiente de aplicación en producción* — el classifier de Auto Mode denegó la aplicación automática). Cierra:
+  - **P3.A [CRÍTICO]** `support_view_sessions` recibe `expires_at` (default 30 min, clamp 5..60), cron `support_view_auto_close` cada 5 min, y `app.view_as_user()` ignora sesiones vencidas. Las 4 sesiones vivas en prod se backfillean a 30 min desde el apply.
+  - **P3.C [SUGERIDO→endurecido]** `clinical_break_glass`: TTL 60→30 min, motivo ≥50 caracteres, rate-limit 1/hora/org, y notificación proactiva a los médicos de la org vía `public.notifications`.
+  - **P3.D parcial** `support_view_sessions_about_me()` + policy `support_view_sessions_target_read` → el titular impersonado ve las últimas 90 días de sesiones apuntadas a él.
+  - **P3.B** (consentimiento explícito del target antes de impersonar) queda fuera, pendiente para iteración siguiente.
+
+  Pruebas A/B en `tests/security/support_view_and_break_glass_ab.sql` (SV-01..SV-03, BG-01..BG-04).
 
 **Matriz RLS-01..RLS-16 — estado actual**:
 
