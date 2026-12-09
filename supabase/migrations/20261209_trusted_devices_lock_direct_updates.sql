@@ -1,0 +1,58 @@
+-- P1 · SOFA-UX-2026 · Dispositivos de confianza (2026-12-09)
+--
+-- Endurece `public.trusted_devices` para que todo UPDATE/INSERT/DELETE pase por
+-- los RPCs del módulo (SECURITY DEFINER) y nunca por PostgREST directo.
+--
+-- Motivo (brief P1, severidad [CRÍTICO]):
+--   La migración original `20261201_trusted_devices_equipo_confianza.sql`
+--   documenta en su cabecera que "la base NO guarda el token raw: solo
+--   SHA-256(token)" y que "solo el servidor genera y expira tokens". Pero la
+--   policy `td_update_own` + los grants UPDATE/INSERT/DELETE al rol
+--   `authenticated` permitían hoy, por `PATCH /rest/v1/trusted_devices`, que
+--   un usuario autenticado:
+--     - extendiera `expires_at` indefinidamente (saltarse los 60 días),
+--     - borrara `revoked_at` (recuperar la confianza de un dispositivo
+--       revocado — justo lo que el brief P1 pide evitar),
+--     - plantara un `device_token_hash` de un token elegido por el cliente,
+--       convirtiendo `trusted_devices` en un backdoor de MFA bypass donde el
+--       raw del token no vendría del servidor.
+--   Esta migración cierra esa brecha.
+--
+-- Fix:
+--   1) Drop de `td_update_own` (permitía UPDATE a nivel fila).
+--   2) Revoke de INSERT/UPDATE/DELETE al rol `authenticated`.
+-- Las RPCs existentes son SECURITY DEFINER y siguen funcionando sin grants
+-- directos sobre la tabla:
+--   - `public.register_trusted_device(p_label text, p_user_agent text)`
+--   - `public.list_my_trusted_devices()`
+--   - `public.revoke_trusted_device(p_id uuid)`
+--   - `public.revoke_all_my_trusted_devices(p_reason text)`
+--   - `public.rename_trusted_device(p_id uuid, p_label text)`
+--   - `public.my_mfa_ok()`
+-- `app.mfa_ok()` también es SECURITY DEFINER y sigue actualizando
+-- `last_seen_at` bajo el dueño de la función.
+--
+-- Compatibilidad: aditivo defensivo.
+--   - No borra filas, no modifica valores, no toca RPCs.
+--   - Verificado que `js/services/auth-devices.js` SOLO llama RPCs (nunca
+--     `.from('trusted_devices').update(...)`).
+--   - Pantalla Perfil → Equipos de confianza sigue operando sin cambios.
+--   - 0 filas en producción al momento de aplicar (la vulnerabilidad nunca se
+--     explotó).
+--
+-- Reversión controlada (solo si algo imprevisto se rompe):
+--   grant insert, update, delete on public.trusted_devices to authenticated;
+--   create policy td_update_own on public.trusted_devices
+--     for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+--
+-- Ya aplicado en producción (proyecto bpwjhgpzhzhiocoxrvzq) el 2026-12-09 vía
+-- mcp__Supabase__apply_migration, siguiendo CLAUDE.md §2.
+-- Verificación post-apply:
+--   pg_policies(public.trusted_devices)             → [td_select_own]      (td_update_own dropped)
+--   role_table_grants(authenticated)                → [SELECT]             (INSERT/UPDATE/DELETE revoked)
+--   pg_proc existe 6/6 RPCs del módulo              → ok (ninguna tocada)
+--   count(*) trusted_devices                         → 0 (nunca explotado)
+
+drop policy if exists td_update_own on public.trusted_devices;
+
+revoke insert, update, delete on public.trusted_devices from authenticated;
