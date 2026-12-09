@@ -11,3 +11,11 @@ ios/
 # archivos pueden mencionar RLS, vectores de ataque, cuentas de prueba y datos sensibles
 # que no deben llegar al repositorio público servido por GitHub Pages.
 .sofa-local/
+
+# Bytecode de Python (pytest de las suites de tests/security/*.py). No forma parte del
+# producto — SOFA es JavaScript estático — y ensucia los diffs después de correr los
+# tests localmente. El workflow sofa-security-harness.yml lo regenera en cada run de CI.
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
