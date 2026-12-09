@@ -17,17 +17,51 @@
 const { execSync } = require('child_process');
 const fs = require('fs');
 
-const BASE_SHA = process.env.BASE_SHA;
+const EXHAUSTIVE = process.argv.includes('--all') || process.argv.includes('--exhaustive');
 const HEAD_SHA = process.env.HEAD_SHA || 'HEAD';
 
+function tryExec(cmd) {
+  try { return execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); }
+  catch (e) { return null; }
+}
+
+function resolveBaseSha() {
+  // 1) En CI (push o pull_request) BASE_SHA viene explícito desde el workflow.
+  if (process.env.BASE_SHA) return { sha: process.env.BASE_SHA, source: 'BASE_SHA env' };
+  // 2) En local: comparar contra el merge-base con origin/main, que es exactamente lo
+  //    que el PR mostrará cuando se abra. Esto evita revisar migraciones históricas ya
+  //    corregidas por una migración posterior (los falsos positivos del modo exhaustivo).
+  const mb = tryExec('git merge-base origin/main HEAD');
+  if (mb) return { sha: mb, source: 'git merge-base origin/main HEAD' };
+  // 3) Si no hay origin/main (fork sin remote, primer commit): cae al modo exhaustivo
+  //    con aviso explícito.
+  return null;
+}
+
 function changedMigrationFiles() {
-  if (!BASE_SHA) {
-    // Sin base conocida (primer commit, o ejecución local): revisa todo el directorio.
+  if (EXHAUSTIVE) {
+    console.error('⚠ modo --exhaustive: revisando TODAS las migraciones del repo. Esperá falsos');
+    console.error('  positivos para vistas creadas sin security_invoker que una migración posterior');
+    console.error('  haya corregido en otro archivo. Usá el modo default (diff vs origin/main) para');
+    console.error('  reproducir lo que CI valida en un PR.\n');
+    return execSync('git ls-files supabase/migrations').toString().trim().split('\n').filter(Boolean);
+  }
+  const base = resolveBaseSha();
+  if (!base) {
+    console.error('⚠ No hay BASE_SHA ni origin/main accesible. Cayendo a modo exhaustivo.');
+    console.error('  Esto puede mostrar falsos positivos. Configurá el remote origin con main\n' +
+                  '  (git fetch origin main) o pasá BASE_SHA explícito.\n');
     return execSync('git ls-files supabase/migrations').toString().trim().split('\n').filter(Boolean);
   }
   try {
-    const out = execSync(`git diff --name-only --diff-filter=ACM ${BASE_SHA} ${HEAD_SHA} -- supabase/migrations`).toString();
-    return out.trim().split('\n').filter(Boolean);
+    const out = execSync(
+      `git diff --name-only --diff-filter=ACM ${base.sha} ${HEAD_SHA} -- supabase/migrations`
+    ).toString();
+    const files = out.trim().split('\n').filter(Boolean);
+    if (files.length) {
+      console.error(`Comparando contra ${base.source} (${base.sha.slice(0, 8)}) — ${files.length} migración(es) en el diff.`);
+    }
+    return files;
   } catch (e) {
     console.error('No se pudo calcular el diff contra la base; revisando todo el directorio por seguridad.');
     return execSync('git ls-files supabase/migrations').toString().trim().split('\n').filter(Boolean);
