@@ -1,6 +1,24 @@
 # SOFA — Auditoría de aislamiento entre clientes (RLS)
 Fecha: 2026-10-18. Proyecto verificado: `bpwjhgpzhzhiocoxrvzq`. **Solo lectura**, sin alterar usuarios ni datos.
 
+## Actualización 2026-12-09 — lote de seguridad
+
+Cierres de hallazgos críticos que estaban detrás de esta auditoría:
+
+- **H-C1 fuga DEFINER en vistas** (`v_submissions`, `v_submission_balance`, `v_encounter_feed`, `v_encounter_family`): cerrado. Migración `20261207_restore_security_invoker_on_leaking_views.sql` restauró `SECURITY INVOKER`. Verificado en Postgres.
+- **H-C3 inconsistencia de MFA** en `can_operator` y `hab_staff_reader`: cerrado. Migración `20261207_mfa_in_can_operator_and_hab_staff_reader.sql` aplicada en producción.
+- **H-C4 bucket `claim-documents`**: limpio, verificado.
+- **H-N1 aprobación de acceso clínico**: cerrado por PR [#283](https://github.com/medisofa/sofa-crm/pull/283) — `assistant_scopes.can_hc` default pasa de `true` a `false`. El asistente de consulta nuevo no hereda acceso a HC; el médico lo habilita explícitamente desde «Mis asistentes».
+
+**Matriz RLS-01..RLS-16 — estado actual**:
+
+- RLS-01..RLS-08, RLS-10..RLS-14: cubiertos por el script parametrizado `tests/security/rls_isolation_ab.sql` (PR [#287](https://github.com/medisofa/sofa-crm/pull/287)). Requiere DB restaurado aislado con seed sintético A/B; NUNCA correr contra producción.
+- **RLS-09 y RLS-16**: pendientes — signed URLs de Storage; no se pueden probar en SQL puro, hace falta HTTP real contra Supabase Storage.
+- **RLS-15 bucket `intake`**: finding confirmado (política `intake_staff_read` con `app.is_staff()` **sin filtro por organización**). Pendiente decisión de producto: endurecer con filtro por org (patrón de `claim-documents`) o documentar la amplitud como intencional. El test lo reporta como NOTICE, no aborta.
+
+Mientras **RLS-09, RLS-16, y RLS-15** no estén resueltos, mantener la conclusión de la auditoría original: **no declarar 100 % seguro**.
+
+
 ## Evidencia observada
 - `organizations`, `service_lines`, `payments`, `documents`, `submissions`: `relrowsecurity=true`, `relforcerowsecurity=false`.
 - SELECT de `service_lines`, `payments`, `documents`, `submissions`: organización incluida en `app.visible_org_ids()`.
