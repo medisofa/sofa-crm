@@ -64,3 +64,19 @@ Crear organizaciones A y B, usuario médico A (rol client), médico B (client), 
 
 ## Conclusión
 **Diseño de aislamiento por organización identificado, pero prueba con identidades A/B pendiente.** No declarar 100 % seguro ni modificar RLS sin validar alcance de personal y capturadores.
+
+## Actualización 2026-12-09 — H-N5 / RLS-15 cerrado como intencional
+
+El caso **RLS-15** ("personal SOFA acceso a bucket `intake` de otro cliente") queda **cerrado como decisión intencional de producto**. Supersede cualquier entrada previa de este documento que lo marque como "pendiente".
+
+**Razonamiento**: el bucket `intake` guarda documentos subidos por anónimos y clientes potenciales (prospectos, radicaciones nuevas, formularios de intake vía Google Drive) que todavía no están asociados a una organización cliente. El personal SOFA con fresh MFA (`app.is_staff()`) necesita `SELECT` cross-cliente para triage, routing y rechazo manual antes de que cada documento se asocie a su cliente final. Un filtro por organización en la policy `intake_staff_read` rompería el flujo operativo.
+
+**Evidencia en Postgres**: la policy `intake_staff_read` sobre `storage.objects` lleva un `COMMENT ON POLICY` en producción (`bpwjhgpzhzhiocoxrvzq`) que documenta esta decisión. Ver migración `supabase/migrations/20261209_document_intake_staff_read_intentional_wide.sql`.
+
+**Si se endurece en el futuro** (p. ej. prefijo de ruta = `organization_id` como `claim-documents`), la migración de endurecimiento debe:
+1. borrar el `COMMENT ON POLICY` (`... IS NULL`),
+2. reemplazar el using-expr por `bucket_id='intake' AND ((storage.foldername(name))[1])::uuid = any(app.visible_org_ids())`,
+3. actualizar este documento,
+4. actualizar `tests/security/rls_isolation_ab.sql` caso RLS-15 para que aborte en lugar de solo documentar.
+
+Con esto y los harness de los PRs #287 y #288, los 16 casos RLS-01..RLS-16 quedan cubiertos: 14 con asserción (SQL + HTTP), 1 como semántica bearer intencional verificada (RLS-16a) y 1 como decisión de producto documentada (RLS-15).
