@@ -57,14 +57,20 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
     - `complete_user_request` (aprobación arbitraria de requests).
 
   Pruebas A/B en `tests/security/users_password_and_role_invariants_ab.sql` (U-01..U-08). U-03..U-06 fallan si una futura migración GRANTea alguna de las 5 funciones al rol `authenticated` sin añadir guardián interno; U-01..U-02 fijan los 42501 de los guardianes de staff; U-07 el 23514 de `confirm_password_changed`.
+- **P-Storage endurecimiento de buckets `avatars` e `intake`**: cerrado por PR [#298](https://github.com/medisofa/sofa-crm/pull/298) — migración `20261209_storage_avatars_private_and_intake_scoped.sql` aplicada en producción. Cierra dos hallazgos del inventario completo de Storage:
+  - **F1 [CRÍTICO preventivo]** bucket `avatars` estaba marcado como `public=true` → la URL `/storage/v1/object/public/avatars/{path}` entregaba el objeto sin JWT, saltándose RLS. 0 objetos y 0 referencias en `js/` al momento del fix (bucket dormido), pero cualquier futura subida habría quedado world-readable con ruta predecible `{auth.uid()}/{file}`. Se flipea a privado y se añade policy SELECT self-only, espejo exacto de las existentes de INSERT/UPDATE/DELETE.
+  - **F2 [CRÍTICO estructural, cierra RLS-15]** policy `intake_staff_read` usaba `app.is_staff()` sin filtro por operador; en multi-operador cualquier staff vería el intake de todos los operadores. Se reemplaza por `app.can_operator(app.try_uuid((storage.foldername(name))[1]))`, el mismo helper que ya usa `service_requests_staff` sobre `public.service_requests`. En prod hoy hay un solo operador (impacto operativo nulo), pero la policy queda estructuralmente correcta.
+  - El resto del inventario (`claim-documents`, `clinical-records`, `contracts`, `habilitation-documents`, `office-receptions`) pasa el audit sin cambios. `office-receptions` es el caso más sutil: `app.office_reception_file_ok` es `SECURITY INVOKER` → el filtro org del bucket se propaga desde la RLS de `public.office_receptions` (`office_receptions_read` con `app.can(org, [roles])`).
+
+  Pruebas A/B en `tests/security/storage_avatars_and_intake_ab.sql` (ST-01..ST-08). ST-01 fija `avatars.public=false`; ST-02/ST-03 el aislamiento self-only del avatar; ST-04/ST-05 que `staff_a` ve el intake de `op_a` y no de `op_b` (y viceversa); ST-06 que usuario sin rol de staff no ve nada; ST-07 que `anon` tampoco; ST-08 que `intake_anon_insert` sigue vigente (sin esto, el enlace público de servicios dejaría de aceptar subidas).
 
 **Matriz RLS-01..RLS-16 — estado actual**:
 
 - RLS-01..RLS-08, RLS-10..RLS-14: cubiertos por el script parametrizado `tests/security/rls_isolation_ab.sql` (PR [#287](https://github.com/medisofa/sofa-crm/pull/287)). Requiere DB restaurado aislado con seed sintético A/B; NUNCA correr contra producción.
 - **RLS-09 y RLS-16**: pendientes — signed URLs de Storage; no se pueden probar en SQL puro, hace falta HTTP real contra Supabase Storage.
-- **RLS-15 bucket `intake`**: finding confirmado (política `intake_staff_read` con `app.is_staff()` **sin filtro por organización**). Pendiente decisión de producto: endurecer con filtro por org (patrón de `claim-documents`) o documentar la amplitud como intencional. El test lo reporta como NOTICE, no aborta.
+- **RLS-15 bucket `intake`**: ✅ cerrado por PR [#298](https://github.com/medisofa/sofa-crm/pull/298). Ver bloque P-Storage arriba.
 
-Mientras **RLS-09, RLS-16, y RLS-15** no estén resueltos, mantener la conclusión de la auditoría original: **no declarar 100 % seguro**.
+Mientras **RLS-09 y RLS-16** no estén resueltos, mantener la conclusión de la auditoría original: **no declarar 100 % seguro**.
 
 
 ## Evidencia observada
@@ -74,7 +80,8 @@ Mientras **RLS-09, RLS-16, y RLS-15** no estén resueltos, mantener la conclusi�
 - `app.visible_org_ids()`: usa `auth.uid()`, membresías activas, perfil activo, restricciones MFA para personal; personal de operador puede ver organizaciones clientes del operador (por diseño). Administradores y superadministradores pueden ver todas las organizaciones cliente de su operador, incluso con `staff_client_access` definida.
 - Políticas adicionales de `capturer` usan `capturer_scopes` y el `provider_id` autorizado para limitar reclamaciones/radicaciones/documentos.
 - Storage `claim-documents`: SELECT comprueba el primer segmento de ruta como organization_id visible; capturer usa `app.capturer_storage_ok`.
-- Storage `intake`: SELECT autoriza a cualquier personal del operador (`app.is_staff()`) y **no restringe por organización** en esa política. Revisar si el bucket guarda documentos sensibles de múltiples clientes y si esta amplitud es intencional.
+- Storage `intake`: ✅ actualizado — la policy `intake_staff_read` ahora exige `app.can_operator(app.try_uuid((storage.foldername(name))[1]))`, de modo que cada staff solo lee los intakes de su propio operador (PR [#298](https://github.com/medisofa/sofa-crm/pull/298)).
+- Storage `avatars`: ✅ actualizado — bucket pasó a privado (`public=false`) con SELECT self-only (PR [#298](https://github.com/medisofa/sofa-crm/pull/298)).
 - `service_role` y `postgres` tienen `rolbypassrls=true`; jamás exponer sus claves al frontend. Una consulta ejecutada como service_role no demuestra aislamiento.
 - Se detecta `service_lines_delete` permitiendo roles `assistant` y `client`, aunque es autorización de eliminación y no de lectura; revisar con producto y auditoría antes de cambiar.
 - **Limitación crítica:** no se ejecutaron peticiones autenticadas con dos usuarios reales distintos. Por tanto el aislamiento efectivo NO está certificado.
