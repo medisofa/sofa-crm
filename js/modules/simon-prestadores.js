@@ -244,8 +244,8 @@ async function openForm({ providers, arsList, row, preset }) {
       <div class="field"><label>Fecha de concesión</label>
         <input name="granted_on" type="date" value="${initial.granted_on || ''}">
       </div>
-      <div class="field"><label>Motivo de rechazo (si aplica)</label>
-        <input name="rejection_reason" type="text" value="${initial.rejection_reason || ''}" maxlength="200">
+      <div class="field" data-reject-only><label>Motivo de rechazo</label>
+        <input name="rejection_reason" type="text" value="${initial.rejection_reason || ''}" maxlength="200" placeholder="p.ej. Exequátur vencido">
       </div>
       <div class="field"><label>Notas</label>
         <textarea name="notes" rows="2" maxlength="500">${initial.notes || ''}</textarea>
@@ -256,6 +256,25 @@ async function openForm({ providers, arsList, row, preset }) {
     body,
     wide: true,
     submitLabel: 'Guardar',
+    onOpen: (form) => {
+      // 5.68.7 · El servidor ya descarta `rejection_reason` cuando status ≠ 'rechazado'
+      // (ver línea 274 abajo), pero mostrar el campo editable en ese caso era una
+      // trampa: el usuario podía llenarlo y la nota se perdía en silencio al guardar.
+      // Ahora el campo solo existe en el DOM visible cuando el status es 'rechazado',
+      // y si el usuario vuelve a otro status, su valor se limpia para que FormData no
+      // mande un string que el servidor va a ignorar de todos modos.
+      const statusSel = form.elements.status;
+      const rejectWrap = form.querySelector('[data-reject-only]');
+      const rejectInput = form.elements.rejection_reason;
+      if (!statusSel || !rejectWrap || !rejectInput) return;
+      const sync = () => {
+        const show = statusSel.value === 'rechazado';
+        rejectWrap.hidden = !show;
+        if (!show) rejectInput.value = '';
+      };
+      statusSel.addEventListener('change', sync);
+      sync();
+    },
     onSubmit: async (data, form) => {
       if (!isEdit && !requireFields(form, ['provider_id', 'ars_id', 'status'])) return false;
       // Cuando los selects van en modo disabled, FormData los omite — recupérelos del row original.
