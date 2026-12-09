@@ -16,6 +16,7 @@
 --      `app.can_operator(operator_id)` como la policy de `service_requests`.
 --
 -- YA APLICADO EN PRODUCCIÓN 2026-12-09 — ver PR #298.
+-- Verificado post-apply: avatars.public=false, policies con los qual esperados.
 
 -- F1 · avatars: privado + SELECT self-only
 update storage.buckets set public = false where id = 'avatars';
