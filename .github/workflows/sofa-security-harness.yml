@@ -9,7 +9,9 @@ on:
     branches: [main]
     paths:
       - 'tests/security/test_jwt_*.py'
+      - 'tests/security/test_rls_storage_signed_urls_harness.py'
       - 'tests/security/jwt_neon_gateway.py'
+      - 'tests/security/rls_storage_signed_urls_ab.py'
       - '.github/workflows/sofa-security-harness.yml'
   pull_request:
     paths:
@@ -29,5 +31,5 @@ jobs:
           python-version: '3.11'
       - name: Install test dependencies
         run: python -m pip install --disable-pip-version-check 'fastapi>=0.110,<1' 'httpx>=0.27,<1' 'PyJWT[crypto]>=2.8,<3' 'cryptography>=42' 'psycopg[binary]>=3.1,<4' 'pytest>=8,<10'
-      - name: Run synthetic JWT and gateway tests (no DB credentials)
-        run: python -m pytest -q tests/security/test_jwt_http_harness.py tests/security/test_jwt_neon_gateway.py
+      - name: Run synthetic JWT, gateway and storage-signed-URL tests (no DB credentials)
+        run: python -m pytest -q tests/security/test_jwt_http_harness.py tests/security/test_jwt_neon_gateway.py tests/security/test_rls_storage_signed_urls_harness.py
