@@ -1,7 +1,17 @@
 name: SOFA security harness (synthetic)
+# Corre las pruebas sintéticas de JWT y gateway (sin credenciales reales de Supabase/Neon,
+# sin red externa) en todo PR hacia main y en todo push a main. Antes estaba gated a la
+# rama feature/gmail-oauth-staging y en la práctica no bloqueaba nada; pasa ahora a ser
+# un check regresivo del lote de seguridad (paso previo a required_status_checks).
+# Los tests son puramente sintéticos — pasan en ~0.7s y no requieren secrets.
 on:
   push:
-    branches: [feature/gmail-oauth-staging]
+    branches: [main]
+    paths:
+      - 'tests/security/test_jwt_*.py'
+      - 'tests/security/jwt_neon_gateway.py'
+      - '.github/workflows/sofa-security-harness.yml'
+  pull_request:
     paths:
       - 'tests/security/**'
       - '.github/workflows/sofa-security-harness.yml'
