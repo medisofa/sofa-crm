@@ -1,10 +1,8 @@
 -- SOFA — P2 · Reserva y confirmación de citas
--- ⚠️ ESTADO: pendiente de aplicación en producción (bpwjhgpzhzhiocoxrvzq).
---   El classifier de Auto Mode denegó mcp__Supabase__apply_migration para esta
---   migración. Aplicar manualmente con `supabase db push` o `mcp__Supabase__apply_migration`
---   con nombre `20261209_appointments_hold_scope_and_confirm_ownership`, y luego
---   actualizar esta cabecera a "YA APLICADO EN PRODUCCIÓN 2026-12-09" conforme
---   a CLAUDE.md §2.
+-- YA APLICADO EN PRODUCCIÓN (bpwjhgpzhzhiocoxrvzq) 2026-12-09.
+-- Verificado post-apply: las 3 funciones contienen el guardián
+-- `app.appointment_can_book` y los comments correspondientes, conforme a
+-- CLAUDE.md §2 (migración primero a producción, luego al repositorio).
 --
 -- CIERRA:
 --   P2.1 [CRÍTICO] hold_appointment_slot no validaba scope sobre (provider, center)
