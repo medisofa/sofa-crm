@@ -20,9 +20,18 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
   - **P3.A [CRÍTICO]** `support_view_sessions` recibe `expires_at` (default 30 min, clamp 5..60), cron `support_view_auto_close` cada 5 min, y `app.view_as_user()` ignora sesiones vencidas. Las 4 sesiones vivas en prod se backfillean a 30 min desde el apply.
   - **P3.C [SUGERIDO→endurecido]** `clinical_break_glass`: TTL 60→30 min, motivo ≥50 caracteres, rate-limit 1/hora/org, y notificación proactiva a los médicos de la org vía `public.notifications`.
   - **P3.D parcial** `support_view_sessions_about_me()` + policy `support_view_sessions_target_read` → el titular impersonado ve las últimas 90 días de sesiones apuntadas a él.
-  - **P3.B** (consentimiento explícito del target antes de impersonar) queda fuera, pendiente para iteración siguiente.
 
   Pruebas A/B en `tests/security/support_view_and_break_glass_ab.sql` (SV-01..SV-03, BG-01..BG-04).
+- **P3.B consentimiento explícito del target antes de "Ver como"**: cerrado por PR [#296](https://github.com/medisofa/sofa-crm/pull/296) — migración `20261209_support_view_target_consent.sql` aplicada en producción. Antes, el Super Admin podía invocar `support_view_start(p_target_user)` y `app.view_as_user()` empezaba a devolver el target de inmediato, sin que el dueño de la cuenta se enterara. Ahora el flujo es **Solicitud → Consentimiento → Acceso**:
+  - Nuevas columnas en `support_view_sessions`: `approved_at`, `denied_at`, `denied_reason`, `request_reason`, `requested_minutes`; `CHECK` mutex entre `approved_at` y `denied_at`.
+  - `support_view_start(p_org, p_target_user, p_minutes, p_reason)` ahora exige `p_reason ≥30 char` cuando `p_target_user` no es null; la sesión queda **pendiente** (`approved_at = null`) y el target recibe una notificación (`public.notifications` con link al diálogo de aprobación). Las sesiones org-level (`target_user_id is null`) se mantienen auto-aprobadas al insertar.
+  - `app.view_as_user()` exige `approved_at is not null and denied_at is null` → hasta que el target apruebe, el Super Admin nunca ve nada "como" él.
+  - Nuevas RPCs para `authenticated`: `support_view_approve` (resetea `expires_at` a +30 min desde la aprobación), `support_view_deny` (con motivo opcional, cierra la sesión), `support_view_pending_for_me`.
+  - `support_view_sessions_about_me` extendida con `state` ∈ {pending, approved, denied, expired, closed}.
+  - Backfill: la única sesión histórica con `target_user_id` (ya vencida) queda grandfathered como aprobada; 0 sesiones activas en producción al momento del apply.
+  - Frontend 5.68.7 → 5.68.8: `enterViewAs` pide motivo via `formDialog`, muestra "Esperando aprobación de [target]" con polling cada 5 s, solo entra en modo soporte tras `state='approved'`; nuevo módulo `js/modules/soporte-acceso.js` bloquea el arranque de la sesión del target hasta que aprueba o rechaza.
+
+  Pruebas A/B en `tests/security/support_view_target_consent_ab.sql` (PBC-01..PBC-10). PBC-01..PBC-02 fijan los 22023 de motivo faltante/corto; PBC-03 el estado pendiente; PBC-04/PBC-05 el flujo approve/deny completo; PBC-06 que un tercero no puede aprobar una sesión ajena; PBC-07 la auto-aprobación org-level; PBC-08 que una pendiente vencida nunca se activa; PBC-09 que la aprobación es idempotente; PBC-10 que `anon` no puede llamar nada.
 - **P4 analítica de glosas, reconsideración y mi-dinero**: **veredicto sin fix de código**, cerrado por PR [#293](https://github.com/medisofa/sofa-crm/pull/293). Los guardianes existentes son correctos y fail-closed:
   - `account_statement` / `collection_calendar` → `app.can(p_org, [...])` + filtro explícito por `organization_id = p_org` en cada CTE.
   - `my_glosa_causes` / `glosa_response_board` / `glosa_root_pareto` → `app.visible_org_ids()` o `app.can`.
