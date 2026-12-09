@@ -16,13 +16,23 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
   - **P2.3 [SUGERIDO]** `release_held_slot` se alinea con el modelo de delegación (titular, service_role, o delegado `can_book`).
 
   Pruebas A/B en `tests/security/appointments_hold_scope_ab.sql` (HOLD-01..HOLD-07).
-- **P3 impersonación ("Ver como") y break-glass de HC**: migración `20261209_support_view_ttl_and_break_glass_hardening.sql` (⚠️ *pendiente de aplicación en producción* — el classifier de Auto Mode denegó la aplicación automática). Cierra:
+- **P3 impersonación ("Ver como") y break-glass de HC**: cerrado por PR [#292](https://github.com/medisofa/sofa-crm/pull/292) — migración `20261209_support_view_ttl_and_break_glass_hardening.sql` aplicada en producción. Cierra:
   - **P3.A [CRÍTICO]** `support_view_sessions` recibe `expires_at` (default 30 min, clamp 5..60), cron `support_view_auto_close` cada 5 min, y `app.view_as_user()` ignora sesiones vencidas. Las 4 sesiones vivas en prod se backfillean a 30 min desde el apply.
   - **P3.C [SUGERIDO→endurecido]** `clinical_break_glass`: TTL 60→30 min, motivo ≥50 caracteres, rate-limit 1/hora/org, y notificación proactiva a los médicos de la org vía `public.notifications`.
   - **P3.D parcial** `support_view_sessions_about_me()` + policy `support_view_sessions_target_read` → el titular impersonado ve las últimas 90 días de sesiones apuntadas a él.
   - **P3.B** (consentimiento explícito del target antes de impersonar) queda fuera, pendiente para iteración siguiente.
 
   Pruebas A/B en `tests/security/support_view_and_break_glass_ab.sql` (SV-01..SV-03, BG-01..BG-04).
+- **P4 analítica de glosas, reconsideración y mi-dinero**: **veredicto sin fix de código**. Los guardianes existentes son correctos y fail-closed:
+  - `account_statement` / `collection_calendar` → `app.can(p_org, [...])` + filtro explícito por `organization_id = p_org` en cada CTE.
+  - `my_glosa_causes` / `glosa_response_board` / `glosa_root_pareto` → `app.visible_org_ids()` o `app.can`.
+  - `recon_get` / `recon_prepare` / `recon_send` / `recon_result` / `recon_cancel` / `recon_letter_edit` → `app.recon_role(organization_id)` como guardián (null para quien no tenga rol staff o cliente en esa org).
+  - `recon_list` / `recon_indicator` → `app.visible_org_ids` + `app.recon_role`.
+  - `clinical_export(p_patient)` → `app.clinical_require(organization_id, write=false, patient)`.
+  - `sub_export_set_status` → `app.sub_require_admin(organization_id)`.
+  - El CSV del Pareto se arma en el navegador con los datos que ya devolvió el RPC filtrado — no hay export masivo backend sin guardián.
+
+  Pruebas A/B en `tests/security/glosas_recon_mi_dinero_isolation_ab.sql` (G-01..G-07 negativos + G-POS-01..G-POS-02 positivos). Fija el comportamiento como invariante para regresiones futuras.
 
 **Matriz RLS-01..RLS-16 — estado actual**:
 
