@@ -104,9 +104,41 @@ export async function removeStorageFiles(files) {
 }
 export async function usersRolesReport() { return must(await sb().rpc('users_roles_report')); }
 
-/** 2.? · "Ver como" (modo soporte, solo lectura): auditoría solo interna de SOFA */
-export async function supportViewStart(orgId, targetUserId = null) { return must(await sb().rpc('support_view_start', { p_org: orgId, p_target_user: targetUserId })); }
+/** 2.? · "Ver como" (modo soporte, solo lectura): auditoría solo interna de SOFA.
+ *  2026-12-09 · P3.B · Si `targetUserId` está presente, el motivo es obligatorio (≥30 chars)
+ *  y la sesión queda pendiente hasta que la persona objetivo apruebe desde su propia cuenta. */
+export async function supportViewStart(orgId, targetUserId = null, reason = null) {
+  const args = { p_org: orgId, p_target_user: targetUserId, p_minutes: 30 };
+  if (targetUserId) args.p_reason = reason;
+  return must(await sb().rpc('support_view_start', args));
+}
 export async function supportViewEnd(sessionId) { return must(await sb().rpc('support_view_end', { p_session: sessionId })); }
+/** P3.B · La persona objetivo aprueba la solicitud. Devuelve la nueva expires_at (30 min desde ahora). */
+export async function supportViewApprove(sessionId) { return must(await sb().rpc('support_view_approve', { p_session: sessionId })); }
+/** P3.B · La persona objetivo rechaza (con motivo opcional); cierra la sesión. */
+export async function supportViewDeny(sessionId, reason = null) { return must(await sb().rpc('support_view_deny', { p_session: sessionId, p_reason: reason })); }
+/** P3.B · Solicitudes pendientes para la persona autenticada (destino). */
+export async function supportViewPendingForMe() { const { data, error } = await sb().rpc('support_view_pending_for_me'); if (error) throw error; return data || []; }
+/** P3.B · Histórico de "Ver como" cuyas sesiones apuntan a la persona autenticada, con estado. */
+export async function supportViewSessionsAboutMe() { const { data, error } = await sb().rpc('support_view_sessions_about_me'); if (error) throw error; return data || []; }
+/** P3.B · Estado puntual de una sesión (para que el Super Admin pollee si fue aprobada). */
+export async function supportViewSessionState(sessionId) {
+  const { data, error } = await sb().from('support_view_sessions')
+    .select('id, approved_at, denied_at, denied_reason, ended_at, expires_at')
+    .eq('id', sessionId).maybeSingle();
+  if (error) throw error;
+  if (!data) return { state: 'missing' };
+  const now = Date.now();
+  const exp = data.expires_at ? Date.parse(data.expires_at) : 0;
+  const state = data.denied_at ? 'denied'
+    : data.approved_at && data.ended_at ? 'closed'
+    : data.approved_at && exp <= now ? 'expired'
+    : data.approved_at ? 'approved'
+    : exp <= now ? 'expired'
+    : data.ended_at ? 'closed'
+    : 'pending';
+  return { ...data, state };
+}
 /** 31/10/2026 · Si quedó una sesión de "Ver como" sin cerrar (pestaña cerrada sin pulsar «Salir»),
  *  esto permite que la pantalla la detecte al entrar de nuevo —en cualquier dispositivo— y avise,
  *  en vez de dejar a la cuenta viendo un solo consultorio sin ninguna explicación en pantalla. */

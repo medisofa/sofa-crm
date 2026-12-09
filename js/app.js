@@ -16,7 +16,7 @@ import { icon as routeIcon } from './utils/route-icons.js';
 import { toast, friendlyError, errorView, emptyView } from './utils/ui.js';
 import { startUsageHeartbeat } from './utils/usage-heartbeat.js';
 import { initials } from './utils/formatters.js';
-import { supportViewStart, supportViewEnd, supportViewActive } from './services/admin.js';
+import { supportViewStart, supportViewEnd, supportViewActive, supportViewSessionState } from './services/admin.js';
 import { viewAsState } from './utils/view-as-state.js';
 import { setDiagContext, setDiagRoute, logDiag } from './utils/diag-log.js';
 import { initCommandPalette } from './modules/command-palette.js';
@@ -91,12 +91,40 @@ const VIEW_AS_ROLE_NAME = { client: 'Médico', capturer: 'Secretaria / Capturist
  * @param org {id, legal_name}
  * @param target opcional: {userId, role, name} para "ver como" una secretaria en concreto.
  *   Sin target, "ver como" el médico/consultorio en general (como antes).
+ *
+ * P3.B (2026-12-09) · Si target está presente, pide motivo (≥30 chars), crea la sesión
+ * pendiente, muestra un diálogo de espera, y recién entra en modo soporte cuando la persona
+ * objetivo aprueba desde su propia cuenta. Sin consentimiento no se cambia la UI.
  */
 export async function enterViewAs(org, target = null) {
   if (state.role !== 'super_admin') return;
   const role = target?.role || 'client';
   let sessionId = null;
-  try { sessionId = await supportViewStart(org.id, target?.userId || null); } catch (e) { toast(friendlyError(e), 'bad'); return; }
+
+  if (target?.userId) {
+    const { formDialog } = await import('./utils/ui.js');
+    const reason = await formDialog({
+      title: `Pedir acceso para ver como ${target.name || 'esta persona'}`,
+      body: html`<p>${target.name || 'La persona objetivo'} recibirá una notificación y debe aprobar la solicitud antes de que puedas entrar en modo soporte.</p>
+        <div class="field"><label for="svr">Motivo (mínimo 30 caracteres)</label>
+          <textarea id="svr" name="reason" rows="3" required minlength="30" placeholder="Qué vas a revisar y para qué"></textarea></div>`,
+      submitLabel: 'Enviar solicitud',
+      onSubmit: async (data) => {
+        const r = (data.reason || '').trim();
+        if (r.length < 30) throw Object.assign(new Error('El motivo debe tener al menos 30 caracteres.'), { code: '22023' });
+        return r;
+      }
+    });
+    if (!reason) return;
+    try { sessionId = await supportViewStart(org.id, target.userId, reason); }
+    catch (e) { toast(friendlyError(e), 'bad'); return; }
+    const approved = await waitForTargetApproval(sessionId, target.name || 'la persona objetivo');
+    if (!approved) return;
+  } else {
+    try { sessionId = await supportViewStart(org.id, null); }
+    catch (e) { toast(friendlyError(e), 'bad'); return; }
+  }
+
   state.real = { role: state.role, membership: state.membership };
   state.role = role;
   state.membership = { organization_id: org.id, organization: org.legal_name, kind: 'client', role, role_name: VIEW_AS_ROLE_NAME[role] || role };
@@ -106,6 +134,43 @@ export async function enterViewAs(org, target = null) {
   layout();
   history.replaceState(null, '', `#/${homeRoute(role)}`);
   route();
+}
+
+/** P3.B · Diálogo bloqueante mientras se espera que la persona objetivo apruebe o rechace.
+ *  Pollea cada 5 s. Devuelve true si fue aprobada, false si fue rechazada / vencida / cancelada.
+ *  Si el actor cancela aquí, cierra la sesión pendiente para que no quede abierta. */
+async function waitForTargetApproval(sessionId, targetName) {
+  const d = document.createElement('dialog');
+  d.className = 'dlg';
+  render(d, html`<div class="dh">Esperando aprobación</div>
+    <div class="db"><p>Se envió la solicitud a ${targetName}. Esta pantalla continúa cuando apruebe desde su cuenta.</p>
+      <p class="muted" id="svwait-status"><span class="spinner" aria-hidden="true"></span> Pendiente…</p></div>
+    <div class="df"><button class="btn" data-cancel>Cancelar</button></div>`);
+  document.body.appendChild(d);
+  d.showModal();
+  let cancelled = false;
+  d.querySelector('[data-cancel]').addEventListener('click', () => { cancelled = true; d.close('cancel'); });
+  try {
+    while (!cancelled) {
+      await new Promise((r) => setTimeout(r, 5000));
+      if (cancelled) break;
+      let st;
+      try { st = await supportViewSessionState(sessionId); }
+      catch (_) { continue; } // transitorio
+      if (st.state === 'approved') { d.close('ok'); return true; }
+      if (st.state === 'denied') {
+        toast(`${targetName} rechazó la solicitud${st.denied_reason ? `: ${st.denied_reason}` : '.'}`, 'bad');
+        d.close('denied'); return false;
+      }
+      if (st.state === 'expired' || st.state === 'closed' || st.state === 'missing') {
+        toast('La solicitud ya no está disponible.', 'warn');
+        d.close('expired'); return false;
+      }
+    }
+    // cancel branch: cierra la sesión pendiente del lado servidor
+    try { await supportViewEnd(sessionId); } catch (_) { /* vencerá sola */ }
+    return false;
+  } finally { if (d.isConnected) d.remove(); }
 }
 async function exitViewAs() {
   if (!state.viewAs) return;
@@ -198,6 +263,13 @@ async function boot() {
   try { const mfa = await import('./modules/entrada-mfa.js'); if (await mfa.exigirInscripcion(app, state.role, { onSalir: () => signOut('salida') })) return; }
   catch (e) { fatal('No se pudo comprobar la política de seguridad', 'Por seguridad no se abre el sistema. Recargue la página; si sigue igual, avise al Administrador.', html`<button class="btn primary" id="rt">Reintentar</button> <button class="btn" id="out">Cerrar sesión</button>`); $('#rt').onclick = () => location.reload(); $('#out').onclick = () => signOut('salida'); return; }
   if (await passwordGate()) return;   // 1.9 · cambio de clave obligatorio en el primer acceso
+  // 2026-12-09 · P3.B · Antes de pintar nada, si alguien de SOFA pidió "ver como"
+  // esta cuenta, muestra el diálogo bloqueante para que la persona apruebe o rechace.
+  // Hasta que no conteste, la sesión queda pendiente y `app.view_as_user()` no la activa.
+  try {
+    const { showPendingSupportViewRequests } = await import('./modules/soporte-acceso.js');
+    await showPendingSupportViewRequests();
+  } catch (_) { /* si falla la comprobación de pendientes, no bloquea el arranque */ }
   // Organización operadora (SOFA) para crear registros del CRM; null para usuarios de clientes
   state.operatorId = (state.memberships.find((m) => m.kind === 'operator') || {}).organization_id || null;
   // 31/10/2026 · Si quedó una sesión de "Ver como" sin cerrar (pestaña cerrada sin pulsar «Salir»),
