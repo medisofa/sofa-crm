@@ -1,0 +1,31 @@
+-- P0 · aprobación de acceso clínico
+--
+-- Cierra el hallazgo "aprobación de acceso clínico" del lote de seguridad 2026-12-09:
+-- el asistente de consulta recién asignado a un médico NO debe heredar acceso a la
+-- historia clínica por default. La autorización debe ser explícita del médico desde
+-- «Mis asistentes» (que llama a `public.set_consult_assistant_permissions`).
+--
+-- Antes: assistant_scopes.can_hc  default true
+-- Ahora: assistant_scopes.can_hc  default false
+--
+-- Compatibilidad:
+-- - Aditivo: solo cambia el default para INSERTs futuros.
+-- - La RPC de alta `public.set_assistant_scope(p_user, p_providers[])` inserta sin
+--   pasar `can_hc` (línea 267 de 20261029_flujo_pacientes_rol_asistente.sql), por lo
+--   que a partir de ahora cada asignación nueva nace con can_hc=false hasta que el
+--   médico la habilite explícitamente desde su panel.
+-- - Las filas existentes NO se alteran (1 fila con can_hc=true preservada en el
+--   despliegue de hoy — verificado post-fix).
+-- - La RPC `public.set_consult_assistant_permissions(user, provider, can_flow, can_hc)`
+--   sigue aceptando `can_hc=true` como lo hacía antes.
+--
+-- Reversión: alter table public.assistant_scopes alter column can_hc set default true;
+--
+-- Ya aplicado en producción (proyecto bpwjhgpzhzhiocoxrvzq) el 2026-12-09 vía
+-- mcp__Supabase__apply_migration, siguiendo CLAUDE.md §2.
+-- Verificación post-fix:
+--   pg_attrdef para assistant_scopes.can_hc → 'false'
+--   rows_total=1, rows_can_hc_true=1 (preservada), rows_can_hc_false=0.
+
+alter table public.assistant_scopes
+  alter column can_hc set default false;
