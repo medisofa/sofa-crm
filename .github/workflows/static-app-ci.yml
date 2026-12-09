@@ -6,10 +6,12 @@ on:
     paths:
       - "js/**/*.js"
       - ".github/workflows/static-app-ci.yml"
+  # pull_request sin `paths:` a propósito: los 3 steps (node --check sobre js/,
+  # integridad del dashboard, wiring de autoentrenamiento) son todos baratos
+  # (segundos, sin npm install). Correrlo en todo PR es el paso previo para
+  # hacerlo `required_status_checks` de la rama `main` sin que se quede pending
+  # indefinidamente en PRs que tocan solo SQL, docs o CI.
   pull_request:
-    paths:
-      - "js/**/*.js"
-      - ".github/workflows/static-app-ci.yml"
 
 jobs:
   javascript:

@@ -19,11 +19,12 @@ on:
       - "js/**/*.js"
       - "scripts/check-imports.mjs"
       - ".github/workflows/smoke-import-check.yml"
+  # pull_request sin `paths:` a propósito: el checker es análisis estático sobre
+  # TODO el árbol (249 archivos, ~2s), así que detecta un import roto introducido
+  # por ESTA rama aunque el PR no haya tocado `js/**`. Correrlo en todo PR es el
+  # paso previo para hacerlo `required_status_checks` de la rama `main` sin que
+  # se quede pending indefinidamente en PRs que tocan solo SQL, docs o CI.
   pull_request:
-    paths:
-      - "js/**/*.js"
-      - "scripts/check-imports.mjs"
-      - ".github/workflows/smoke-import-check.yml"
 
 jobs:
   check-imports:
