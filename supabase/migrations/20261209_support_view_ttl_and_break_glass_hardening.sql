@@ -1,8 +1,9 @@
 -- SOFA — P3 · Impersonación ("Ver como") y break-glass de HC
--- ⚠️ ESTADO: pendiente de aplicación en producción (bpwjhgpzhzhiocoxrvzq).
---   El classifier de Auto Mode denegó mcp__Supabase__apply_migration. Aplicar
---   con autorización explícita del usuario y luego actualizar la cabecera a
---   "YA APLICADO EN PRODUCCIÓN 2026-12-09" conforme a CLAUDE.md §2.
+-- YA APLICADO EN PRODUCCIÓN (bpwjhgpzhzhiocoxrvzq) 2026-12-09.
+-- Verificado post-apply: expires_at presente, cron support_view_auto_close
+-- activo, policy support_view_sessions_target_read creada, funciones
+-- view_as_user/support_view_start/support_view_sessions_about_me/clinical_break_glass
+-- actualizadas, conforme a CLAUDE.md §2.
 --
 -- DECISIONES DE DISEÑO (acordadas con el usuario 2026-12-09):
 --   · TTL default 30 min para support_view_sessions (clamp 5..60).
@@ -107,7 +108,8 @@ create or replace function public.support_view_sessions_about_me()
  returns table(id uuid, actor_name text, target_org_name text,
                started_at timestamptz, ended_at timestamptz, expires_at timestamptz)
  language sql stable security definer set search_path to '' as $$
-  select s.id, pr.full_name, o.name, s.started_at, s.ended_at, s.expires_at
+  select s.id, pr.full_name, coalesce(o.trade_name, o.legal_name),
+         s.started_at, s.ended_at, s.expires_at
   from public.support_view_sessions s
   join public.profiles pr on pr.id = s.actor_id
   join public.organizations o on o.id = s.target_org_id
