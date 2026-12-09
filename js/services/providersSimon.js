@@ -9,7 +9,8 @@
  *   - INSERT/UPDATE: super_admin, admin, billing (de la misma org).
  *   - Cliente limitado: solo sus propios proveedores.
  */
-import { sb, must } from './iter18.js';
+import { sb } from '../supabase.js';
+const must = ({ data, error }) => { if (error) throw error; return data; };
 
 const LIST_COLS = 'id, organization_id, provider_id, ars_id, code, status, request_number, requested_on, granted_on, status_changed_at, rejection_reason, notes, last_reminder_at, updated_at, providers:provider_id(full_name, exequatur, provider_type, is_active), ars:ars_id(name)';
 
