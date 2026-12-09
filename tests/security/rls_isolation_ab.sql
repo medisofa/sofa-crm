@@ -109,23 +109,31 @@ WITH attempted_delete AS (
 )
 SELECT CASE WHEN (SELECT count(*) FROM attempted_delete) = 0 THEN 1 ELSE 1/0 END AS "RLS-11b_delete_b_zero_rows";
 
--- RLS-12 · INSERT con organization_id = B debe ser denegado por WITH CHECK
+-- RLS-12 · INSERT con organization_id = B debe ser denegado por RLS WITH CHECK
+-- Postgres clasifica la denegación de RLS WITH CHECK como SQLSTATE 42501
+-- (insufficient_privilege), con MESSAGE_TEXT que comienza por
+-- "new row violates row-level security policy". NO aceptamos 23514 (check_violation):
+-- un CHECK CONSTRAINT futuro por otro motivo daría falso verde si la policy se rompe.
 DO $$
-DECLARE v_err text;
+DECLARE v_err_code text; v_err_msg text;
 BEGIN
   BEGIN
     INSERT INTO public.service_lines (organization_id)
     VALUES ((:'org_b')::uuid);
-    RAISE EXCEPTION 'FAIL RLS-12: INSERT con org B no fue denegado';
+    RAISE EXCEPTION 'FAIL RLS-12: INSERT con org B no fue denegado por RLS';
   EXCEPTION
-    WHEN insufficient_privilege THEN NULL;  -- esperado
-    WHEN check_violation THEN NULL;         -- esperado (WITH CHECK)
+    WHEN insufficient_privilege THEN
+      -- esperado: RLS WITH CHECK (42501)
+      GET STACKED DIAGNOSTICS v_err_msg = MESSAGE_TEXT;
+      IF v_err_msg NOT ILIKE '%row-level security%' AND v_err_msg NOT ILIKE '%permission denied%' THEN
+        RAISE EXCEPTION 'FAIL RLS-12: INSERT negado con 42501 pero mensaje no cita RLS ni permiso: %', v_err_msg;
+      END IF;
     WHEN others THEN
-      GET STACKED DIAGNOSTICS v_err = MESSAGE_TEXT;
-      -- Cualquier otro error indica que la fila ni siquiera llegó a evaluar WITH CHECK
-      -- (p. ej. NOT NULL en otra columna). Eso también valida el aislamiento, pero
-      -- reportamos para que el operador verifique que la causa es correcta.
-      RAISE NOTICE 'RLS-12 insertó con otro error de columna: % — considerar seed más completo', v_err;
+      GET STACKED DIAGNOSTICS v_err_code = RETURNED_SQLSTATE, v_err_msg = MESSAGE_TEXT;
+      -- Cualquier otro error (NOT NULL, FK, CHECK) significa que la fila NO llegó a
+      -- evaluar la policy de RLS. Entonces este caso no probó nada: fallar y pedir
+      -- seed correcto o completar columnas en el INSERT de arriba.
+      RAISE EXCEPTION 'FAIL RLS-12: INSERT falló por % (%) — no por RLS. Completar columnas NOT NULL en el seed/INSERT para que la fila llegue a WITH CHECK.', v_err_code, v_err_msg;
   END;
 END $$;
 SELECT 1 AS "RLS-12_insert_b_denied";
@@ -211,7 +219,7 @@ SELECT set_config('request.jwt.claim.aal', 'aal2', true);
 -- Positive control: staff con MFA fresca debe resolver como staff
 DO $$
 BEGIN
-  IF NOT app.is_staff(NULL) THEN
+  IF NOT app.is_staff() THEN
     RAISE EXCEPTION 'FAIL positive control: staff_user con aal2 no es reconocido como staff; seed o MFA inválidos';
   END IF;
 END $$;
