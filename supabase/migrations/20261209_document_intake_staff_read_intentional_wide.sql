@@ -1,0 +1,38 @@
+-- H-N5 · Decisión de producto 2026-12-09.
+--
+-- Cierra el hallazgo RLS-15 de docs/AUDITORIA_RLS_AISLAMIENTO_CLIENTES.md
+-- documentando explícitamente que la policy `intake_staff_read` sobre
+-- `storage.objects` es intencionalmente amplia (sin filtro por organización).
+--
+-- Justificación:
+--   El bucket `intake` guarda documentos subidos por anónimos y clientes
+--   potenciales (prospectos, radicaciones nuevas, formularios de intake vía
+--   Google Drive) que todavía no están asociados a una organización cliente.
+--   El personal SOFA con fresh MFA (app.is_staff()) necesita SELECT cross-
+--   cliente para triage, routing y rechazo manual antes de que cada documento
+--   se asocie a su cliente final. Un filtro por organización en esta política
+--   rompería el flujo operativo.
+--
+-- Compatibilidad:
+--   - Aditivo: solo agrega un COMMENT ON POLICY; no modifica el using-expr
+--     ni afecta la autorización de ningún request.
+--   - No modifica filas ni toca otros objetos.
+--
+-- Reversión:
+--   comment on policy "intake_staff_read" on storage.objects is null;
+--
+-- Si en el futuro se endurece el acceso (p. ej. patrón de claim-documents con
+-- prefijo de ruta = organization_id), la migración de endurecimiento debe:
+--   1) borrar este COMMENT (ver reversión arriba),
+--   2) reemplazar el using-expr con `bucket_id='intake' AND ((storage.foldername(name))[1])::uuid = any(app.visible_org_ids())`,
+--   3) actualizar docs/AUDITORIA_RLS_AISLAMIENTO_CLIENTES.md caso RLS-15/H-N5,
+--   4) actualizar tests/security/rls_isolation_ab.sql caso RLS-15 para que
+--      aborte en lugar de solo documentar.
+--
+-- Ya aplicado en producción (proyecto bpwjhgpzhzhiocoxrvzq) el 2026-12-09 vía
+-- mcp__Supabase__apply_migration, siguiendo CLAUDE.md §2.
+-- Verificación post-apply: pg_catalog.obj_description sobre pg_policy devuelve
+-- el texto de abajo íntegro.
+
+comment on policy "intake_staff_read" on storage.objects is
+'Intencional (decisión de producto 2026-12-09, H-N5): el bucket intake contiene documentos no-ruteados subidos por anónimos y clientes potenciales; el personal SOFA con fresh MFA (app.is_staff()) requiere SELECT amplio cross-cliente para triage y routing antes de asociar cada documento a su cliente final. Ver docs/AUDITORIA_RLS_AISLAMIENTO_CLIENTES.md caso RLS-15. Si se endurece el acceso, remover este comentario y actualizar la matriz de la auditoría.';
