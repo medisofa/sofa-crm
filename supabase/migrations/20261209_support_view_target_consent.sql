@@ -1,7 +1,7 @@
 -- P3.B · Consentimiento explícito del target antes de "Ver como".
 -- Super Admin solicita → target aprueba/rechaza → recién entonces app.view_as_user()
 -- devuelve target_user_id. Sesiones históricas se grandfatherean como aprobadas.
--- APLICADO EN PRODUCCIÓN 2026-12-09 — ver PR #296.
+-- YA APLICADO EN PRODUCCIÓN 2026-12-09 — ver PR #296.
 
 -- 1. Nuevas columnas en support_view_sessions.
 alter table public.support_view_sessions
@@ -218,7 +218,11 @@ $$;
 grant execute on function public.support_view_pending_for_me() to authenticated;
 
 -- 9. support_view_sessions_about_me: extiende con estado derivado + motivo + denied_reason.
-create or replace function public.support_view_sessions_about_me()
+-- La función existe en producción con una fila RETURNS TABLE distinta, así que hay que
+-- dropearla antes (Postgres 42P13: cannot change return type of existing function).
+drop function if exists public.support_view_sessions_about_me();
+
+create function public.support_view_sessions_about_me()
 returns table(
   id uuid, actor_name text, target_org_name text,
   started_at timestamptz, ended_at timestamptz, expires_at timestamptz,
