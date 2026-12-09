@@ -9,6 +9,13 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
 - **H-C3 inconsistencia de MFA** en `can_operator` y `hab_staff_reader`: cerrado. Migración `20261207_mfa_in_can_operator_and_hab_staff_reader.sql` aplicada en producción.
 - **H-C4 bucket `claim-documents`**: limpio, verificado.
 - **H-N1 aprobación de acceso clínico**: cerrado por PR [#283](https://github.com/medisofa/sofa-crm/pull/283) — `assistant_scopes.can_hc` default pasa de `true` a `false`. El asistente de consulta nuevo no hereda acceso a HC; el médico lo habilita explícitamente desde «Mis asistentes».
+- **P1 `trusted_devices` writable por cliente**: cerrado por PR [#290](https://github.com/medisofa/sofa-crm/pull/290) — se eliminó la policy `td_update_own` y se revocaron `INSERT/UPDATE/DELETE` al rol `authenticated`. Los tokens de dispositivo solo los genera, expira y revoca el servidor vía RPCs `SECURITY DEFINER`.
+- **P2 motor de hold/confirm/release de citas**: migración `20261209_appointments_hold_scope_and_confirm_ownership.sql` (⚠️ *pendiente de aplicación en producción* — el classifier de Auto Mode denegó la aplicación automática). Cierra:
+  - **P2.1 [CRÍTICO]** `hold_appointment_slot` ahora exige `app.appointment_can_book(provider, center)` antes de insertar → impide holds cross-org con PII arbitrario.
+  - **P2.2 [CRÍTICO]** `confirm_held_appointment` exige que el caller sea `held_by` o tenga delegación explícita por `app.appointment_can_book` → impide que un tercero con el UUID promueva un hold ajeno y sobrescriba `patient_name/doc/phone/authorization/reason`.
+  - **P2.3 [SUGERIDO]** `release_held_slot` se alinea con el modelo de delegación (titular, service_role, o delegado `can_book`).
+
+  Pruebas A/B en `tests/security/appointments_hold_scope_ab.sql` (HOLD-01..HOLD-07).
 
 **Matriz RLS-01..RLS-16 — estado actual**:
 
