@@ -23,7 +23,7 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
   - **P3.B** (consentimiento explícito del target antes de impersonar) queda fuera, pendiente para iteración siguiente.
 
   Pruebas A/B en `tests/security/support_view_and_break_glass_ab.sql` (SV-01..SV-03, BG-01..BG-04).
-- **P4 analítica de glosas, reconsideración y mi-dinero**: **veredicto sin fix de código**. Los guardianes existentes son correctos y fail-closed:
+- **P4 analítica de glosas, reconsideración y mi-dinero**: **veredicto sin fix de código**, cerrado por PR [#293](https://github.com/medisofa/sofa-crm/pull/293). Los guardianes existentes son correctos y fail-closed:
   - `account_statement` / `collection_calendar` → `app.can(p_org, [...])` + filtro explícito por `organization_id = p_org` en cada CTE.
   - `my_glosa_causes` / `glosa_response_board` / `glosa_root_pareto` → `app.visible_org_ids()` o `app.can`.
   - `recon_get` / `recon_prepare` / `recon_send` / `recon_result` / `recon_cancel` / `recon_letter_edit` → `app.recon_role(organization_id)` como guardián (null para quien no tenga rol staff o cliente en esa org).
@@ -33,6 +33,21 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
   - El CSV del Pareto se arma en el navegador con los datos que ya devolvió el RPC filtrado — no hay export masivo backend sin guardián.
 
   Pruebas A/B en `tests/security/glosas_recon_mi_dinero_isolation_ab.sql` (G-01..G-07 negativos + G-POS-01..G-POS-02 positivos). Fija el comportamiento como invariante para regresiones futuras.
+- **P5 gestión de usuarios y cambio de contraseña**: **veredicto sin fix de código**, cerrado por PR [#294](https://github.com/medisofa/sofa-crm/pull/294). Dos capas de defensa ya estaban bien aplicadas en producción:
+  - **Guardián interno** en funciones de staff:
+    - `admin_update_user_profile` v2 → `app.is_staff(['super_admin'])` (migración `20261112_admin_update_user_profile_v2.sql`, ya aplicada).
+    - `admin_repair_user_access` / `admin_user_repair_preview` → `app.user_access_repair_context` (MFA aal2 + super_admin del operador correspondiente).
+    - `admin_assign_role` → verifica rol `super_admin` o `admin` del operador en la org destino.
+    - `confirm_password_changed` → `auth.uid()` + stamp SHA256 de `encrypted_password` debe cambiar (rechaza "todavía la temporal") con SQLSTATE 23514.
+    - `is_active_user` (migración `20261128_helpers_fail_closed.sql`, ya aplicada) → fail-closed con `must_change_password` + `app.mfa_ok()`.
+    - `app.client_submission_ok` / `client_line_ok` / `client_glosa_ok` → fail-closed para refs inexistentes.
+  - **REVOKE de `authenticated` + `anon`** sobre funciones DEFINER sin guardián interno pero igualmente peligrosas si fueran llamables desde el frontend — solo invocables desde otro DEFINER o `service_role`:
+    - `admin_user_id_by_email` (vector de enumeración por email).
+    - `mark_password_reset` (DoS de reset + log falsificable).
+    - `register_new_user` / `register_prospect_user` (escalada directa a super_admin por insert en `organization_users`).
+    - `complete_user_request` (aprobación arbitraria de requests).
+
+  Pruebas A/B en `tests/security/users_password_and_role_invariants_ab.sql` (U-01..U-08). U-03..U-06 fallan si una futura migración GRANTea alguna de las 5 funciones al rol `authenticated` sin añadir guardián interno; U-01..U-02 fijan los 42501 de los guardianes de staff; U-07 el 23514 de `confirm_password_changed`.
 
 **Matriz RLS-01..RLS-16 — estado actual**:
 
