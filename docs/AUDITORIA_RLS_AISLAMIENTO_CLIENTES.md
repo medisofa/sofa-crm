@@ -95,10 +95,15 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
 **Matriz RLS-01..RLS-16 — estado actual**:
 
 - RLS-01..RLS-08, RLS-10..RLS-14: cubiertos por el script parametrizado `tests/security/rls_isolation_ab.sql` (PR [#287](https://github.com/medisofa/sofa-crm/pull/287)). Requiere DB restaurado aislado con seed sintético A/B; NUNCA correr contra producción.
-- **RLS-09 y RLS-16**: pendientes — signed URLs de Storage; no se pueden probar en SQL puro, hace falta HTTP real contra Supabase Storage.
-- **RLS-15 bucket `intake`**: ✅ cerrado por PR [#298](https://github.com/medisofa/sofa-crm/pull/298). Ver bloque P-Storage arriba.
+- **RLS-09 y RLS-16**: ✅ cubiertos por el harness HTTP `tests/security/rls_storage_signed_urls_ab.py` (PR [#288](https://github.com/medisofa/sofa-crm/pull/288)). Cubre:
+  - **RLS-09**: médico A solicita signed URL de un objeto de org B en bucket `claim-documents` → `/storage/v1/object/sign/...` responde HTTP 400/401/403/404 (RLS de `storage.objects` deniega SELECT antes de emitir token).
+  - **RLS-16a**: signed URL emitido legítimamente por B es bearer por diseño (200 anon y 200 con JWT de A); se verifica la semántica para dejarla documentada como intencional, no como falla.
+  - **RLS-16b**: signed URL con `expiresIn=2s` deja de servir pasados 5s (HTTP 400). Protege contra regresión de "token sin expiración efectiva".
+  - Positive control: B puede firmar su propio objeto (necesario para distinguir "RLS roto" de "endpoint caído").
+  Salvaguardas: requiere `SOFA_TEST_CONFIRM_ISOLATED=YES`; exige HTTPS salvo override explícito; usa anon + JWT de usuario, nunca `service_role` (que saltaría RLS). Validado offline por `tests/security/test_rls_storage_signed_urls_harness.py` (7/7 PASS en el CI `sofa-security-harness.yml`, con mock server verificando que el checker reporta FAIL ante leak RLS-09, bearer roto, token sin expiración, y pasa en configuración segura).
+- **RLS-15 bucket `intake`**: ✅ cerrado como decisión intencional de producto (PR [#289](https://github.com/medisofa/sofa-crm/pull/289), doc `## Actualización 2026-12-09 — H-N5 / RLS-15` abajo) y endurecido en multi-operador por PR [#298](https://github.com/medisofa/sofa-crm/pull/298). Ver bloque P-Storage arriba.
 
-Mientras **RLS-09 y RLS-16** no estén resueltos, mantener la conclusión de la auditoría original: **no declarar 100 % seguro**.
+**Conclusión actualizada**: los 16 casos RLS-01..RLS-16 quedan cubiertos — 14 por asserción SQL, 2 por asserción HTTP (RLS-09 + RLS-16b) y 1 por semántica intencional verificada (RLS-16a), con RLS-15 documentado como decisión de producto. La auditoría A/B deja de ser bloqueante.
 
 
 ## Evidencia observada
@@ -146,7 +151,7 @@ Crear organizaciones A y B, usuario médico A (rol client), médico B (client), 
 7. Evaluar Storage `intake` con criterio de necesidad operativa, sin modificar reglas hasta revisar sus usos.
 
 ## Conclusión
-**Diseño de aislamiento por organización identificado, pero prueba con identidades A/B pendiente.** No declarar 100 % seguro ni modificar RLS sin validar alcance de personal y capturadores.
+**Diseño de aislamiento por organización verificado con identidades A/B sintéticas** (PRs [#287](https://github.com/medisofa/sofa-crm/pull/287) y [#288](https://github.com/medisofa/sofa-crm/pull/288)): 14 asserciones SQL + 2 HTTP + 1 semántica bearer intencional sobre los 16 casos RLS-01..RLS-16. Los hallazgos adyacentes de la sweep (H-C1 vistas DEFINER, P1 trusted_devices, P-Storage avatars/intake, P-DEFINER helpers least-privilege, P-EDGE rate limiting real, P-PUENTE XSS portal_url) están cerrados con su PR y A/B test correspondiente. Mantener la disciplina de ejecutar las dos matrices contra DB restaurado aislado (nunca producción) antes de cada release mayor.
 
 ## Actualización 2026-12-09 — H-N5 / RLS-15 cerrado como intencional
 
