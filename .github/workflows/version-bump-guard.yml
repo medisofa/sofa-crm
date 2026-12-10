@@ -1,0 +1,55 @@
+name: SOFA · version-bump guard
+
+# Bloquea el merge de un PR que toque archivos client (`js/**`, `css/**`,
+# `index.html`, `sw.js`) y no haya bumpeado los tres sitios de versión
+# (`js/version.js` APP_VERSION, `sw.js` VERSION, `index.html` ?v=…).
+#
+# El bug recurrente que esto previene: PRs #224 (fase 1 notificaciones),
+# #225 (fase 2 notificaciones + fix Hospital), #226 (rediseño Radicaciones)
+# fusionaron cambios de frontend sin bump y Fastly siguió sirviendo la
+# copia cacheada; el Service Worker no detectó cambio en sí mismo
+# (byte-idéntico) y no se re-instaló, así que los usuarios vieron el código
+# viejo aunque el deploy había corrido con éxito. Ver CLAUDE.md §4.
+#
+# El script `scripts/check-version-bump.js` corre análisis estático sin
+# dependencias: verifica (a) coherencia entre los tres sitios y (b) bump
+# vs la rama base cuando hay cambios client.
+
+on:
+  pull_request:
+    paths:
+      - "js/**/*.js"
+      - "css/**/*.css"
+      - "index.html"
+      - "sw.js"
+      - "js/version.js"
+      - ".github/workflows/version-bump-guard.yml"
+      - "scripts/check-version-bump.js"
+  push:
+    branches: [main]
+    paths:
+      - "js/version.js"
+      - "sw.js"
+      - "index.html"
+      - ".github/workflows/version-bump-guard.yml"
+      - "scripts/check-version-bump.js"
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify APP_VERSION / sw.js VERSION / index.html ?v= están alineados y bumpeados
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-version-bump.js

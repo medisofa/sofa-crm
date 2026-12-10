@@ -1,0 +1,18 @@
+/*
+ * Estilos de fallback para cuando el usuario tiene JavaScript desactivado.
+ *
+ * Se cargan via <noscript><link rel="stylesheet" href="css/noscript.css"></noscript>
+ * de modo que solo se evalúan cuando el <noscript> entra en juego (sin JS).
+ *
+ * Se mantiene fuera de components.css/app.css para que la hoja pueda cargarse
+ * aunque el resto del CSS falle, y para que la Content-Security-Policy del
+ * documento pueda prescindir de `'unsafe-inline'` en `style-src`.
+ */
+
+html {
+  display: block !important;
+}
+
+.js-off-msg {
+  padding: 24px;
+}
