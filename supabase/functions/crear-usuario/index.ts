@@ -9,16 +9,37 @@
 // La clave de servicio vive solo aquí (servidor). NUNCA la copies al frontend ni al repositorio.
 //
 // 5.34.1 · Sincronizado al repo desde producción (orphan hasta ahora). Versión desplegada: v11.
+// 5.68.9 · P-EDGE · CORS cerrado a orígenes conocidos + rate limiting consistente con admin-users.
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 
 const BASE_HEADERS = "authorization, x-client-info, apikey, content-type, x-sofa-client";
-const cors = (req: Request) => ({
-  "Access-Control-Allow-Origin": "*",
-  // Se aceptan las cabeceras base y cualquiera que el navegador anuncie en la verificación previa
-  "Access-Control-Allow-Headers": [BASE_HEADERS, req.headers.get("Access-Control-Request-Headers") ?? ""].filter(Boolean).join(", "),
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "600",
-});
+// P-EDGE · Orígenes confiables de SOFA. Un admin autenticado en una pestaña maliciosa sigue necesitando
+// su JWT (localStorage same-origin), pero cerrar el CORS a `*` elimina clases enteras de ataques CSRF
+// futuros y alinea la postura con la de admin-users. ALLOWED_ORIGINS puede añadir staging por env.
+const TRUSTED_ORIGINS = ["https://medisofa.github.io", "https://app.sofamedica.com", "https://staging.sofamedica.com"];
+function allowedOrigins(): string[] {
+  const extra = (Deno.env.get("ALLOWED_ORIGINS") || "")
+    .split(",").map((s) => s.trim()).filter(Boolean);
+  return Array.from(new Set([...TRUSTED_ORIGINS, ...extra]));
+}
+const cors = (req: Request): Record<string, string> => {
+  const origin = req.headers.get("origin");
+  const allowed = allowedOrigins();
+  const ok = origin && allowed.includes(origin);
+  const headers: Record<string, string> = {
+    // Se aceptan las cabeceras base y cualquiera que el navegador anuncie en la verificación previa
+    "Access-Control-Allow-Headers": [BASE_HEADERS, req.headers.get("Access-Control-Request-Headers") ?? ""].filter(Boolean).join(", "),
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "600",
+    "Vary": "Origin",
+  };
+  if (ok) headers["Access-Control-Allow-Origin"] = origin!;
+  return headers;
+};
+function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for") || "";
+  return fwd.split(",")[0].trim() || "desconocida";
+}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,6 +57,10 @@ Deno.serve(async (req) => {
 
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use el formulario de usuarios para crear un usuario." }, 405);
+
+  // P-EDGE · Si el navegador anuncia un origen que no está en la allowlist, cortar antes de tocar la base.
+  const origin = req.headers.get("origin");
+  if (origin && !allowedOrigins().includes(origin)) return json({ error: "Origen no autorizado" }, 403);
 
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "Su sesión venció. Inicie sesión de nuevo e intente otra vez." }, 401);
@@ -73,6 +98,17 @@ Deno.serve(async (req) => {
   const quien = createClient(url, anonKey, { global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: u } = await quien.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
   if (!u?.user) return json({ error: "Su sesión venció. Inicie sesión de nuevo e intente otra vez." }, 401);
+
+  // P-EDGE · Rate limit alineado con admin-users: 15 altas por IP / 5 min y 10 por usuario / 5 min.
+  // Más bajo que admin-users (que incluye actions no-destructivas como `resend`) porque cada alta aquí
+  // envía una invitación por correo a un tercero, y abusos de invitación son más caros de limpiar.
+  const rl = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const ipKey = clientIp(req);
+  const ipOk = await rl.rpc("rate_limit_check", { p_key: `crear-usuario:ip:${ipKey}`, p_max: 15, p_window_seconds: 300 }).then((r) => r.data === true).catch(() => true);
+  if (!ipOk) return json({ error: "Demasiadas altas desde esta red. Intente de nuevo en unos minutos." }, 429);
+  const userOk = await rl.rpc("rate_limit_check", { p_key: `crear-usuario:user:${u.user.id}`, p_max: 10, p_window_seconds: 300 }).then((r) => r.data === true).catch(() => true);
+  if (!userOk) return json({ error: "Demasiadas altas desde esta cuenta. Intente de nuevo en unos minutos." }, 429);
+
   const ok = request ? await quien.rpc("authorize_user_request", { p_id: request })
            : lead ? await quien.rpc("authorize_prospect_user", { p_lead: lead })
                   : await quien.rpc("authorize_user_creation", { p_org: org, p_role: role, p_providers: providers });

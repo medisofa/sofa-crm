@@ -5,15 +5,34 @@
 // No requiere secretos propios: SUPABASE_URL y las claves las inyecta Supabase. Verify JWT: activado.
 //
 // 5.34.1 · Sincronizado al repo desde producción (orphan hasta ahora). Versión desplegada: v4.
+// 5.68.9 · P-EDGE · CORS cerrado a orígenes conocidos + rate limiting consistente con admin-users.
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 
 const BASE_HEADERS = "authorization, x-client-info, apikey, content-type, x-sofa-client";
-const cors = (req: Request) => ({
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": [BASE_HEADERS, req.headers.get("Access-Control-Request-Headers") ?? ""].filter(Boolean).join(", "),
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "600",
-});
+// P-EDGE · Orígenes confiables de SOFA; ver comentario equivalente en crear-usuario/index.ts.
+const TRUSTED_ORIGINS = ["https://medisofa.github.io", "https://app.sofamedica.com", "https://staging.sofamedica.com"];
+function allowedOrigins(): string[] {
+  const extra = (Deno.env.get("ALLOWED_ORIGINS") || "")
+    .split(",").map((s) => s.trim()).filter(Boolean);
+  return Array.from(new Set([...TRUSTED_ORIGINS, ...extra]));
+}
+const cors = (req: Request): Record<string, string> => {
+  const origin = req.headers.get("origin");
+  const allowed = allowedOrigins();
+  const ok = origin && allowed.includes(origin);
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers": [BASE_HEADERS, req.headers.get("Access-Control-Request-Headers") ?? ""].filter(Boolean).join(", "),
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "600",
+    "Vary": "Origin",
+  };
+  if (ok) headers["Access-Control-Allow-Origin"] = origin!;
+  return headers;
+};
+function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for") || "";
+  return fwd.split(",")[0].trim() || "desconocida";
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const keyFrom = (jsonVar: string, legacyVar: string): string => {
   try { const k = JSON.parse(Deno.env.get(jsonVar) || "{}").default; if (k) return k; } catch { /* sin claves nuevas */ }
@@ -34,6 +53,11 @@ Deno.serve(async (req) => {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use el botón «Restablecer contraseña» en Usuarios y roles." }, 405);
+
+  // P-EDGE · Origin allowlist antes de tocar la base.
+  const origin = req.headers.get("origin");
+  if (origin && !allowedOrigins().includes(origin)) return json({ error: "Origen no autorizado" }, 403);
+
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "Su sesión venció. Inicie sesión de nuevo e intente otra vez." }, 401);
   let b: Record<string, unknown>;
@@ -49,6 +73,17 @@ Deno.serve(async (req) => {
   const quien = createClient(url, anonKey, { global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: u } = await quien.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
   if (!u?.user) return json({ error: "Su sesión venció. Inicie sesión de nuevo e intente otra vez." }, 401);
+
+  // P-EDGE · Rate limit: 10 resets por IP / 5 min y 6 por usuario / 5 min. Este endpoint cambia la
+  // contraseña de otra cuenta y entrega la clave en respuesta; límites más estrictos que crear-usuario
+  // porque cada abuso aquí es toma-de-cuenta inmediata para el attacker con rol super_admin.
+  const rl = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const ipKey = clientIp(req);
+  const ipOk = await rl.rpc("rate_limit_check", { p_key: `restablecer-clave:ip:${ipKey}`, p_max: 10, p_window_seconds: 300 }).then((r) => r.data === true).catch(() => true);
+  if (!ipOk) return json({ error: "Demasiados reinicios desde esta red. Intente de nuevo en unos minutos." }, 429);
+  const userOk = await rl.rpc("rate_limit_check", { p_key: `restablecer-clave:user:${u.user.id}`, p_max: 6, p_window_seconds: 300 }).then((r) => r.data === true).catch(() => true);
+  if (!userOk) return json({ error: "Demasiados reinicios desde esta cuenta. Intente de nuevo en unos minutos." }, 429);
+
   const ok = await quien.rpc("authorize_password_reset", { p_user: userId });
   if (ok.error) return json({ error: ok.error.message }, 403);
 
