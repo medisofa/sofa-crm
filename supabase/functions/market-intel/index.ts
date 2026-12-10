@@ -1,4 +1,4 @@
-// 5.34.1 · Sincronizado al repo desde produccion (orphan hasta ahora). Version desplegada: v5.
+// 5.34.2 · P-SSRF — assertPublicRssFeedUrl() blinda feedUrl() contra SSRF via intel_sources.query. Version desplegada: v6.
 /**
  * SOFA · Edge Function "market-intel" (Supabase).
  * Actualiza las noticias del sector: lee las fuentes activas (búsquedas de Google News o RSS),
@@ -111,8 +111,38 @@ export async function sha256(s: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+/**
+ * Defense in depth contra SSRF. Un admin con acceso INSERT/UPDATE a intel_sources
+ * (policy limita a staff super_admin/admin) podría apuntar la función a un host interno
+ * (169.254.169.254 metadata, 127.0.0.1:8080, etc). La BD tiene un CHECK equivalente
+ * (migration 20261210_intel_sources_rss_public_https_url.sql); esto blinda en runtime
+ * si el CHECK se desactivara o si otra ruta mete una URL sin pasar por el CHECK.
+ *
+ * Reglas (coherentes con el CHECK en BD):
+ *  - protocol === 'https:'
+ *  - hostname no puede ser IP literal (ningún v4 o v6), ni 'localhost'
+ *  - sin credenciales embebidas (user:pass@)
+ *  - sin whitespace o caracteres de control
+ */
+export function assertPublicRssFeedUrl(raw: string): string {
+  if (typeof raw !== 'string' || raw.length === 0) throw new Error('Fuente RSS vacía');
+  if (/[\s\u0000-\u001f]/.test(raw)) throw new Error('Fuente RSS con whitespace o caracteres de control');
+  let u: URL;
+  try { u = new URL(raw); } catch { throw new Error('Fuente RSS no es una URL válida'); }
+  if (u.protocol !== 'https:') throw new Error('Fuente RSS debe ser HTTPS');
+  if (u.username || u.password) throw new Error('Fuente RSS con credenciales embebidas no permitida');
+  const h = u.hostname.toLowerCase();
+  if (h === 'localhost') throw new Error('Fuente RSS: host interno no permitido');
+  // IPv4 literal (dotted quad), incluye 10.*, 127.*, 192.168.*, 169.254.*, 172.16-31.*
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) throw new Error('Fuente RSS: IPv4 literal no permitido');
+  // IPv6 literal en URL va entre brackets, u.hostname lo trae sin brackets — usamos raw
+  if (/^\[/.test(new URL(raw).host)) throw new Error('Fuente RSS: IPv6 literal no permitido');
+  return u.toString();
+}
+
 export function feedUrl(s: Source, googleBase: string): string {
-  if (s.kind === 'rss') return s.query;
+  if (s.kind === 'rss') return assertPublicRssFeedUrl(s.query);
   const loc = s.lang === 'en' ? 'hl=en-US&gl=US&ceid=US:en' : 'hl=es-419&gl=DO&ceid=DO:es-419';
   return `${googleBase.replace(/\/+$/, '')}/rss/search?q=${encodeURIComponent(s.query)}&${loc}`;
 }
