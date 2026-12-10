@@ -20,7 +20,7 @@
 -- Filas existentes al aplicar (2026-12-10): 2 kind='rss', ambas https públicas DR
 -- (diariosalud.do, resumendesalud.net) — migración segura.
 --
--- Aplicada en producción (bpwjhgpzhzhiocoxrvzq) 2026-12-10 — ya aplicada.
+-- Ya aplicada en producción (bpwjhgpzhzhiocoxrvzq) 2026-12-10 via mcp__Supabase__apply_migration.
 
 alter table public.intel_sources
   add constraint intel_sources_rss_public_https_url
