@@ -7,7 +7,7 @@
 --
 -- support_view_end ya estaba bien configurado (solo authenticated).
 --
--- Aplicada en prod (bpwjhgpzhzhiocoxrvzq) 2026-12-10. Verificada con
+-- Ya aplicada en producción (bpwjhgpzhzhiocoxrvzq) 2026-12-10 via mcp__Supabase__apply_migration. Verificada con
 -- has_function_privilege: anon=false, authenticated=true, public=false
 -- para las 7 funciones.
 
