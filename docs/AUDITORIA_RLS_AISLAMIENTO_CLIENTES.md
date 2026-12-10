@@ -63,6 +63,17 @@ Cierres de hallazgos críticos que estaban detrás de esta auditoría:
   - El resto del inventario (`claim-documents`, `clinical-records`, `contracts`, `habilitation-documents`, `office-receptions`) pasa el audit sin cambios. `office-receptions` es el caso más sutil: `app.office_reception_file_ok` es `SECURITY INVOKER` → el filtro org del bucket se propaga desde la RLS de `public.office_receptions` (`office_receptions_read` con `app.can(org, [roles])`).
 
   Pruebas A/B en `tests/security/storage_avatars_and_intake_ab.sql` (ST-01..ST-08). ST-01 fija `avatars.public=false`; ST-02/ST-03 el aislamiento self-only del avatar; ST-04/ST-05 que `staff_a` ve el intake de `op_a` y no de `op_b` (y viceversa); ST-06 que usuario sin rol de staff no ve nada; ST-07 que `anon` tampoco; ST-08 que `intake_anon_insert` sigue vigente (sin esto, el enlace público de servicios dejaría de aceptar subidas).
+- **P-DEFINER menor privilegio sobre helpers DEFINER internos**: cerrado por PR [#300](https://github.com/medisofa/sofa-crm/pull/300) — migración `20261210_definer_helpers_least_privilege.sql` aplicada en producción. Auditoría del catálogo completo de `SECURITY DEFINER` (945 funciones) identificó 4 helpers de `app.*` que son WRITE, no verifican sesión/rol internamente, y tenían `EXECUTE` granteado a `authenticated`/`anon`/`public` por default. No son llamables desde el frontend por diseño — son helpers que invocan otros DEFINER padre (que sí verifican `auth.uid()` + `app.hospital_staff_can_load`, etc.):
+  - `app.email_enqueue_external(text, text, text, jsonb, text, uuid, timestamptz, text)` → insert en `public.email_queue`. Llamador legítimo: `app.email_queue_operational`, crons.
+  - `app.hospital_staff_line_insert(uuid, uuid, uuid, date, numeric, numeric)` → insert en `public.hospital_report_lines`. Llamador legítimo: `hospital_staff_import`, `hospital_staff_line_add`.
+  - `app.hospital_recalc_projections(uuid)` → update de totales de `hospital_reports`. Llamador legítimo: trigger `hospital_report_retotal`.
+  - `app.release_expired_holds()` → delete de citas held vencidas. Llamador legítimo: `pg_cron` (postgres), wrappers `hold/confirm/release`.
+
+  Fix: `REVOKE EXECUTE FROM public, authenticated, anon` sobre los 4. Idéntico patrón al aplicado en P5 a `admin_user_id_by_email`, `mark_password_reset`, `register_new_user`, `register_prospect_user`, `complete_user_request`. Verificación post-apply con `has_function_privilege`: los 4 con `auth_can=false`, `anon_can=false`, `pg_can=true` (los wrappers DEFINER padre siguen funcionales al correr como owner postgres). `hospital_staff_line_insert` mantiene `service_role=X` por grant explícito previo — intencional (backend ETL, no reachable desde frontend).
+
+  Defensa en profundidad: si una futura migración expone el schema `app` a PostgREST, estos helpers siguen sin ser reach-ables; si alguien añade un wrapper `public.*` que delegue sin guardián, el helper sigue callable solo desde DEFINER-with-owner. Los 4 helpers llevan `COMMENT ON FUNCTION` documentando el patrón.
+
+  Pruebas A/B en `tests/security/definer_helpers_revoked_ab.sql` (PD-01..PD-05). PD-01..PD-04 fijan el ACL de cada helper vs `authenticated`/`anon`/`postgres`; PD-05 verifica que la cadena DEFINER padre (`hospital_staff_line_add` → `hospital_staff_line_insert`) sigue siendo funcional.
 
 **Matriz RLS-01..RLS-16 — estado actual**:
 
