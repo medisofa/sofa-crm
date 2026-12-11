@@ -11,28 +11,22 @@ name: SOFA · version-bump guard
 # (byte-idéntico) y no se re-instaló, así que los usuarios vieron el código
 # viejo aunque el deploy había corrido con éxito. Ver CLAUDE.md §4.
 #
-# El script `scripts/check-version-bump.js` corre análisis estático sin
-# dependencias: verifica (a) coherencia entre los tres sitios y (b) bump
-# vs la rama base cuando hay cambios client.
+# DISEÑO (2026-12-11, post-incidente PR #311):
+#   Antes el workflow tenía `paths:` filter → sólo se disparaba en PRs que
+#   tocaban frontend. Con la Ruleset de `main` exigiendo `guard` como
+#   required status check, cualquier PR de BD/docs/workflows quedaba
+#   bloqueado para siempre (el contexto nunca reportaba). Ahora el workflow
+#   SIEMPRE se dispara; el script `scripts/check-version-bump.js` decide
+#   internamente (línea 116-119): si el diff no toca client, sale `[ok]
+#   No hay cambios client; el guard no exige bump.` y el contexto reporta
+#   success. El alignment-check de los tres sitios SÍ corre siempre, que
+#   es exactamente lo que queremos (previene un sw.js/index.html
+#   desalineado aunque nadie toque el frontend).
 
 on:
   pull_request:
-    paths:
-      - "js/**/*.js"
-      - "css/**/*.css"
-      - "index.html"
-      - "sw.js"
-      - "js/version.js"
-      - ".github/workflows/version-bump-guard.yml"
-      - "scripts/check-version-bump.js"
   push:
     branches: [main]
-    paths:
-      - "js/version.js"
-      - "sw.js"
-      - "index.html"
-      - ".github/workflows/version-bump-guard.yml"
-      - "scripts/check-version-bump.js"
 
 permissions:
   contents: read

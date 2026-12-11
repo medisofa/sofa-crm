@@ -4,19 +4,22 @@ name: SOFA security harness (synthetic)
 # rama feature/gmail-oauth-staging y en la práctica no bloqueaba nada; pasa ahora a ser
 # un check regresivo del lote de seguridad (paso previo a required_status_checks).
 # Los tests son puramente sintéticos — pasan en ~0.7s y no requieren secrets.
+#
+# DISEÑO (2026-12-11, post-incidente PR #311):
+#   Antes el workflow tenía `paths:` filter restringido a `tests/security/**`
+#   → sólo se disparaba cuando el PR tocaba esos tests. Con la Ruleset de
+#   `main` exigiendo `jwt-http` como required status check, cualquier PR
+#   de BD/docs/frontend/workflows quedaba bloqueado para siempre (el
+#   contexto nunca reportaba). Ahora el workflow SIEMPRE se dispara en
+#   PRs hacia main; los tests son sintéticos (≈0.7s), no consumen secrets
+#   y no tocan infra real, así que el costo marginal es mínimo y la red
+#   de seguridad cubre a todos los PRs — también los que tocan tests
+#   indirectamente (un cambio en `js/services/auth.js` afecta el flow
+#   sin editar `tests/security/*`).
 on:
   push:
     branches: [main]
-    paths:
-      - 'tests/security/test_jwt_*.py'
-      - 'tests/security/test_rls_storage_signed_urls_harness.py'
-      - 'tests/security/jwt_neon_gateway.py'
-      - 'tests/security/rls_storage_signed_urls_ab.py'
-      - '.github/workflows/sofa-security-harness.yml'
   pull_request:
-    paths:
-      - 'tests/security/**'
-      - '.github/workflows/sofa-security-harness.yml'
   workflow_dispatch:
 permissions:
   contents: read
