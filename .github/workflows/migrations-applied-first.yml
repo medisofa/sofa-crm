@@ -13,13 +13,23 @@ name: SOFA Migrations · aplicada-primero guard
 # migraciones de main, así que main puede referenciar RPCs/tablas que no
 # existen en producción. Este workflow es la comprobación mecánica de la
 # nota que el archivo tiene que llevar antes de fusionar.
+#
+# DISEÑO (2026-12-11, post-incidente PR #312):
+#   Antes el workflow tenía `paths:` filter restringido a migraciones.
+#   Con la Ruleset de `main` exigiendo `check` como required status check,
+#   cualquier PR que NO toque migraciones quedaba bloqueado para siempre
+#   (el contexto nunca reportaba). Ahora el workflow SIEMPRE se dispara.
+#   `scripts/check-migration-applied-note.js` ya decide internamente:
+#   enumera sólo archivos .sql NUEVOS en el diff vs base; si no hay ninguno,
+#   imprime «Revisadas 0 archivo(s)» y sale 0. El contexto reporta success.
+#
+#   Patrón idéntico al aplicado a version-bump-guard y sofa-security-harness
+#   en PR #311.
 
 on:
   pull_request:
-    paths:
-      - "supabase/migrations/**/*.sql"
-      - ".github/workflows/migrations-applied-first.yml"
-      - "scripts/check-migration-applied-note.js"
+  push:
+    branches: [main]
 
 jobs:
   check:
