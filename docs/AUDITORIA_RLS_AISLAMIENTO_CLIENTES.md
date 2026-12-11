@@ -171,6 +171,40 @@ Crear organizaciones A y B, usuario médico A (rol client), médico B (client), 
 - Limpieza de las 184 ramas merged ya fusionadas (cualquier estrategia: GitHub UI, `gh api DELETE /repos/.../git/refs/heads/...` manualmente, o activar auto-delete branches en Settings).
 - Activar auto-delete branches en Settings → General → Pull Requests.
 
+## Post-mortem 2026-12-11 — `v_client_360` desaparecida por `drop ... cascade` olvidado
+
+**Síntoma reportado**: pantalla "Clientes (ficha)" (super_admin) falla en producción el 2026-12-11 con `PGRST205 Could not find the table 'public.v_client_360' in the schema cache`. Frontend 5.68.10, prod.
+
+**Diagnóstico (audit log reconstruido)**: `pg_stat_statements` sólo retiene una ventana corta (ninguna traza del drop original en las 24 h previas) y `postgres_logs` del dashboard también es 24 h → sin evidencia directa. Pivotamos a los dos catálogos persistentes: `supabase_migrations.schema_migrations` (cuerpo completo de cada migración) y `pg_depend` (dependencias actuales).
+
+Búsqueda en `schema_migrations` entre `20261030201608` (creación de `v_client_360`) y hoy, filtrando por `drop ... cascade` / `drop column` / `rename column` / `create or replace view public.v_submission_balance`: **un único match** — migración `20261203183041_submissions_legal_retention_v2`:
+
+```sql
+-- No puedo CREATE OR REPLACE VIEW cambiando nombres/orden. Drop + recreate.
+drop view public.v_submission_balance cascade;
+```
+
+El `CASCADE` tumbó toda la cadena descendiente de `v_submission_balance`: `v_submissions`, `v_encounter_feed`, `v_encounter_family`, `v_collection_days` (vía `v_submissions`) y **`v_client_360`** (dependiente directo).
+
+**Recuperación parcial del 2026-12-07**: las migraciones `20261207_restore_security_invoker_on_leaking_views.sql` y `20261207_restore_v_collection_days.sql` rescataron 5 de las 6 vistas afectadas (`v_submissions`, `v_submission_balance`, `v_encounter_feed`, `v_encounter_family`, `v_collection_days`). **`v_client_360` quedó ausente** porque ningún RPC la consume — sólo el listado "Clientes (ficha)" para super_admin — y el regreso silencioso no disparó error en los reportes de ARS/finanzas que sí se revisaron ese día.
+
+**Causa raíz**: `drop view ... cascade` sin inventario previo de dependientes en el PR que introdujo las columnas `legal_retention_*`. El patrón ya había causado la primera corrección (la de las 4 vistas DEFINER-leaking del 7-dic), pero no se extendió al resto de dependientes.
+
+**Fix aplicado 2026-12-11**:
+- Migración `supabase/migrations/20261210_restore_v_client_360.sql` — `CREATE OR REPLACE VIEW public.v_client_360` con el SQL exacto del archivo original (`20261031_v_client_360_doctores.sql`) + `ALTER VIEW ... SET (security_invoker = true)` + `COMMENT ON VIEW` documentando la causa.
+- Aplicada en producción (`mcp__Supabase__apply_migration`, nombre `restore_v_client_360`) antes de commitear, por restricción operativa de CLAUDE.md §2.
+- Verificado: `count(*) → 8` filas, `reloptions → ["security_invoker=true"]`, `notify pgrst, 'reload schema'` emitido.
+
+**Inventario de daños residuales**: `pg_depend` → `v_submission_balance` tiene 2 dependientes directos hoy (`v_submissions`, `v_client_360`), ambos `PRESENT`. Las otras 3 vistas afectadas por el CASCADE (`v_encounter_feed`, `v_encounter_family`, `v_collection_days`) eran transitivos vía `v_submissions` y están recreadas desde el 7-dic. **Sin huérfanos residuales.**
+
+**Prevención** (regla para futuros PRs que necesiten `drop view ... cascade`):
+1. Antes del drop, listar dependientes con la query `pg_depend` que se usó aquí (se puede estandarizar como `pg_depend_views_dependent_on(target text)`).
+2. Enumerar en el cuerpo de la migración cada vista que será recreada, con la definición exacta (`CREATE OR REPLACE VIEW ... AS <copia textual> + ALTER ... SET (security_invoker = true)`).
+3. Checar que el PR contiene un re-create por cada dependiente — si falta uno, el PR no debe mergear.
+4. Smoke post-apply: `SELECT COUNT(*) FROM <cada vista>` desde una sesión con JWT `authenticated` de una org válida — una vista ausente lanza `42P01` inmediato.
+
+**Observabilidad**: `postgres_logs` tiene ventana de 24 h; para incidentes de DDL con >24 h de latencia entre drop y síntoma, el único audit fiable es el repositorio de migraciones + `pg_depend` + `pg_class` sobre el estado actual. `pg_stat_statements` ayuda si el drop ocurrió en las últimas horas.
+
 ## Actualización 2026-12-09 — H-N5 / RLS-15 cerrado como intencional
 
 El caso **RLS-15** ("personal SOFA acceso a bucket `intake` de otro cliente") queda **cerrado como decisión intencional de producto**. Supersede cualquier entrada previa de este documento que lo marque como "pendiente".
