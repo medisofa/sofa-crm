@@ -167,9 +167,9 @@ Crear organizaciones A y B, usuario médico A (rol client), médico B (client), 
 
 **Pendientes operativos externos a la sweep** (no se cierran desde esta sesión por restricción de permisos — requieren acción manual del propietario del repo):
 
-- Protección de la rama `main` vía GitHub Ruleset (required status checks: `check-imports`, `javascript`, `jwt-http`, `guard` de version-bump, `check` de migrations-applied-first; required reviews ≥ 1; bloquear force-push y deletion).
-- Limpieza de las 184 ramas merged ya fusionadas (cualquier estrategia: GitHub UI, `gh api DELETE /repos/.../git/refs/heads/...` manualmente, o activar auto-delete branches en Settings).
-- Activar auto-delete branches en Settings → General → Pull Requests.
+- ✅ **Protección de `main` vía GitHub Ruleset**: activo. Requiere 5 status checks (`check-imports`, `javascript`, `jwt-http`, `guard`, `check`) + 1 code-owner review, bloquea force-push y deletion. Los dos workflows que exportaban `jwt-http` y `guard` dejaron de tener `paths:` filter en PR #311 — ahora reportan en todo PR a `main`, incluidos los de BD/docs/workflows.
+- **Limpieza de ramas merged acumuladas** (178 candidatas al 2026-12-11): correr localmente `scripts/cleanup-merged-branches.sh`. El script enumera vía `gh api` los PRs merged a `main`, cruza con ramas abiertas y protegidas (main/master/develop/staging/production/release/gh-pages + patrón `^(release|hotfix|dependabot/security)/`), verifica existencia remota, y pide confirmación tipeando el repo antes de borrar. Modos: dry-run (default), `--list` (imprime todas), `--execute` (borra con pausa de 100ms entre calls). No puede destruir ramas protegidas por la Ruleset — defensa en profundidad.
+- **Activar auto-delete branches** en Settings → General → Pull Requests. Resuelve el problema para PRs **futuros**; el script de arriba cubre el backfill histórico.
 
 ## Post-mortem 2026-12-11 — `v_client_360` desaparecida por `drop ... cascade` olvidado
 
