@@ -5,3 +5,9 @@ node_modules/
 www/
 android/
 ios/
+
+# Documentación operativa interna. Fuera de Git por regla CLAUDE.md §4:
+# contiene informes del audit, capturas, estado de continuidad y evidencia
+# que puede exponer identidades sintéticas o telemetría del flujo.
+# (Línea traída desde main · PR #260 "blindar .sofa-local/".)
+.sofa-local/
