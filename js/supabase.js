@@ -142,5 +142,54 @@ export function sb() {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: AUTH_KEY, storage },
     global: { headers }
   });
+  installStepUpInterceptor(client);
   return client;
+}
+
+/**
+ * 5.69.0 · Interceptor global de RPCs: si una RPC strict devuelve 42501 con
+ * detail «mfa_fresh_required», abre el modal del step-up MFA (import diferido
+ * para no cargar la UI si nunca se usa) y reintenta UNA vez. Transparente
+ * a todos los call sites de servicios: no hay que envolver cada rpc().
+ *
+ * No afecta a RPCs que fallan por otras razones; sólo entra en acción cuando
+ * el gate `app.require_mfa_fresh()` del servidor lo pide. Si el usuario
+ * cancela el modal, se devuelve el error original.
+ */
+function installStepUpInterceptor(cli) {
+  const original = cli.rpc.bind(cli);
+  cli.rpc = function (fn, params, options) {
+    const builder = original(fn, params, options);
+    // El builder de supabase-js es thenable. Interceptamos .then para
+    // atrapar el resultado final. Preservamos el chaining (.select, .single)
+    // devolviendo el mismo builder cuando no hay step-up pendiente.
+    const origThen = builder.then.bind(builder);
+    builder.then = function (onFulfilled, onRejected) {
+      return origThen(async (res) => {
+        if (!res || !res.error) return onFulfilled ? onFulfilled(res) : res;
+        const d = String(res.error.details || res.error.detail || res.error.hint || '');
+        if (res.error.code !== '42501' || !/mfa_fresh_required/i.test(d)) {
+          return onFulfilled ? onFulfilled(res) : res;
+        }
+        // Step-up MFA → reintento UNA vez. Modal cargado bajo demanda.
+        try {
+          const mod = await import('./utils/mfa-stepup.js');
+          const verified = await mod.askStepUpCode(opFromDetails(d));
+          if (!verified) return onFulfilled ? onFulfilled(res) : res;
+          let retried;
+          try { retried = await original(fn, params, options); }
+          catch (e) { retried = { data: null, error: e }; }
+          return onFulfilled ? onFulfilled(retried) : retried;
+        } catch (_) {
+          return onFulfilled ? onFulfilled(res) : res;
+        }
+      }, onRejected);
+    };
+    return builder;
+  };
+}
+
+function opFromDetails(d) {
+  const m = /mfa_fresh_required:([a-z0-9_]+)/i.exec(d || '');
+  return m ? m[1].replace(/_/g, ' ') : null;
 }

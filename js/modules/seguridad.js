@@ -1,7 +1,11 @@
 /** SOFA · 2.0 · Seguridad: verificación en dos pasos (MFA con app autenticadora, TOTP).
- *  La historia clínica puede exigirla por consultorio. Usa Supabase Auth (auth.mfa); no guarda secretos en SOFA. */
+ *  La historia clínica puede exigirla por consultorio. Usa Supabase Auth (auth.mfa); no guarda secretos en SOFA.
+ *  5.69.0 · Añadida sección "Mis equipos de confianza": lista, renombra y revoca los equipos que
+ *  permiten entrar sin el código. Si revocas este equipo, al siguiente login se pedirá el código. */
 import { supabase, h, note } from '../services/iter18.js';
-import { confirmDialog } from '../utils/ui.js';
+import { confirmDialog, toast, friendlyError } from '../utils/ui.js';
+import { listMyTrustedDevices, renameTrustedDevice, revokeTrustedDevice, revokeAllMyTrustedDevices } from '../services/auth-devices.js';
+import { clearTrustedDevice } from '../supabase.js';
 
 const mfa = () => supabase.auth.mfa;
 const err = (e) => (e && e.message) || 'No se pudo completar. Intente de nuevo.';
@@ -40,10 +44,15 @@ export function verifyStep(box, factorId, onDone) {
 export async function render(root) {
   root.replaceChildren();
   const box = h('div', { 'aria-live': 'polite' });
+  const devicesBox = h('div');
   root.append(h('h2', {}, 'Seguridad: verificación en dos pasos'),
     note('Con la verificación en dos pasos, además de su contraseña se pide un código de una app autenticadora (Google Authenticator, Microsoft Authenticator, Authy). Protege la historia clínica aunque alguien conozca su contraseña.'),
-    box);
-  await draw();
+    box,
+    h('div', { style: 'margin-top:24px' },
+      h('h2', {}, 'Mis equipos de confianza'),
+      note('Un equipo de confianza puede entrar los próximos 60 días sin el código en dos pasos. Para acciones importantes (cambios de roles, asignación de secretaria o médico, cambios de plan, facturas o cambios de honorarios) igual se pedirá el código. Revoca un equipo que ya no uses o que no reconozcas.'),
+      devicesBox));
+  await Promise.all([draw(), drawDevices(devicesBox)]);
 
   async function draw() {
     let st;
@@ -83,4 +92,69 @@ export async function render(root) {
       verifyStep(verify, data.id, draw);
     });
   }
+}
+
+/** 5.69.0 · Lista y controla los trusted devices del usuario. */
+async function drawDevices(box) {
+  box.replaceChildren(note('Cargando equipos de confianza…'));
+  let rows;
+  try { rows = await listMyTrustedDevices(); }
+  catch (e) { box.replaceChildren(note('No se pudo cargar la lista de equipos. ' + friendlyError(e), 'error')); return; }
+  if (!rows || !rows.length) {
+    box.replaceChildren(note('Todavía no tienes equipos de confianza. Al iniciar sesión y verificar tu código, marca «Confiar en este equipo» para no volver a pedirlo durante 60 días.'));
+    return;
+  }
+  const items = rows.map((d) => renderDevice(d, box));
+  const revokeAllBtn = h('button', { class: 'i18-btn i18-sec', type: 'button', style: 'margin-top:12px' },
+    `Revocar todos (${rows.length})`);
+  revokeAllBtn.addEventListener('click', async () => {
+    if (!await confirmDialog(
+      'Revocar todos los equipos de confianza',
+      'Todos los equipos (incluido este, si lo marcaste) volverán a pedir el código en dos pasos al próximo login. Úsalo si perdiste un equipo o sospechas que alguien más entró.',
+      'Revocar todos', true)) return;
+    try {
+      const n = await revokeAllMyTrustedDevices('user_revoke_all');
+      clearTrustedDevice();   // limpia este equipo también
+      toast(`Se revocaron ${n} equipo(s). Al próximo login se pedirá el código.`);
+      await drawDevices(box);
+    } catch (e) { toast(friendlyError(e)); }
+  });
+  box.replaceChildren(h('div', { class: 'devices' }, ...items), h('div', { class: 'i18-actions', style: 'justify-content:flex-end' }, revokeAllBtn));
+}
+
+function renderDevice(d, container) {
+  const left = Math.max(0, Number(d.days_left || 0));
+  const title = d.label || d.user_agent || 'Equipo sin nombre';
+  const metaLines = [];
+  metaLines.push(`Activo. Vence en ${left} día${left === 1 ? '' : 's'}.`);
+  if (d.user_agent && d.label) metaLines.push(d.user_agent);
+  const row = h('div', { class: 'card', style: 'padding:14px;margin-top:10px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap' });
+  const info = h('div', { style: 'flex:1 1 220px;min-width:0' },
+    h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+      h('b', { style: 'overflow-wrap:anywhere' }, title),
+      d.is_current ? h('span', { class: 'badge', style: 'background:#223A5D;color:#fff;padding:2px 8px;border-radius:12px;font-size:11px' }, 'Este equipo') : ''),
+    ...metaLines.map((t) => h('div', { class: 'small muted' }, t)));
+  const rename = h('button', { class: 'btn sm', type: 'button' }, 'Renombrar');
+  rename.addEventListener('click', async () => {
+    const next = prompt('Nombre del equipo', d.label || '');
+    if (next === null) return;
+    try { await renameTrustedDevice(d.id, next); toast('Nombre actualizado.'); await drawDevices(container); }
+    catch (e) { toast(friendlyError(e)); }
+  });
+  const revoke = h('button', { class: 'btn sm danger', type: 'button' }, 'Revocar');
+  revoke.addEventListener('click', async () => {
+    const title2 = d.is_current ? 'Revocar este equipo' : `Revocar «${d.label || 'Equipo'}»`;
+    const text = d.is_current
+      ? 'Este equipo dejará de ser de confianza. La próxima vez que entres te pedirá el código en dos pasos.'
+      : 'Ese equipo dejará de ser de confianza. La próxima vez que inicie sesión le pedirá el código en dos pasos.';
+    if (!await confirmDialog(title2, text, 'Revocar', true)) return;
+    try {
+      await revokeTrustedDevice(d.id);
+      if (d.is_current) clearTrustedDevice();   // también limpiar storage local de este equipo
+      toast('Equipo revocado.');
+      await drawDevices(container);
+    } catch (e) { toast(friendlyError(e)); }
+  });
+  row.append(info, h('div', { class: 'i18-actions', style: 'margin:0;gap:8px' }, rename, revoke));
+  return row;
 }

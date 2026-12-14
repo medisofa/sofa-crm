@@ -50,3 +50,13 @@ export async function myMfaOk() {
   if (error) return false;   // falla cerrado: si no puedo preguntar, pido MFA
   return data === true;
 }
+
+/** 5.69.0 · ¿Esta sesión pasa el gate STRICT (aal2 real, ignora trusted device)?
+ *  Usado por la UI para decidir preventivamente si una acción strict pedirá
+ *  step-up antes de intentarla. Las acciones strict están listadas en
+ *  supabase/migrations/20261212_mfa_fresh_strict_gate.sql. */
+export async function myMfaFresh() {
+  const { data, error } = await sb().rpc('my_mfa_fresh');
+  if (error) return false;   // falla cerrado
+  return data === true;
+}
