@@ -46,7 +46,13 @@
 -- con p_renewal_of/p_can_payments/p_storage_path/p_file_name/p_note
 -- defaulteados a null).
 --
--- Estado: PENDIENTE DE APLICAR.
+-- Estado: YA APLICADO EN PRODUCCIÓN (2026-12-16, sesión claude).
+-- Verificación post-apply:
+--   5/5 overloads legacy dropeados (create_habilitation_case(9),
+--      create_habilitation_case_deprecated_8arg, habilitation_item_reset_client(1),
+--      habilitation_item_submit(2), set_assistant_permissions(4))
+--   5/5 firmas nuevas conservadas, qa_run_tests_permisos_secretaria actualizada
+--      con el casting ::regprocedure 5-arg
 -- ============================================================================
 
 begin;
