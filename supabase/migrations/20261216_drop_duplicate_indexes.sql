@@ -1,5 +1,9 @@
 -- SOFA · Barrida de perf · Dropear 7 índices duplicados detectados por advisor
--- PENDIENTE DE APLICAR EN PRODUCCIÓN — requiere aprobación explícita del Administrador.
+-- YA APLICADA EN PRODUCCIÓN (2026-12-16, sesión claude).
+-- Verificación post-apply:
+--   7/7 índices duplicados dropeados (0 sobrevivientes de la lista)
+--   7/7 gemelos conservados intactos
+--   Ningún a-dropear respaldaba constraint (verificado contra pg_constraint)
 --
 -- CONTEXTO
 -- El advisor de performance de Supabase (2026-12-16) reportó 7 pares de índices
