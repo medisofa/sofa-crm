@@ -718,7 +718,7 @@ async function renderStaff(root, context) {
       async function openDraft(id) {
         detailBox.replaceChildren(note('Cargando reporte…', 'info'));
         try {
-          const r = await rpc('hospital_staff_payload', { p_report: id });
+          const r = await rpc('hospital_staff_context', { p_report: id });
           if (!wrap.isConnected) return;
           drawDraft(r, detailBox);
         } catch (e) { detailBox.replaceChildren(note(friendlyError(e), 'error')); }
