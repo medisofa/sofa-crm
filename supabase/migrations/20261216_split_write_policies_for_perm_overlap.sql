@@ -34,7 +34,14 @@
 -- 27 tablas tocadas en este PR. Resuelve ~27 warnings
 -- `multiple_permissive_policies` (una por tabla × SELECT × rol).
 --
--- Estado: PENDIENTE DE APLICAR.
+-- Estado: YA APLICADO EN PRODUCCIÓN (2026-12-16, sesión claude).
+-- Verificación post-apply:
+--   27/27 policies _write (cmd=ALL) eliminadas
+--   81/81 policies nuevas creadas con cmd correcto (INSERT/UPDATE/DELETE)
+--   claim_duplicate_reviews y senasa_payment_certificates intactas (excluidas por diseño)
+--   24 _select existentes preservados sin cambio
+-- Semántica preservada: el predicado único de ALL se replicó a las 3 operaciones.
+-- Este archivo queda en el repo como registro del cambio aplicado.
 -- ============================================================================
 
 begin;
