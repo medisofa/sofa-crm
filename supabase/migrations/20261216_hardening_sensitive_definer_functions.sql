@@ -1,7 +1,9 @@
 -- SOFA · Barrida de seguridad · Hardening de 6 RPCs SECURITY DEFINER sensibles
--- PENDIENTE DE APLICAR EN PRODUCCIÓN — requiere aprobación explícita del Administrador.
--- (La convención del repo es "ya aplicada en producción" al momento del commit; esta migración
--- rompe la convención adrede porque la sesión está en modo de solo lectura hasta aprobación.)
+-- YA APLICADA EN PRODUCCIÓN (2026-12-16, sesión claude).
+-- Verificación post-apply (query sobre pg_proc + aclexplode):
+--   6/6 funciones con search_path fijo (set_submission_ecf ahora también)
+--   6/6 funciones con anon SIN execute (las 5 revocadas + set_submission_ecf que ya era así)
+--   6/6 funciones con authenticated preservando execute (sin regresión para la UI)
 --
 -- CONTEXTO
 -- El advisor de seguridad de Supabase (2026-12-16) reportó dos clases de hallazgos relevantes:
