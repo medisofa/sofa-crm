@@ -52,17 +52,36 @@ export async function render(main, ctx) {
     <div class="grid kpis" id="k"></div>
     <div id="funnel"></div>
     <div class="tabs" id="tabs" role="group" aria-label="Grupo" style="margin-top:14px"></div>
-    <div class="toolbar">
-      <label class="sr-only" for="q">Buscar</label><input class="input grow" id="q" type="search" placeholder="Folio, paciente, NSS, autorización o radicación">
-      <label class="sr-only" for="fs">Estado</label><select class="input" id="fs" style="width:auto"><option value="">Todos los estados</option>${Object.entries(CLAIM_STATUS).map(([k, [l]]) => opt(k, l))}</select>
-      <label class="sr-only" for="fl">Ubicación</label><select class="input" id="fl" style="width:auto"><option value="">Todas las ubicaciones</option></select>
-      <label class="sr-only" for="fp">Médico</label><select class="input" id="fp" style="width:auto"><option value="">Todos los médicos</option></select>
-      <label class="sr-only" for="fa">ARS</label><select class="input" id="fa" style="width:auto"><option value="">Todas las ARS</option></select>
-      ${staff ? html`<label class="sr-only" for="fr">Lote</label><select class="input" id="fr" style="width:auto;max-width:100%"><option value="">Lote: todos</option></select>` : ''}
-      <label class="sr-only" for="fx">Expediente</label><select class="input" id="fx" style="width:auto;max-width:100%"><option value="">Expediente: todos</option><option value="incompleto">Expediente incompleto</option><option value="completo">Expediente completo o con excepción</option></select>
-      <label class="sr-only" for="ff">Desde</label><input class="input" id="ff" type="date" style="width:auto" max="${todayISO()}" title="Servicio desde">
-      <label class="sr-only" for="ft">Hasta</label><input class="input" id="ft" type="date" style="width:auto" max="${todayISO()}" title="Servicio hasta">
+    <!-- 5.70.0 · Filtros reorganizados: buscador en línea propia (ancho completo),
+         los 6–8 filtros discretos en un grid responsive (2–6 columnas según ancho),
+         y chips arriba con los filtros activos para quitarlos de un clic. -->
+    <style>
+      .claims-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 10px 0 10px; }
+      .claims-filters .input { width: 100%; max-width: 100%; }
+      .claims-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+      .claims-active-filters:empty { display: none; }
+      .claims-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; color: var(--ink-2); }
+      .claims-chip > b { color: var(--ink-1); font-weight: 600; }
+      .claims-chip .x { background: none; border: 0; cursor: pointer; padding: 0 0 0 2px; color: var(--ink-3); font-size: 16px; line-height: 1; }
+      .claims-chip .x:hover { color: var(--bad); }
+      .claims-chip-clear { padding: 4px 10px; border-radius: 999px; background: transparent; border: 1px dashed var(--line); font-size: 12.5px; cursor: pointer; color: var(--ink-2); }
+      .claims-chip-clear:hover { color: var(--bad); border-color: var(--bad); }
+    </style>
+    <div class="toolbar" style="margin-bottom:0">
+      <label class="sr-only" for="q">Buscar</label>
+      <input class="input grow" id="q" type="search" placeholder="Folio, paciente, NSS, autorización o radicación">
     </div>
+    <div class="claims-filters" role="group" aria-label="Filtros">
+      <label class="sr-only" for="fs">Estado</label><select class="input" id="fs"><option value="">Todos los estados</option>${Object.entries(CLAIM_STATUS).map(([k, [l]]) => opt(k, l))}</select>
+      <label class="sr-only" for="fl">Ubicación</label><select class="input" id="fl"><option value="">Todas las ubicaciones</option></select>
+      <label class="sr-only" for="fp">Médico</label><select class="input" id="fp"><option value="">Todos los médicos</option></select>
+      <label class="sr-only" for="fa">ARS</label><select class="input" id="fa"><option value="">Todas las ARS</option></select>
+      ${staff ? html`<label class="sr-only" for="fr">Lote</label><select class="input" id="fr"><option value="">Lote: todos</option></select>` : ''}
+      <label class="sr-only" for="fx">Expediente</label><select class="input" id="fx"><option value="">Expediente: todos</option><option value="incompleto">Expediente incompleto</option><option value="completo">Expediente completo o con excepción</option></select>
+      <label class="sr-only" for="ff">Desde</label><input class="input" id="ff" type="date" max="${todayISO()}" title="Servicio desde">
+      <label class="sr-only" for="ft">Hasta</label><input class="input" id="ft" type="date" max="${todayISO()}" title="Servicio hasta">
+    </div>
+    <div id="activeFilters" class="claims-active-filters no-print" role="status" aria-live="polite" aria-label="Filtros activos"></div>
     <div id="lote" class="no-print" role="status"></div>
     <div id="bulk" class="no-print"></div>
     <div id="coreDup" role="region" aria-label="Gestión de reclamaciones duplicadas" tabindex="-1"></div>
@@ -80,6 +99,9 @@ export async function render(main, ctx) {
     $$('[data-g]', $('#k', main)).forEach((b) => b.setAttribute('aria-pressed', String(st.group === b.dataset.g && !st.status)));
   };
   drawTabs();
+  // 5.70.0 · Pinta chips iniciales (normalmente vacíos; cubre el caso de un deep-link con estado).
+  // Se define más abajo, pero `render` continúa async y drawActiveFilters ya existe para cuando corre.
+  queueMicrotask(() => { if ($('#activeFilters', main)) drawActiveFilters(); });
   Promise.all([claimLocations(), claimTransitions(), captureProviders({ realOnly: staff }), activeArs()]).then(([locs, trans, provs, ars]) => {
     locations = locs; transitions = trans;
     if (!$('#fl', main)) return;   // el usuario ya salió de la pantalla
@@ -88,6 +110,49 @@ export async function render(main, ctx) {
     paint($('#fa', main), html`<option value="">Todas las ARS</option>${ars.map((a) => opt(a.id, a.name))}`);
     drawBulk();
   }).catch((e) => toast(friendlyError(e), 'bad'));
+
+  /** 5.70.0 · Chips de filtros activos: un chip por cada filtro con valor,
+   *  con botón ✕ que lo limpia y recarga. Muestra "Limpiar todo" con 2+ chips. */
+  const DOSSIER_LABELS = { incompleto: 'Expediente incompleto', completo: 'Expediente completo o con excepción' };
+  function selectedOptionText(selectId) {
+    const el = $(selectId, main);
+    if (!el) return '';
+    const opt = el.options[el.selectedIndex];
+    return opt ? opt.textContent.trim() : '';
+  }
+  function clearFilter(key) {
+    const resetMap = {
+      q: '#q', status: '#fs', location: '#fl', providerId: '#fp', arsId: '#fa',
+      submissionId: '#fr', dossier: '#fx', from: '#ff', to: '#ft'
+    };
+    st[key] = ''; st.page = 0;
+    const el = $(resetMap[key], main); if (el) el.value = '';
+    if (key === 'status') drawTabs();
+    if (key === 'submissionId') drawLot();
+    sel.clear(); drawBulk(); drawActiveFilters(); load();
+  }
+  function clearAllFilters() {
+    ['q','status','location','providerId','arsId','submissionId','dossier','from','to'].forEach((k) => { st[k] = ''; });
+    st.page = 0;
+    ['#q','#fs','#fl','#fp','#fa','#fr','#fx','#ff','#ft'].forEach((s) => { const el = $(s, main); if (el) el.value = ''; });
+    sel.clear(); drawTabs(); drawLot(); drawBulk(); drawActiveFilters(); load();
+  }
+  function drawActiveFilters() {
+    const box = $('#activeFilters', main); if (!box) return;
+    const chips = [];
+    if (st.q) chips.push({ key: 'q', label: 'Búsqueda', value: st.q });
+    if (st.status) chips.push({ key: 'status', label: 'Estado', value: (CLAIM_STATUS[st.status]?.[0]) || st.status });
+    if (st.location) chips.push({ key: 'location', label: 'Ubicación', value: selectedOptionText('#fl') || st.location });
+    if (st.providerId) chips.push({ key: 'providerId', label: 'Médico', value: selectedOptionText('#fp') || st.providerId });
+    if (st.arsId) chips.push({ key: 'arsId', label: 'ARS', value: selectedOptionText('#fa') || st.arsId });
+    if (st.submissionId) chips.push({ key: 'submissionId', label: 'Lote', value: selectedOptionText('#fr') || st.submissionId });
+    if (st.dossier) chips.push({ key: 'dossier', label: 'Expediente', value: DOSSIER_LABELS[st.dossier] || st.dossier });
+    if (st.from) chips.push({ key: 'from', label: 'Desde', value: date(st.from) });
+    if (st.to) chips.push({ key: 'to', label: 'Hasta', value: date(st.to) });
+    paint(box, chips.length
+      ? html`${chips.map((c) => html`<span class="claims-chip"><b>${c.label}:</b> ${c.value} <button type="button" class="x" aria-label="Quitar filtro ${c.label}" data-clear-filter="${c.key}">×</button></span>`)}${chips.length >= 2 ? html`<button type="button" class="claims-chip-clear" id="clearAllFilters">Limpiar todo</button>` : ''}`
+      : html``);
+  }
 
   /** Resumen del lote elegido y paso a su radicación, donde se valida y se radica. */
   function drawLot() {
@@ -152,8 +217,8 @@ export async function render(main, ctx) {
         <button class="btn" id="filter-dev">Ver devueltas</button>
       </div>` : false}
     `);
-    $('#filter-inc', funnel)?.addEventListener('click', () => { st.status = 'con_inconsistencia'; $('#fs', main).value = 'con_inconsistencia'; st.page = 0; drawTabs(); drawFunnel(); load(); });
-    $('#filter-dev', funnel)?.addEventListener('click', () => { st.status = 'devuelta'; $('#fs', main).value = 'devuelta'; st.page = 0; drawTabs(); drawFunnel(); load(); });
+    $('#filter-inc', funnel)?.addEventListener('click', () => { st.status = 'con_inconsistencia'; $('#fs', main).value = 'con_inconsistencia'; st.page = 0; drawTabs(); drawFunnel(); drawActiveFilters(); load(); });
+    $('#filter-dev', funnel)?.addEventListener('click', () => { st.status = 'devuelta'; $('#fs', main).value = 'devuelta'; st.page = 0; drawTabs(); drawFunnel(); drawActiveFilters(); load(); });
   }
 
   /** Acciones masivas: solo las transiciones que el rol puede hacer desde TODOS los estados seleccionados */
@@ -479,14 +544,21 @@ export async function render(main, ctx) {
     sel.clear(); drawBulk(); drawTabs(); drawFunnel(); load();
   };
   ['#tabs', '#k', '#funnel'].forEach((selector) => $(selector, main).addEventListener('click', selectGroup));
-  debounceSearch($('#q', main), st, load);
+  // 5.70.0 · debounceSearch no notifica para refrescar chips → se engancha también por input directo
+  debounceSearch($('#q', main), st, () => { drawActiveFilters(); load(); });
   $('#fr', main)?.addEventListener('change', (e) => {
     st.submissionId = e.target.value; st.page = 0; sel.clear();
     if (st.submissionId) { st.group = 'todas'; st.status = ''; $('#fs', main).value = ''; }
-    drawLot(); drawBulk(); drawTabs(); drawFunnel(); load();
+    drawLot(); drawBulk(); drawTabs(); drawFunnel(); drawActiveFilters(); load();
   });
   [['#fx', 'dossier'], ['#fs', 'status'], ['#fl', 'location'], ['#fp', 'providerId'], ['#fa', 'arsId'], ['#ff', 'from'], ['#ft', 'to']].forEach(([s, k]) =>
-    $(s, main).addEventListener('change', (e) => { st[k] = e.target.value; st.page = 0; if (k === 'status') drawTabs(); load(); }));
+    $(s, main).addEventListener('change', (e) => { st[k] = e.target.value; st.page = 0; if (k === 'status') drawTabs(); drawActiveFilters(); load(); }));
+  // 5.70.0 · Click en un chip (×) o en "Limpiar todo"
+  $('#activeFilters', main).addEventListener('click', (e) => {
+    if (e.target.id === 'clearAllFilters') { clearAllFilters(); return; }
+    const x = e.target.closest('[data-clear-filter]');
+    if (x) clearFilter(x.dataset.clearFilter);
+  });
   list.addEventListener('change', (e) => {
     if (e.target.id === 'all') { $$('[data-sel]', list).forEach((c) => { c.checked = e.target.checked; if (c.checked) sel.add(c.dataset.sel); else sel.delete(c.dataset.sel); }); drawBulk(); return; }
     const c = e.target.closest('[data-sel]'); if (c) { if (c.checked) sel.add(c.dataset.sel); else sel.delete(c.dataset.sel); drawBulk(); }
