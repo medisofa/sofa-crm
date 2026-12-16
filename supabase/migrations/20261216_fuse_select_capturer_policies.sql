@@ -36,7 +36,21 @@
 --     (role=public) también siguen como policies separadas. Cubren el caso
 --     asistente y no entran en los pares `_select`+`_select_capturer`.
 --
--- Estado: PENDIENTE DE APLICAR.
+-- Estado: YA APLICADO EN PRODUCCIÓN (2026-12-16).
+--
+-- Verificación post-apply:
+--   A) 12 policies viejas dropeadas sobreviven     → 0  ✅
+--   B) 11 policies fusionadas creadas              → 11 ✅ (10 SELECT + 1 UPDATE, PERMISSIVE)
+--   C) total policies _capturer restantes          → 6  (no-fusionables aquí)
+--   D) smoke SELECT: OR entre visible_org_ids|my_operator_ids|is_active_user
+--      y capturer                                   → 10/10 ✅
+--   E) smoke UPDATE service_lines: OR entre app.can() y
+--      capturer_submission_ok() en USING y WITH CHECK → ✅
+--
+-- Reintentos: 1er apply ERROR 40P01 (deadlock por AccessShareLock concurrente);
+-- 2do apply timeout MCP a 230s pero BD intacta (tx atómica). 3er apply exitoso
+-- con `set local lock_timeout = '15s'` + `statement_timeout = '180s'` dentro
+-- del begin (fallar rápido ante contención en vez de deadlockar).
 -- ============================================================================
 
 begin;
