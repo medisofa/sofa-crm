@@ -38,9 +38,10 @@
 -- app.can_operator(...), app.role_for_org(...), app.capturer_document_ok(...))
 -- se mantienen intactas. Solo se reemplaza el literal `auth.uid()` directo.
 --
--- Estado: PENDIENTE DE APLICAR. Se aplicará con mcp__Supabase__apply_migration
--- tras aprobación explícita del owner. Hasta entonces este archivo es la
--- fuente de verdad del diff propuesto.
+-- Estado: YA APLICADO EN PRODUCCIÓN (2026-12-16, sesión claude).
+-- Verificación post-aplicación: 30 policies, 30 con `( SELECT auth.uid() AS uid)`,
+-- 0 con bare `auth.uid()`, 0 faltantes. Semántica preservada (auth.uid() es STABLE).
+-- Este archivo queda en el repo como registro del cambio aplicado.
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
