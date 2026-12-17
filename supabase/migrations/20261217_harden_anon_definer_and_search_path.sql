@@ -52,7 +52,22 @@
 -- Parte B: muy bajo. `ALTER FUNCTION ... SET search_path` solo setea el
 --   contexto al inicio de la ejecución; no cambia el plan ni el output.
 --
--- Estado: PENDIENTE DE APLICAR.
+-- Estado: YA APLICADO EN PRODUCCIÓN (2026-12-17).
+--
+-- Verificación post-apply (tras fix REVOKE FROM PUBLIC):
+--   A) 14/14 funciones DEFINER SIN anon EXECUTE                           ✅
+--   A) 14/14 con authenticated EXECUTE preservado                         ✅
+--   B) 24/24 funciones INVOKER con search_path fijado                     ✅
+--   B) 24/24 con search_path = pg_catalog, public, app (exacto)           ✅
+--   C) 10/10 portal público mantiene anon EXECUTE (control negativo)      ✅
+--
+-- IMPORTANTE — aprendido al aplicar:
+-- El `revoke execute from anon` de abajo SOLO funcionó en 1 de 14
+-- (`my_mfa_fresh`, que no tenía grant a PUBLIC). Las otras 13 tenían
+-- `grant execute on function ... to public` y `anon` hereda de PUBLIC,
+-- así que el REVOKE from anon no quitó el bypass. Fix aplicado en
+-- `20261217_harden_anon_definer_revoke_public.sql`: REVOKE FROM PUBLIC
+-- en las 13 restantes. Ambas migraciones son idempotentes.
 -- ============================================================================
 
 begin;
