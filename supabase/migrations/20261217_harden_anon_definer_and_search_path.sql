@@ -1,5 +1,6 @@
 -- ============================================================================
 -- seg(hardening): revoke anon en 14 DEFINER sensibles + fijar search_path en 24
+-- ya aplicado en producción (2026-12-17) — mcp__Supabase__apply_migration
 -- ============================================================================
 --
 -- CONTEXTO
