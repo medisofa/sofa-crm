@@ -1,6 +1,6 @@
 -- ============================================================================
 -- perf(rls): fusionar 6 pares/grupos PERMISSIVE policies en 1 por (tabla,cmd)
--- aplicada-primero: PENDIENTE DE APLICAR
+-- aplicada-primero: ya aplicado en producción (2026-12-17) vía mcp__Supabase__apply_migration
 -- ============================================================================
 --
 -- Advisor `multiple_permissive_policies` (perf) detecta cuando un mismo
@@ -31,7 +31,8 @@
 -- Cero. Lo que antes requería "N expresiones evaluadas en cada fila" ahora
 -- usa 1 expresión con OR corto-circuito. Mismos accesos, menos CPU por fila.
 --
--- Estado: PENDIENTE DE APLICAR.
+-- Estado: YA APLICADO EN PRODUCCIÓN (2026-12-17).
+-- Verificación post-apply: 0 duplicaciones remanentes (advisor cerrado).
 -- ============================================================================
 
 begin;
