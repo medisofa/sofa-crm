@@ -243,9 +243,24 @@ export async function render(main, ctx) {
       ${targets.map((to) => html`<button class="btn" data-bulk="${to}">${CLAIM_MOVE_LABELS[to] || claimStatus(to)[0]}</button>`)}
       ${auditable ? html`<button class="btn primary" data-audit>Auditar selección</button>` : ''}
       ${can('claims.resubmit', role) && chosen.every((r) => r.claim_status === 'devuelta') && new Set(chosen.map((r) => r.submission_id)).size === 1 ? html`<button class="btn primary" data-rs>Reenviar en radicación complementaria</button>` : ''}
-      ${staff ? lots.filter((l) => chosen.some((r) => r.submission_id === l.id)).map((l) => html`<a class="btn primary" href="#/radicaciones/${l.id}">Pasar ${l.folio} a radicación (${num(chosen.filter((r) => r.submission_id === l.id).length)})</a>`) : ''}
+      ${(() => {
+        // 5.69.1 · Mostrar "Pasar a radicación" para TODOS los roles: la ruta
+        // #/radicaciones tiene roles: ALL en permissions.js, así que cualquier
+        // selección que ya tenga lote debe poder saltar directo a su radicación
+        // (antes solo staff lo veía y además dependía de `lots`, que solo se
+        // carga para staff — para capturer/client/auditor no aparecía nada).
+        const bySub = new Map();
+        for (const r of chosen) {
+          if (!r.submission_id) continue;
+          const e = bySub.get(r.submission_id);
+          if (e) e.count++;
+          else bySub.set(r.submission_id, { folio: r.submission_folio || r.submission_id.slice(0, 8), count: 1 });
+        }
+        return [...bySub.entries()].map(([id, { folio, count }]) =>
+          html`<a class="btn primary" href="#/radicaciones/${id}">Pasar ${folio} a radicación (${num(count)})</a>`);
+      })()}
       ${mergeable(chosen) ? html`<button class="btn" data-merge>Unir en una radicación</button>` : ''}
-      ${staff && chosen.some((r) => lots.some((l) => l.id === r.submission_id)) ? html`<span class="small muted">Estas reclamaciones ya tienen lote; cada lote se radica completo.</span>` : ''}
+      ${chosen.some((r) => r.submission_id) ? html`<span class="small muted">Estas reclamaciones ya tienen lote; cada lote se radica completo.</span>` : ''}
       ${can('dossier.exception', role) && chosen.some((r) => !r.dossier_ok) ? html`<button class="btn" data-dx>Excepción de expediente</button>` : ''}
       ${!targets.length && !auditable && !(can('dossier.exception', role) && chosen.some((r) => !r.dossier_ok)) ? html`<span class="small muted">No hay una acción común para los estados seleccionados.</span>` : ''}
       <button class="btn" data-clear>Quitar selección</button></div>`);
