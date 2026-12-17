@@ -1,6 +1,12 @@
 -- ============================================================================
 -- seg(rbac): restringir lectura directa de role_capabilities a admin+
--- aplicada-primero: PENDIENTE DE APLICAR
+-- ya aplicado en producción (2026-12-17) — mcp__Supabase__apply_migration
+--
+-- Verificación post-apply (`pg_policies WHERE tablename='role_capabilities'`):
+--   SELECT role_capabilities_read  qual = app.rbac_admin_ok(super_admin,admin) ✅
+--   INSERT role_capabilities_insert with_check = app.rbac_admin_ok(...)         ✅
+--   UPDATE role_capabilities_update qual + with_check = app.rbac_admin_ok(...)  ✅
+--   DELETE role_capabilities_delete qual = app.rbac_admin_ok(...)               ✅
 -- ============================================================================
 --
 -- CONTEXTO
