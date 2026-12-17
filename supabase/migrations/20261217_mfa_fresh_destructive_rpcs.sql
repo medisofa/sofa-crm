@@ -1,6 +1,6 @@
 -- ============================================================================
 -- seg(mfa): exigir MFA fresh en 7 RPCs destructivas
--- aplicada-primero: PENDIENTE DE APLICAR
+-- aplicada-primero: ya aplicado en producción (2026-12-17) vía mcp__Supabase__apply_migration
 -- ============================================================================
 --
 -- PATRÓN DE REFERENCIA
@@ -45,7 +45,8 @@
 -- IMPACTO EN RLS / permisos: cero. Sigue habiendo todos los app.can()
 -- y app.pm_require() que ya tenía cada función. MFA es una capa extra.
 --
--- Estado: PENDIENTE DE APLICAR.
+-- Estado: YA APLICADO EN PRODUCCIÓN (2026-12-17).
+-- Verificación post-apply: 7/7 funciones con `prosrc ~* 'require_mfa_fresh'`.
 -- ============================================================================
 
 begin;
