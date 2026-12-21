@@ -51,7 +51,8 @@ export async function render(root) {
     h('div', { style: 'margin-top:24px' },
       h('h2', {}, 'Mis equipos de confianza'),
       note('Un equipo de confianza puede entrar los próximos 60 días sin el código en dos pasos. Para acciones importantes (cambios de roles, asignación de secretaria o médico, cambios de plan, facturas o cambios de honorarios) igual se pedirá el código. Revoca un equipo que ya no uses o que no reconozcas.'),
-      devicesBox));
+      devicesBox,
+      strictOperationsSection()));
   await Promise.all([draw(), drawDevices(devicesBox)]);
 
   async function draw() {
@@ -94,6 +95,51 @@ export async function render(root) {
   }
 }
 
+/** 5.72.0 · Sección expandible con las 14 operaciones STRICT (requieren aal2
+ *  REAL — el código en dos pasos — aunque el equipo sea de confianza). La lista
+ *  es la definida en supabase/migrations/20261212_mfa_fresh_strict_gate.sql y
+ *  ampliada en migraciones de la semana del 2026-12-15. Si cambias esa lista en
+ *  base, actualiza también este bloque para que el usuario sepa qué esperar. */
+function strictOperationsSection() {
+  const group = (titulo, items) =>
+    h('div', { style: 'margin-top:10px' },
+      h('div', { style: 'font-weight:600;color:#1d2733;margin-bottom:4px;font-size:13px' }, titulo),
+      h('ul', { style: 'margin:0;padding-left:20px;color:#5b6674;font-size:13px;line-height:1.55' },
+        ...items.map((t) => h('li', {}, t))));
+
+  const details = h('details', { style: 'margin-top:16px;padding:12px 16px;background:var(--card-muted,#f7f9fb);border:1px solid var(--line,#e2e7ed);border-radius:10px' },
+    h('summary', { style: 'cursor:pointer;font-weight:600;color:#1d2733;font-size:14px;outline:none' },
+      'Operaciones que SIEMPRE piden el código de dos pasos (14)'),
+    h('p', { style: 'margin:10px 0 6px;color:#5b6674;font-size:13px;line-height:1.5' },
+      'Aunque este equipo sea de confianza, para estas acciones SOFA te pedirá el código de tu app autenticadora justo antes de ejecutarlas. Si cancelas el código, la acción no se hace.'),
+    group('Personal y accesos', [
+      'Asignar o cambiar el rol de un usuario.',
+      'Revocar accesos de un usuario.',
+      'Reparar accesos (resincronizar roles tras un cambio en caliente).',
+      'Editar el perfil de otro usuario (nombre, teléfono).',
+      'Activar o desactivar un usuario.',
+    ]),
+    group('Secretaria y plan del cliente', [
+      'Cambiar el alcance (scope) de una secretaria.',
+      'Asignar un plan comercial a un cliente.',
+    ]),
+    group('Fiscal', [
+      'Cambiar el sistema fiscal del cliente.',
+    ]),
+    group('Honorarios destructivos', [
+      'Reiniciar los honorarios de un médico.',
+      'Limpiar el ledger de honorarios.',
+      'Cambiar el esquema de honorarios (modo, porcentaje o fijo).',
+    ]),
+    group('Facturas SOFA', [
+      'Crear una factura SOFA.',
+      'Cambiar el NCF de una factura.',
+      'Anular una factura.',
+    ]));
+
+  return details;
+}
+
 /** 5.69.0 · Lista y controla los trusted devices del usuario. */
 async function drawDevices(box) {
   box.replaceChildren(note('Cargando equipos de confianza…'));
@@ -101,7 +147,7 @@ async function drawDevices(box) {
   try { rows = await listMyTrustedDevices(); }
   catch (e) { box.replaceChildren(note('No se pudo cargar la lista de equipos. ' + friendlyError(e), 'error')); return; }
   if (!rows || !rows.length) {
-    box.replaceChildren(note('Todavía no tienes equipos de confianza. Al iniciar sesión y verificar tu código, marca «Confiar en este equipo» para no volver a pedirlo durante 60 días.'));
+    box.replaceChildren(note('Todavía no tienes equipos de confianza. Al iniciar sesión y verificar tu código, SOFA te preguntará si quieres confiar en este equipo para no volver a pedir el código durante 60 días.'));
     return;
   }
   const items = rows.map((d) => renderDevice(d, box));

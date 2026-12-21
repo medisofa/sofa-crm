@@ -90,7 +90,7 @@ export async function render(main, ctx) {
   const trustedBox = $('#trustedDevices', main);
   async function drawTrustedDevices() {
     await loadInto(trustedBox, () => listMyTrustedDevices(), (rows) => {
-      if (!rows.length) return html`<p class="small muted">Este equipo no está marcado como de confianza. La próxima vez que inicies sesión, marca la casilla «Confiar en este equipo» tras verificar el código en dos pasos.</p>`;
+      if (!rows.length) return html`<p class="small muted">Este equipo no está marcado como de confianza. La próxima vez que inicies sesión, SOFA te preguntará si quieres confiar en este equipo justo después de verificar el código en dos pasos.</p>`;
       return html`<div class="list">${rows.map((d) => html`<div class="li" data-id="${d.id}">
         <div class="b">
           <div class="t1">${d.label || describeDevice(d.user_agent)} ${d.is_current ? html`<span class="pill ok">Este equipo</span>` : ''}</div>

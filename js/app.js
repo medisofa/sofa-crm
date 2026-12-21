@@ -300,6 +300,18 @@ async function boot() {
   if (!location.hash || (location.hash.replace(/^#\/?/, '') === DEFAULT_ROUTE && homeRoute(state.role) !== DEFAULT_ROUTE)) history.replaceState(null, '', `#/${homeRoute(state.role)}`);
   route();
   registerSW();
+
+  // 5.72.0 · Nudge sutil tras 2 entradas sin confiar en este equipo. Diferido: no
+  //  bloquea el arranque, no muestra UI si no procede (counter < 2, usuario ya
+  //  descartó, ya hay trusted token, o sesión no aal2). Se auto-desmonta al
+  //  elegir o descartar; el usuario puede ignorarlo y seguir usando SOFA.
+  try {
+    const [{ maybeShowTrustedNudge }, aalRes] = await Promise.all([
+      import('./utils/trusted-nudge.js'),
+      sb().auth.mfa.getAuthenticatorAssuranceLevel(),
+    ]);
+    maybeShowTrustedNudge({ currentAal: aalRes?.data?.currentLevel || null });
+  } catch (_) { /* el nudge es un extra: si falla, silencio */ }
 }
 
 /** 5.17.0 · I73 · Trae el menú que el Super Admin dejó configurado en «Permisos y menús».
