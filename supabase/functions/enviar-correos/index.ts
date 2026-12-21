@@ -256,6 +256,11 @@ Deno.serve(async (req) => {
   if (nombre === "gmail" && (Deno.env.get("CORREO_DESTINATARIOS_PRUEBA") || "").trim()) {
     return json({ error: "Desactive la allowlist de pruebas antes de habilitar procesamiento de cola; requiere revisión operativa." }, 403);
   }
+  // Toggle «Avisos encendidos» de la pantalla Cola de correos: fuente de verdad del admin.
+  // Antes del gate (dic 2026) el flag `email_settings.enabled` se mostraba en UI pero no apagaba nada; ahora sí.
+  const gate = await db.rpc("email_drain_enabled");
+  if (gate.error) return json({ error: "No se pudo verificar el estado del envío de correos." }, 500);
+  if (gate.data !== true) return json({ error: "El envío de correos está apagado por el administrador." }, 503);
   const lote = await db.rpc("email_claim_batch", { p_limit: limite });
   if (lote.error) return json({ error: "No se pudo tomar el lote de correos. Intente de nuevo en unos minutos." }, 500);
   const correos = (lote.data ?? []) as Correo[];

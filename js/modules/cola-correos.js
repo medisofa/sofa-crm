@@ -1,6 +1,6 @@
 /** SOFA · 5.3.0 · I63 · «Cola de correos» (Administración): estado de la cola, reintentar, cancelar, bitácora de envío, configuración y plantillas.
  *  Solo Super Admin y Administrador del operador; las plantillas las edita solo el Super Admin. El servidor vuelve a verificar el rol en cada función.
- *  El envío es SIMULADO mientras no se elija proveedor de correo y dominio remitente. */
+ *  El proveedor de correo y sus credenciales se configuran como secretos del Edge Function `enviar-correos`; aquí solo se controla el encendido y el formato de los avisos. */
 import { rpc, h, note, kpi, fmtDate, guarded } from '../services/iter18.js';
 
 const ESTADOS = ['pendiente', 'enviando', 'enviado', 'fallido', 'cancelado'];
@@ -30,8 +30,7 @@ export async function render(root, ctx = {}) {
       const openings = o && typeof o === 'object' ? o : {};
       const est = stats.por_estado || {};
       top.replaceChildren(
-        note(settings.nota_proveedor || 'Estado del proveedor no disponible.', 'warn'),
-        h('div', { class: 'i18-kpis' }, kpi('Avisos', settings.enabled ? 'Encendidos' : 'Apagados', settings.enabled ? 'Los generadores encolan' : 'No se encola nada (salvo seguridad)'),
+        h('div', { class: 'i18-kpis' }, kpi('Avisos', settings.enabled ? 'Encendidos' : 'Apagados', settings.enabled ? 'Los generadores encolan y el drain despacha' : 'El toggle apaga el drain: nada sale (salvo avisos de seguridad en cola para cuando se encienda)'),
           kpi('Pendientes', String(est.pendiente || 0), stats.pendiente_mas_viejo_min != null ? `El más viejo espera ${stats.pendiente_mas_viejo_min} min` : 'Sin atraso'),
           kpi('Fallidos (24 h)', String(stats.fallidos_24h), stats.fallidos_24h ? 'Revise y reintente' : 'Ninguno'),
           kpi('Enviados (7 días)', String(stats.enviados_7d)),
