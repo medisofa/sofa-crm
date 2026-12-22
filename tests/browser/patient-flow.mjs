@@ -32,7 +32,11 @@ export async function callAppointmentIn(id,room){window.writes.push({kind:'call'
   window.mod=await import('/js/modules/flujo-pacientes.js');window.ctx={role:'admin',viewAs:null};window.renderFlow=async next=>{Object.assign(ctx,next||{});await mod.render(document.querySelector('main'),ctx)};await renderFlow();
  });
  await page.locator('#fp-board .flow-card').first().waitFor();
- assert.equal(await page.locator('.flow-col').count(),5,'Cinco estados conservados');
+ // El flujo clásico ya separa los cobros facturados de las atenciones pendientes.
+ assert.deepEqual(await page.locator('.flow-col h3').allTextContents(),
+   ['Agendados','Confirmados','En sala','En consulta','Atendidos','Facturada']);
+ assert.equal(await page.locator('.flow-atendido .flow-card').count(),1);
+ assert.equal(await page.locator('.flow-facturada .flow-card').count(),0);
  assert.equal(await page.locator('.flow-card').count(),6);
  assert.doesNotMatch(await page.locator('#fp-board').textContent(),/NaN|\d{4,}\s*min/,'Sin duraciones históricas gigantes');
  for(const id of ['fp-org','fp-date','fp-search'])assert.equal(await page.locator('label[for="'+id+'"]').count(),1,'Etiqueta visible '+id);
@@ -85,5 +89,5 @@ export async function callAppointmentIn(id,room){window.writes.push({kind:'call'
  await page.evaluate(async()=>{await renderFlow({viewAs:null,role:'client'})});await page.locator('.flow-card').first().waitFor();assert.match(await page.locator('h2').first().textContent(),/Plan del día/);
  await page.setViewportSize({width:390,height:844});
  if(process.env.SOFA_FLOW_SCREENSHOTS){await page.screenshot({path:'/workspace/artifacts/patient-flow/movil.png',fullPage:true});await page.setViewportSize({width:1760,height:1100});await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.screenshot({path:'/workspace/artifacts/patient-flow/oscuro.png',fullPage:true});}
- assert.deepEqual(errors,[]);console.log('PASS: flujo de pacientes, nombres legibles, cinco estados, acciones exactas, filtros/foco estables, espera histórica, soporte y móvil.');
+ assert.deepEqual(errors,[]);console.log('PASS: flujo de pacientes, nombres legibles, seis estados, acciones exactas, filtros/foco estables, espera histórica, soporte y móvil.');
 }finally{await browser.close();}
