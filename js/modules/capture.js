@@ -120,8 +120,8 @@ export async function render(main, ctx) {
   let cita = null;
   if (String(ctx.arg || '').startsWith('cita-')) {
     try {
-      const { getAppointment } = await import('../services/consultorio.js');
-      cita = await getAppointment(ctx.arg.slice(5));
+      const { getAppointmentForCapture } = await import('../services/consultorio.js');
+      cita = await getAppointmentForCapture(ctx.arg.slice(5));
       if (cita) { memory.provider = cita.provider_id; memory.ars = cita.ars_id || memory.ars; memory.date = cita.appointment_date; }
     } catch (err) { toast(friendlyError(err), 'bad'); }
   }

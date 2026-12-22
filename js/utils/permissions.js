@@ -537,10 +537,18 @@ const navigationFamilies = (role) => ['client', 'capturer', 'asistente', 'prospe
 export const allRoutes = () => NAV.flatMap((g) => g.items);
 export const findRoute = (r) => allRoutes().find((i) => i.route === r) || null;
 export const canSee = (route, role) => !!findRoute(route)?.roles.includes(role);
-export const visibleNav = (role) => {
+// Agrupa únicamente rutas ya visibles cuando se activa la vista de agenda.
+const agendaShortcuts = {
+  capturer: ['agenda', 'pacientes', 'captura', 'reclamaciones', 'documentos-consultorio', 'autoentrenamiento', 'perfil'],
+  client: ['mi-panel', 'agenda', 'pacientes', 'captura', 'historia-clinica', 'hospitalizacion', 'mi-productividad', 'mi-ficha', 'perfil']
+};
+export const visibleNav = (role, agendaEnabled = false) => {
   const ok = (i) => i && !i.hidden && i.roles.includes(role) && enMenu(role, i.route);   // 5.10.0 · el menú solo lista lo esencial del rol
   const used = new Set();
-  const groups = navigationFamilies(role).map((f) => ({ key: f.key, group: f.group, items: f.routes.map(findRoute).filter((i) => ok(i) && !used.has(i.route) && used.add(i.route)) }));
+  const shortcuts = agendaEnabled === true ? agendaShortcuts[role] : null;
+  const families = navigationFamilies(role);
+  const sections = shortcuts ? [{ key: 'agenda', group: 'Agenda', routes: shortcuts }, ...families] : families;
+  const groups = sections.map((f) => ({ key: f.key, group: f.group, items: f.routes.map(findRoute).filter((i) => ok(i) && !used.has(i.route) && used.add(i.route)) }));
   const rest = allRoutes().filter((i) => ok(i) && !used.has(i.route));
   if (rest.length) groups.push({ key: 'mas', group: 'Más', items: rest });
   return groups.filter((g) => g.items.length).map((g) => role === 'client' ? { ...g, items: g.items.map((i) => i.route === 'flujo-pacientes' ? { ...i, label: 'Plan del día' } : i) } : g);
@@ -559,7 +567,10 @@ export const isStaff = (role) => !!ROLES[role]?.staff;
 export const canOpen = (href, role) => canSee(String(href || '').replace(/^#\/?/, '').split('/')[0], role);
 /** Ruta inicial por rol. 1.9: todos entran a «Mi dashboard», que muestra las cifras de su rol y accesos a sus módulos.
  *  5.29.0: el rol «client» entra ahora a «Mi panel» (panel unificado con cobros ARS, habilitación y cuenta SOFA). */
-export const homeRoute = (role) => (role === 'prospect' ? 'mi-incorporacion' : role === 'client' ? 'mi-panel' : canSee('mi-dashboard', role) ? 'mi-dashboard' : (role === 'capturer' || role === 'billing' ? 'hoy' : 'inicio'));
+export const homeRoute = (role, agendaEnabled = false) =>
+  agendaEnabled === true && role === 'capturer' && canSee('agenda', role) && enMenu(role, 'agenda')
+    ? 'agenda'
+    : (role === 'prospect' ? 'mi-incorporacion' : role === 'client' ? 'mi-panel' : canSee('mi-dashboard', role) ? 'mi-dashboard' : (role === 'capturer' || role === 'billing' ? 'hoy' : 'inicio'));
 /** Acciones de interfaz (espejo de la matriz de permisos de 003_rls.sql) */
 const ACTIONS = {
   'settings.edit': ['super_admin'],

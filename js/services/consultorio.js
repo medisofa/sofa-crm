@@ -9,6 +9,10 @@ export async function listAppointments(providerId, date) {
   return must(await sb().from('appointments').select(APPT_LIST_COLS).eq('provider_id', providerId).eq('appointment_date', date)
     .order('appointment_time', { ascending: true, nullsFirst: false }).order('created_at'));
 }
+export async function getAppointmentForCapture(id) {
+  const columns = 'id, provider_id, ars_id, appointment_date, patient_name, member_number, authorization_number, patient_doc, authorization_date';
+  return must(await sb().from('appointments').select(columns).eq('id', id).maybeSingle());
+}
 export async function getAppointment(id) { return must(await sb().from('appointments').select('*, ars(name)').eq('id', id).maybeSingle()); }
 export async function saveAppointment(v) {
   // 278 · save_appointment_modality = save_appointment + modalidad y enlace, en una sola operación

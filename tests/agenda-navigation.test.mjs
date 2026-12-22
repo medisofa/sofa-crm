@@ -23,5 +23,8 @@ assert.deepEqual(visibleNav('capturer', true)[0].items.map(i => i.route), ['agen
 assert.deepEqual(visibleNav('client', true)[0].items.map(i => i.route), ['mi-panel', 'agenda', 'pacientes', 'captura', 'historia-clinica', 'hospitalizacion', 'mi-productividad', 'mi-ficha', 'perfil']);
 aplicarMenu({capturer:{pacientes:{en_menu:false}}});
 assert.ok(!routes('capturer', true).includes('pacientes'));
+aplicarMenu({capturer:{agenda:{en_menu:false}}});
+assert.equal(homeRoute('capturer', true), 'mi-dashboard');
+assert.ok(!routes('capturer', true).includes('agenda'));
 olvidarMenu();
 console.log('PASS: reversible agenda home and navigation respect all 11 roles.');

@@ -14,12 +14,12 @@ try {
   try {
    let body=await readFile(new URL(u.pathname.slice(1),root));
    if(u.pathname==='/js/app.js'){
-    const favoritesImports=(body.toString().match(/^import .*nav-favorites.*;\n/gm)||[]).join('');
+    const navImports=(body.toString().match(/^import .*(nav-favorites|nav-frequency|route-icons|command-palette).*;\n/gm)||[]).join('');
     body=body.toString().replace(/^import .*;\n/gm,'').replace(/\nboot\(\);\s*$/,'');
     body=`import {html,render,raw,$,$$,applySidebarBadges} from '/js/utils/dom.js';
 import {visibleNav,extraNav,ROLES,homeRoute} from '/js/utils/permissions.js';
 import {initials} from '/js/utils/formatters.js';
-${favoritesImports}
+${navImports}
 const APP_VERSION='navigation-test', DEFAULT_ROUTE='inicio';
 const parseHash=()=>({route:location.hash.replace(/^#\\//,'')||'mi-dashboard'});
 const setDiagRoute=()=>{},sb=()=>({}),prepareProgressForUpdate=async()=>{};
