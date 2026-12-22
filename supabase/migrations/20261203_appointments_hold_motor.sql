@@ -185,9 +185,13 @@ begin
 end $$;
 
 do $$ begin
-  if exists (select 1 from cron.job where jobname = 'agenda-release-expired-holds') then
-    perform cron.unschedule('agenda-release-expired-holds');
+  if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+    raise notice 'pg_cron no disponible: schedule ''agenda-release-expired-holds'' salteado (prod ya lo tiene aplicado; este guard es para entornos locales/CI)';
+  else
+    if exists (select 1 from cron.job where jobname = 'agenda-release-expired-holds') then
+      perform cron.unschedule('agenda-release-expired-holds');
+    end if;
+    perform cron.schedule('agenda-release-expired-holds', '* * * * *',
+                          'select app.release_expired_holds();');
   end if;
-  perform cron.schedule('agenda-release-expired-holds', '* * * * *',
-                        'select app.release_expired_holds();');
 end $$;

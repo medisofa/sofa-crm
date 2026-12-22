@@ -95,13 +95,19 @@ grant execute on function public.support_view_start(uuid, uuid, integer) to auth
 -- Cron: cierra sesiones vencidas cada 5 minutos (reemplaza job previo si existe)
 do $$
 begin
-  perform cron.unschedule('support_view_auto_close');
-exception when others then null;
+  if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+    raise notice 'pg_cron no disponible: schedule ''support_view_auto_close'' salteado (prod ya lo tiene aplicado; este guard es para entornos locales/CI)';
+  else
+    begin
+      perform cron.unschedule('support_view_auto_close');
+    exception when others then null;
+    end;
+    perform cron.schedule('support_view_auto_close', '*/5 * * * *', $cron$
+      update public.support_view_sessions set ended_at = now()
+       where ended_at is null and expires_at <= now();
+    $cron$);
+  end if;
 end $$;
-select cron.schedule('support_view_auto_close', '*/5 * * * *', $cron$
-  update public.support_view_sessions set ended_at = now()
-   where ended_at is null and expires_at <= now();
-$cron$);
 
 -- P3.D (parcial): el titular impersonado consulta quién lo "vió como" (90 d)
 create or replace function public.support_view_sessions_about_me()

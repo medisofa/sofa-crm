@@ -412,9 +412,13 @@ end $$;
 
 -- Cron 22:00 UTC = 18:00 RD. Idempotente.
 do $$ begin
-  if exists (select 1 from cron.job where jobname = 'citas-recordatorio-24h') then
-    perform cron.unschedule('citas-recordatorio-24h');
+  if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+    raise notice 'pg_cron no disponible: schedule ''citas-recordatorio-24h'' salteado (prod ya lo tiene aplicado; este guard es para entornos locales/CI)';
+  else
+    if exists (select 1 from cron.job where jobname = 'citas-recordatorio-24h') then
+      perform cron.unschedule('citas-recordatorio-24h');
+    end if;
+    perform cron.schedule('citas-recordatorio-24h', '0 22 * * *',
+                          'select app.cita_recordatorios_hoy();');
   end if;
-  perform cron.schedule('citas-recordatorio-24h', '0 22 * * *',
-                        'select app.cita_recordatorios_hoy();');
 end $$;
