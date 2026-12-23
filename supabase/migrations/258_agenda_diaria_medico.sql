@@ -109,8 +109,12 @@ grant execute on function public.generate_doctor_agendas(date) to authenticated;
 
 -- 6. Programación: 22:00 UTC = 6:00 p. m. en RD (fecha UTC = fecha RD a esa hora) → agenda de mañana
 do $$ begin
-  if exists (select 1 from cron.job where jobname = 'sofa_agenda_medico') then perform cron.unschedule('sofa_agenda_medico'); end if;
-  perform cron.schedule('sofa_agenda_medico', '0 22 * * *', 'select public.generate_doctor_agendas(current_date + 1)');
+  if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+    raise notice 'pg_cron no disponible: schedule ''sofa_agenda_medico'' salteado (prod ya lo tiene aplicado; este guard es para entornos locales/CI)';
+  else
+    if exists (select 1 from cron.job where jobname = 'sofa_agenda_medico') then perform cron.unschedule('sofa_agenda_medico'); end if;
+    perform cron.schedule('sofa_agenda_medico', '0 22 * * *', 'select public.generate_doctor_agendas(current_date + 1)');
+  end if;
 end $$;
 
 -- 258b · (aplicado en producción como «agenda_diaria_medico_258b», mismo día)

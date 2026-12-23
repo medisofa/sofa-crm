@@ -75,9 +75,13 @@ revoke all on function app.refresh_demo_scenario(date) from public,anon,authenti
 do $$
 declare v_job bigint;
 begin
-  select jobid into v_job from cron.job where jobname='sofa_demo_refresco' limit 1;
-  if v_job is not null then perform cron.unschedule(v_job); end if;
-  perform cron.schedule('sofa_demo_refresco','15 8 * * *','select app.refresh_demo_scenario(current_date)');
+  if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+    raise notice 'pg_cron no disponible: schedule ''sofa_demo_refresco'' salteado (prod ya lo tiene aplicado; este guard es para entornos locales/CI)';
+  else
+    select jobid into v_job from cron.job where jobname='sofa_demo_refresco' limit 1;
+    if v_job is not null then perform cron.unschedule(v_job); end if;
+    perform cron.schedule('sofa_demo_refresco','15 8 * * *','select app.refresh_demo_scenario(current_date)');
+  end if;
 end
 $$;
 
