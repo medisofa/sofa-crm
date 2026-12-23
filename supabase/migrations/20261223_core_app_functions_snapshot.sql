@@ -1,3 +1,10 @@
+-- aplicada-primero: no aplica, snapshot informativo capturado con pg_get_functiondef
+--                   desde producción. Las 15 funciones ya están aplicadas allí; este
+--                   archivo las versiona por primera vez. El header incluye un
+--                   `raise exception` que impide ejecutarlo en limpio mientras no
+--                   estén resueltas sus dependencias faltantes (ver bloque siguiente).
+--                   Parte del PR 3 del roadmap de #346.
+--
 -- ============================================================================
 -- SNAPSHOT INFORMATIVO — NO EJECUTAR EN LIMPIO AÚN
 -- ============================================================================
