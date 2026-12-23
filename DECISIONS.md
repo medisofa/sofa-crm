@@ -79,6 +79,12 @@ Los identificadores ETAPA01-D1 y ETAPA01-D2 son propuestas de correspondencia co
   La transición debe preservar los permisos existentes.
 - Fuente: docs/coordination/backend/BACKEND_PENDING.md §7
 
+Hallazgo PR 3.2: role_code se usa bilingüe en las RLS. Español:
+'asistente', 'glosas', 'auditor'. Inglés: 'client', 'capturer',
+'billing', 'super_admin', 'admin'. Decisión D7 requiere migración
+coordinada de datos + funciones + código. Recomendación revisada:
+unificar en 'asistente' (menos riesgo) en lugar de 'assistant'.
+
 ## ADR-R-D1 · Cobertura de recuperación
 - Fecha propuesta: 2026-12-22
 - Estado: Pendiente

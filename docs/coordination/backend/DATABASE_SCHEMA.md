@@ -382,6 +382,10 @@ Generado: 2026-12-23 por Codex.
 | legacy | 0 |
 | **Total** | **257** |
 
+### Dependencias pendientes de versionar
+
+El PR 3.2 (#354) eleva de 13 a **14 tablas de public pendientes de versionar** para el CORE. La dependencia adicional es `public.clinical_settings`, consultada por `app.clinical_mode` y ya incluida en las 257 tablas de §2.3. Fuente: `supabase/migrations/20261223000001_core_app_dependencies_snapshot.sql`, líneas 31–40.
+
 ### Tablas candidatas a deprecación
 
 - `public.perf_func_backup` — comprobar si sigue siendo necesaria para revertir cambios de funciones.
