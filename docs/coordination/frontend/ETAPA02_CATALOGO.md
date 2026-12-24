@@ -1,0 +1,338 @@
+# ETAPA 02 · Inventario de relaciones públicas para #360
+
+Base `8a3c462` · 2026-12-24 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los dos snapshots del CORE abarcan 14 tablas. Las otras 243 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+
+| Evidencia de creación | Tablas |
+|---|---:|
+| Sin CREATE localizado | 215 |
+| CREATE en public | 28 |
+| Snapshot CORE | 14 |
+
+## Cómo leer el inventario
+
+Consulta de metadatos de solo lectura, sin filas de aplicación.
+
+```sql
+SELECT relkind, relname FROM pg_catalog.pg_class
+WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r','p','v','m')
+ORDER BY relkind, relname;
+```
+
+Se buscaron sentencias CREATE TABLE al inicio de línea en los archivos SQL de supabase/migrations, excluyendo comentarios. Se prioriza el snapshot del CORE y después el primer archivo por nombre que declara el esquema public. Los nombres sin esquema requieren verificar el search_path. Este cruce textual puede omitir SQL dinámico o renombrados y contar definiciones condicionales. No demuestra que se pueda reconstruir el esquema ni que las políticas estén completas.
+
+El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 81 tablas y 30 vistas. Un guion indica ausencia de referencia literal. También existen consumidores por RPC y consultas dinámicas.
+
+## Tablas
+
+| Tabla | Evidencia | Archivo en supabase/migrations | Referencia JS |
+|---|---|---|---|
+| `access_review_items` | Sin CREATE localizado | — | — |
+| `access_reviews` | Sin CREATE localizado | — | — |
+| `activities` | Sin CREATE localizado | — | `js/services/crm.js:60` |
+| `alerts` | Sin CREATE localizado | — | — |
+| `app_diagnostics_log` | CREATE en public | `20261031_app_diagnostics_log.sql` | `js/modules/diagnostics.js:26` |
+| `app_modules` | Sin CREATE localizado | — | — |
+| `app_settings` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/entrada-mfa.js:134` |
+| `appointments` | Sin CREATE localizado | — | `js/services/clinical-dashboard.js:37` |
+| `ars` | Sin CREATE localizado | — | `js/modules/senasa-certificados.js:57` |
+| `ars_contact_log` | CREATE en public | `20261113_ars_contacts_hospital_notes.sql` | — |
+| `ars_contacts` | CREATE en public | `20261113_ars_contacts_hospital_notes.sql` | — |
+| `ars_plans` | Sin CREATE localizado | — | `js/services/tariffs.js:43` |
+| `ars_submission_windows` | Sin CREATE localizado | — | — |
+| `assistant_scopes` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:215` |
+| `audit_log` | Sin CREATE localizado | — | `js/modules/diagnostics.js:67` |
+| `backup_drills` | Sin CREATE localizado | — | — |
+| `bank_movements` | Sin CREATE localizado | — | — |
+| `bank_statements` | Sin CREATE localizado | — | — |
+| `capturer_scopes` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:212` |
+| `care_modes` | Sin CREATE localizado | — | — |
+| `cash_closings` | Sin CREATE localizado | — | — |
+| `cie10_catalog` | Sin CREATE localizado | — | — |
+| `cie10_suggestion_rules` | Sin CREATE localizado | — | — |
+| `claim_audits` | Sin CREATE localizado | — | `js/services/claims.js:95` |
+| `claim_diagnoses` | Sin CREATE localizado | — | — |
+| `claim_dossier_exceptions` | Sin CREATE localizado | — | — |
+| `claim_dossier_snapshots` | Sin CREATE localizado | — | — |
+| `claim_duplicate_reviews` | Sin CREATE localizado | — | — |
+| `claim_locations` | Sin CREATE localizado | — | `js/services/claims.js:102` |
+| `claim_resubmissions` | Sin CREATE localizado | — | `js/services/claims.js:226` |
+| `claim_status_history` | Sin CREATE localizado | — | `js/services/claims.js:91` |
+| `claim_statuses` | Sin CREATE localizado | — | — |
+| `claim_transitions` | Sin CREATE localizado | — | `js/services/claims.js:103` |
+| `client_document_ars` | CREATE en public | `221_document_d_by_ars.sql` | `js/services/documents.js:143` |
+| `client_document_reviews` | CREATE en public | `219_client_document_review.sql` | `js/services/documents.js:124` |
+| `client_storage_limits` | Sin CREATE localizado | — | — |
+| `clinic_departments` | Sin CREATE localizado | — | — |
+| `clinical_access_log` | Sin CREATE localizado | — | — |
+| `clinical_access_requests` | CREATE en public | `20261028_gestion_usuarios_viewas_hc_temporal.sql` | — |
+| `clinical_addenda` | Sin CREATE localizado | — | — |
+| `clinical_attachments` | Sin CREATE localizado | — | — |
+| `clinical_consents` | Sin CREATE localizado | — | — |
+| `clinical_emergency_access` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | — |
+| `clinical_import_batches` | Sin CREATE localizado | — | — |
+| `clinical_notes` | Sin CREATE localizado | — | — |
+| `clinical_orders` | Sin CREATE localizado | — | — |
+| `clinical_settings` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | — |
+| `clinical_summaries` | Sin CREATE localizado | — | — |
+| `clinical_templates` | Sin CREATE localizado | — | — |
+| `collection_actions` | Sin CREATE localizado | — | — |
+| `collection_letter_templates` | Sin CREATE localizado | — | — |
+| `commercial_documents` | Sin CREATE localizado | — | `js/services/crm.js:75` |
+| `contacts` | Sin CREATE localizado | — | `js/services/crm.js:100` |
+| `data_resets` | Sin CREATE localizado | — | — |
+| `document_requirements` | Sin CREATE localizado | — | `js/services/submissions.js:127` |
+| `document_rules` | Sin CREATE localizado | — | `js/services/dossier.js:54` |
+| `document_templates` | Sin CREATE localizado | — | — |
+| `document_types` | Sin CREATE localizado | — | `js/services/dossier.js:48` |
+| `documents` | Sin CREATE localizado | — | `js/services/documents.js:111` |
+| `dossier_params` | Sin CREATE localizado | — | — |
+| `dq_basic_checks` | Sin CREATE localizado | — | — |
+| `dq_capture_error_reasons` | Sin CREATE localizado | — | — |
+| `dq_nss_formats` | Sin CREATE localizado | — | — |
+| `dq_rules` | Sin CREATE localizado | — | — |
+| `ecf_client_steps` | Sin CREATE localizado | — | — |
+| `ecf_followup_log` | Sin CREATE localizado | — | — |
+| `ecf_providers` | Sin CREATE localizado | — | — |
+| `email_log` | Sin CREATE localizado | — | — |
+| `email_preferences` | Sin CREATE localizado | — | — |
+| `email_queue` | Sin CREATE localizado | — | — |
+| `email_settings` | Sin CREATE localizado | — | — |
+| `email_templates` | Sin CREATE localizado | — | — |
+| `email_topics` | Sin CREATE localizado | — | — |
+| `export_log` | Sin CREATE localizado | — | — |
+| `fee_rules` | Sin CREATE localizado | — | — |
+| `folio_counters` | Sin CREATE localizado | — | — |
+| `global_patients` | Sin CREATE localizado | — | — |
+| `glosa_appeals` | Sin CREATE localizado | — | `js/services/finance.js:40` |
+| `glosa_cause_catalog` | CREATE en public | `20261115_glosa_ai_analyze.sql` | — |
+| `glosa_conciliation_acts` | Sin CREATE localizado | — | `js/services/finance.js:149` |
+| `glosa_items` | Sin CREATE localizado | — | `js/services/claims.js:116` |
+| `glosa_letter_templates` | Sin CREATE localizado | — | — |
+| `glosa_reasons` | Sin CREATE localizado | — | `js/services/finance.js:155` |
+| `glosa_reconsiderations` | Sin CREATE localizado | — | — |
+| `glosa_response_templates` | Sin CREATE localizado | — | — |
+| `glosa_root_actions` | Sin CREATE localizado | — | — |
+| `glosa_status_history` | Sin CREATE localizado | — | `js/services/finance.js:41` |
+| `glosa_support_requirements` | Sin CREATE localizado | — | — |
+| `glosas` | Sin CREATE localizado | — | — |
+| `golive_clients` | Sin CREATE localizado | — | — |
+| `golive_load_batches` | Sin CREATE localizado | — | — |
+| `golive_load_rows` | Sin CREATE localizado | — | — |
+| `golive_log` | Sin CREATE localizado | — | — |
+| `golive_step_defs` | Sin CREATE localizado | — | — |
+| `golive_steps` | Sin CREATE localizado | — | — |
+| `growth_targets` | Sin CREATE localizado | — | `js/services/bi.js:103` |
+| `habilitation_case_inspection_forms` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
+| `habilitation_case_services` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
+| `habilitation_cases` | Sin CREATE localizado | — | `js/services/habilitation.js:39` |
+| `habilitation_fees` | Sin CREATE localizado | — | — |
+| `habilitation_followup_log` | Sin CREATE localizado | — | — |
+| `habilitation_inspection_form_services` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
+| `habilitation_inspection_forms` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | `js/modules/habilitation-case.js:775` |
+| `habilitation_items` | Sin CREATE localizado | — | `js/services/habilitation.js:36` |
+| `habilitation_requirements` | Sin CREATE localizado | — | `js/services/habilitation.js:50` |
+| `habilitation_service_families` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
+| `habilitation_services_catalog` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
+| `health_centers` | Sin CREATE localizado | — | `js/modules/centros.js:22` |
+| `holidays` | Sin CREATE localizado | — | — |
+| `hospital_report_lines` | Sin CREATE localizado | — | — |
+| `hospital_report_log` | CREATE en public | `20261114_hospital_report_log.sql` | — |
+| `hospital_reports` | Sin CREATE localizado | — | — |
+| `hospital_stays` | CREATE en public | `264_hospital_episodios.sql` | — |
+| `inbox_absences` | Sin CREATE localizado | — | — |
+| `inbox_assignments` | Sin CREATE localizado | — | — |
+| `inbox_daily_close` | Sin CREATE localizado | — | — |
+| `inbox_params` | Sin CREATE localizado | — | — |
+| `intake_service_defs` | Sin CREATE localizado | — | — |
+| `intel_entities` | Sin CREATE localizado | — | `js/services/intel.js:44` |
+| `intel_entity_notes` | Sin CREATE localizado | — | `js/services/intel.js:42` |
+| `intel_guides` | Sin CREATE localizado | — | `js/services/intel.js:93` |
+| `intel_ideas` | Sin CREATE localizado | — | `js/services/intel.js:54` |
+| `intel_items` | Sin CREATE localizado | — | `js/services/intel.js:26` |
+| `intel_runs` | Sin CREATE localizado | — | `js/services/intel.js:70` |
+| `intel_sources` | Sin CREATE localizado | — | `js/services/intel.js:64` |
+| `lead_users` | Sin CREATE localizado | — | — |
+| `leads` | Sin CREATE localizado | — | `js/services/crm.js:40` |
+| `leak_diagnostics` | Sin CREATE localizado | — | `js/services/crm.js:49` |
+| `leak_proposals` | Sin CREATE localizado | — | — |
+| `legal_audit_reviews` | Sin CREATE localizado | — | — |
+| `legal_audit_settings` | Sin CREATE localizado | — | — |
+| `line_document_checks` | Sin CREATE localizado | — | `js/services/dossier.js:32` |
+| `marketing_activities` | CREATE en public | `20261114_mercadeo.sql` | — |
+| `marketing_materials` | CREATE en public | `20261114_mercadeo.sql` | — |
+| `message_queue` | Sin CREATE localizado | — | `js/services/iter18.js:38` |
+| `module_usage` | Sin CREATE localizado | — | — |
+| `notifications` | Sin CREATE localizado | — | — |
+| `office_reception_claims` | Sin CREATE localizado | — | `js/services/office-receptions.js:19` |
+| `office_reception_lines` | Sin CREATE localizado | — | — |
+| `office_receptions` | Sin CREATE localizado | — | `js/services/office-receptions.js:11` |
+| `onboarding_followup_log` | Sin CREATE localizado | — | — |
+| `onboarding_items` | Sin CREATE localizado | — | — |
+| `onboarding_reviews` | Sin CREATE localizado | — | — |
+| `opportunities` | Sin CREATE localizado | — | `js/services/crm.js:18` |
+| `organization_plans` | Sin CREATE localizado | — | — |
+| `organization_users` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/usuarios.js:203` |
+| `organizations` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/usuarios.js:95` |
+| `patient_access_log` | Sin CREATE localizado | — | — |
+| `patient_global_links` | Sin CREATE localizado | — | — |
+| `patient_identity_changes` | Sin CREATE localizado | — | — |
+| `patient_notice_settings` | Sin CREATE localizado | — | — |
+| `patient_payments` | CREATE en public | `20261030_pagos_privados_e_insumos.sql` | — |
+| `patient_portal_access` | Sin CREATE localizado | — | — |
+| `patient_portal_links` | Sin CREATE localizado | — | — |
+| `patient_portal_requests` | Sin CREATE localizado | — | — |
+| `patients` | Sin CREATE localizado | — | `js/services/iter18.js:34` |
+| `payment_allocations` | Sin CREATE localizado | — | `js/services/finance.js:78` |
+| `payment_import_formats` | Sin CREATE localizado | — | — |
+| `payment_line_allocations` | Sin CREATE localizado | — | `js/services/claims.js:113` |
+| `payment_remittance_applications` | Sin CREATE localizado | — | — |
+| `payment_remittance_lines` | Sin CREATE localizado | — | — |
+| `payment_remittances` | Sin CREATE localizado | — | — |
+| `payments` | Sin CREATE localizado | — | `js/services/finance.js:76` |
+| `perf_func_backup` | Sin CREATE localizado | — | — |
+| `perf_metrics` | Sin CREATE localizado | — | — |
+| `perf_params` | Sin CREATE localizado | — | — |
+| `perf_policy_backup` | Sin CREATE localizado | — | — |
+| `perf_size_log` | Sin CREATE localizado | — | — |
+| `perf_throttle` | Sin CREATE localizado | — | — |
+| `period_archives` | Sin CREATE localizado | — | — |
+| `plan_feature_defs` | Sin CREATE localizado | — | — |
+| `plan_features` | Sin CREATE localizado | — | — |
+| `plan_limit_defs` | Sin CREATE localizado | — | — |
+| `plan_limits` | Sin CREATE localizado | — | — |
+| `plan_milestones` | Sin CREATE localizado | — | `js/services/admin.js:47` |
+| `plans` | Sin CREATE localizado | — | — |
+| `private_charges` | Sin CREATE localizado | — | `js/services/consultorio.js:54` |
+| `private_tariffs` | Sin CREATE localizado | — | `js/services/consultorio.js:71` |
+| `procedure_codes` | Sin CREATE localizado | — | `js/services/catalog.js:16` |
+| `procedures` | Sin CREATE localizado | — | `js/modules/insumos.js:96` |
+| `profiles` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/historial-acciones.js:53` |
+| `provider_ars_code_events` | Sin CREATE localizado | — | — |
+| `provider_ars_codes` | Sin CREATE localizado | — | `js/services/clients.js:62` |
+| `provider_blocks` | CREATE en public | `244_agenda_centros.sql` | — |
+| `provider_calendar_feeds` | CREATE en public | `260_calendario_medico.sql` | — |
+| `provider_centers` | Sin CREATE localizado | — | — |
+| `provider_contracts` | Sin CREATE localizado | — | — |
+| `provider_message_settings` | Sin CREATE localizado | — | — |
+| `provider_schedules` | CREATE en public | `244_agenda_centros.sql` | — |
+| `providers` | Sin CREATE localizado | — | `js/modules/provider360.js:17` |
+| `quarterly_reports` | Sin CREATE localizado | — | — |
+| `reception_items` | Sin CREATE localizado | — | `js/services/claims.js:132` |
+| `reception_scopes` | CREATE en public | `244_agenda_centros.sql` | — |
+| `receptions` | Sin CREATE localizado | — | `js/services/claims.js:121` |
+| `reconciliations` | Sin CREATE localizado | — | — |
+| `referral_partners` | Sin CREATE localizado | — | `js/services/crm.js:106` |
+| `role_capabilities` | Sin CREATE localizado | — | — |
+| `role_menu` | Sin CREATE localizado | — | — |
+| `role_menu_versions` | Sin CREATE localizado | — | — |
+| `role_modules` | Sin CREATE localizado | — | — |
+| `roles` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/usuarios.js:96` |
+| `rpc_idempotency` | CREATE en public | `20261205_etapa1_idempotency_and_sign_immutability.sql` | — |
+| `senasa_certificate_authorizations` | Sin CREATE localizado | — | — |
+| `senasa_certificate_invoices` | Sin CREATE localizado | — | — |
+| `senasa_payment_certificates` | Sin CREATE localizado | — | `js/modules/senasa-certificados.js:238` |
+| `service_contracts` | Sin CREATE localizado | — | — |
+| `service_installments` | Sin CREATE localizado | — | — |
+| `service_lines` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:191` |
+| `service_request_ars` | Sin CREATE localizado | — | — |
+| `service_request_events` | Sin CREATE localizado | — | — |
+| `service_request_services` | Sin CREATE localizado | — | — |
+| `service_requests` | Sin CREATE localizado | — | — |
+| `service_types` | Sin CREATE localizado | — | `js/services/dossier.js:51` |
+| `simon_requests` | CREATE en public | `20261207_etapa3_fase_b_dx_review_and_simon.sql` | — |
+| `sofa_fees` | Sin CREATE localizado | — | `js/services/bi.js:88` |
+| `sofa_invoice_payments` | Sin CREATE localizado | — | `js/services/finance.js:100` |
+| `sofa_invoices` | Sin CREATE localizado | — | `js/services/finance.js:104` |
+| `sofa_service_case_events` | Sin CREATE localizado | — | — |
+| `sofa_service_cases` | Sin CREATE localizado | — | — |
+| `sofa_services` | Sin CREATE localizado | — | `js/modules/servicios-sofa.js:63` |
+| `specialties` | CREATE en public | `262_hc_nutricion_especialidades.sql` | `js/services/especialidades.js:12` |
+| `specialty_care_modes` | Sin CREATE localizado | — | — |
+| `staff_client_access` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | — |
+| `staff_time_entries` | Sin CREATE localizado | — | — |
+| `submission_status_history` | Sin CREATE localizado | — | `js/services/submissions.js:81` |
+| `submission_statuses` | Sin CREATE localizado | — | — |
+| `submission_transitions` | Sin CREATE localizado | — | `js/services/submissions.js:78` |
+| `submissions` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:186` |
+| `subscription_events` | Sin CREATE localizado | — | — |
+| `subscription_export_requests` | Sin CREATE localizado | — | — |
+| `subscription_invoice_lines` | Sin CREATE localizado | — | — |
+| `subscription_invoices` | Sin CREATE localizado | — | — |
+| `subscription_params` | Sin CREATE localizado | — | — |
+| `subscription_payments` | Sin CREATE localizado | — | — |
+| `subscription_volume_discounts` | Sin CREATE localizado | — | — |
+| `subscriptions` | Sin CREATE localizado | — | — |
+| `success_cases` | Sin CREATE localizado | — | — |
+| `supplies` | Sin CREATE localizado | — | — |
+| `supply_dispatches` | Sin CREATE localizado | — | — |
+| `supply_movements` | CREATE en public | `20261030_pagos_privados_e_insumos.sql` | — |
+| `supply_usage` | Sin CREATE localizado | — | — |
+| `support_view_sessions` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/services/admin.js:126` |
+| `tariff_discrepancies` | Sin CREATE localizado | — | `js/services/claims.js:98` |
+| `tariff_import_log` | Sin CREATE localizado | — | — |
+| `tariff_renewal_reminders` | Sin CREATE localizado | — | — |
+| `tariff_versions` | Sin CREATE localizado | — | — |
+| `tariffs` | Sin CREATE localizado | — | `js/modules/capture-identifiers.js:29` |
+| `tasks` | Sin CREATE localizado | — | `js/services/tasks.js:27` |
+| `trusted_devices` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | — |
+| `user_access_repair_audit` | Sin CREATE localizado | — | — |
+| `user_access_revocation_audit` | CREATE en public | `20261029_revocacion_accesos_seleccionados.sql` | — |
+| `user_admin_log` | Sin CREATE localizado | — | — |
+| `user_connection_days` | CREATE en public | `276_horas_por_usuario.sql` | — |
+| `user_onboarding` | Sin CREATE localizado | — | — |
+| `user_requests` | Sin CREATE localizado | — | — |
+| `user_training_progress` | Sin CREATE localizado | — | `js/modules/autoentrenamiento.js:184` |
+| `validation_runs` | Sin CREATE localizado | — | — |
+
+## Vistas
+
+| Vista | Referencia JS |
+|---|---|
+| `sofa_demo_client_organizations` | — |
+| `sofa_real_client_organizations` | `js/services/bi.js:63` |
+| `sofa_real_financial_summary` | — |
+| `v_claim_dossier` | `js/services/dossier.js:18` |
+| `v_claim_dossier_semaforo` | — |
+| `v_claim_milestones` | — |
+| `v_claims` | `js/services/claims.js:134` |
+| `v_client_360` | `js/services/clients.js:17` |
+| `v_collection_days` | — |
+| `v_contract_tariffs` | `js/services/claims.js:152` |
+| `v_ecf_readiness` | `js/services/claims.js:265` |
+| `v_encounter_family` | `js/services/consultorio.js:284` |
+| `v_encounter_feed` | `js/services/consultorio.js:141` |
+| `v_fee_summary` | `js/services/bi.js:99` |
+| `v_financial_events` | — |
+| `v_glosa_pareto` | `js/services/finance.js:34` |
+| `v_glosa_template_stats` | `js/services/finance.js:150` |
+| `v_glosas` | `js/services/finance.js:21` |
+| `v_growth_monthly` | — |
+| `v_growth_monthly_real` | — |
+| `v_habilitation_case_forms` | `js/services/habilitation.js:83` |
+| `v_habilitation_case_services` | `js/services/habilitation.js:74` |
+| `v_habilitation_cases` | `js/services/habilitation.js:25` |
+| `v_habilitation_services_catalog` | `js/services/habilitation.js:71` |
+| `v_intel_entities` | `js/services/intel.js:34` |
+| `v_intel_items` | `js/services/intel.js:11` |
+| `v_line_checklist` | `js/services/submissions.js:99` |
+| `v_mrr` | — |
+| `v_mrr_real` | — |
+| `v_opportunities` | `js/services/crm.js:17` |
+| `v_payments` | `js/services/finance.js:58` |
+| `v_pipeline` | — |
+| `v_referral_stats` | `js/services/crm.js:105` |
+| `v_service_catalog` | `js/services/claims.js:37` |
+| `v_service_contracts` | `js/services/finance.js:121` |
+| `v_service_mix` | — |
+| `v_sofa_invoices` | `js/services/finance.js:85` |
+| `v_staff` | `js/services/crm.js:114` |
+| `v_stage_times` | — |
+| `v_stage_times_real` | — |
+| `v_submission_balance` | — |
+| `v_submission_checklist` | — |
+| `v_submissions` | `js/modules/documents.js:23` |
+| `v_tariff_gaps` | `js/services/tariffs.js:21` |
+| `v_tariffs_current` | `js/services/tariffs.js:9` |
+| `v_tasks` | `js/services/tasks.js:15` |
