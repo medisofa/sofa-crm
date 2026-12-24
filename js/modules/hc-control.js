@@ -27,13 +27,27 @@ export async function render(root) {
     if (r) vmsg.replaceChildren(note(r.ok ? `Bitácora íntegra: ${r.rows} registros verificados.` : `ALERTA: la bitácora fue alterada a partir del registro ${r.first_bad_id}. Avise de inmediato.`, r.ok ? 'ok' : 'error'));
   });
   top.replaceChildren(h('div', { class: 'i18-bar' }, h('label', { for: 'hcc-org' }, 'Consultorio', sel), verify), vmsg);
-  sel.addEventListener('change', draw);
+  let revision = 0;
+  sel.addEventListener('change', () => draw());
   await draw();
 
-  async function draw() {
+  async function draw(saved = false) {
     const org = sel.value;
-    const st = await guarded(body, () => rpc('clinical_status', { p_org: org }));
-    if (!st) return;
+    // También distingue dos visitas al mismo consultorio tras cambiar de selección.
+    const current = ++revision;
+    body.replaceChildren(note('Cargando…'));
+    let st;
+    try {
+      st = await rpc('clinical_status', { p_org: org });
+    } catch (e) {
+      if (current === revision) body.replaceChildren(note(e.message, 'error'));
+      return;
+    }
+    if (current !== revision) return;
+    if (!st) {
+      body.replaceChildren(note('No se pudo obtener el estado del consultorio.', 'error'));
+      return;
+    }
     const mode = h('select', { id: 'hcc-mode' }, Object.entries(MODE).map(([k, v]) => h('option', { value: k, selected: st.mode === k }, v)));
     const mfa = h('input', { id: 'hcc-mfa', type: 'checkbox', checked: st.require_mfa });
     const ack = h('textarea', { id: 'hcc-ack', rows: '3', maxlength: '1000', style: 'width:100%', placeholder: 'Ej.: Revisado por Lic. ____, abogado de salud, el __/__/2026; memo de consentimiento y conservación v1.' });
@@ -44,8 +58,12 @@ export async function render(root) {
     const save = h('button', { class: 'i18-btn', type: 'button' }, 'Guardar');
     save.addEventListener('click', async () => {
       if (mode.value === 'activa' && !await confirmDialog('Activar modo real', 'Modo ACTIVA: el consultorio podrá registrar pacientes reales. Confirme que la revisión legal está hecha.', 'Confirmar y guardar', true)) return;
+      if (current !== revision) return;
       save.disabled = true;
-      try { await rpc('clinical_set_mode', { p_org: org, p_mode: mode.value, p_require_mfa: mfa.checked, p_legal_ack: ack.value || null }); await draw(); body.prepend(note('Guardado.', 'ok')); }
+      try {
+        await rpc('clinical_set_mode', { p_org: org, p_mode: mode.value, p_require_mfa: mfa.checked, p_legal_ack: ack.value || null });
+        if (current === revision) await draw(true);
+      }
       catch (e) { msg.replaceChildren(note(e.message, 'error')); save.disabled = false; }
     });
     const logBox = h('div', { 'aria-live': 'polite' });
@@ -62,6 +80,7 @@ export async function render(root) {
       ackWrap, h('div', { class: 'i18-actions' }, save, showLog), msg),
       note('Recomendación: deje «Prueba» hasta que un abogado de salud revise el consentimiento, la conservación y la seguridad. En prueba, use solo pacientes ficticios.'),
       logBox, st.mode !== 'desactivada' ? accessSection(org) : null, importSection(org, st.mode));
+    if (saved) body.prepend(note('Guardado.', 'ok'));
   }
 
   // 2.? · Acceso temporal a la historia clínica: el Super Admin pide, el médico aprueba o rechaza,

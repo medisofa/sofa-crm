@@ -34,6 +34,7 @@ try {
       async rpc(name, args) {
         window.calls.push({ name, args });
         switch (name) {
+          case 'clinical_set_mode': return { data: true };
           case 'clinical_status':
             return { data: { mode: args.p_org === 'a' ? 'prueba' : 'desactivada', require_mfa: true } };
           case 'clinical_import_authors': return { data: { authors: [], batches: [] } };
@@ -68,6 +69,51 @@ try {
   assert.equal(await page.getByText(/Solicitud enviada/).count(), 0);
   assert.deepEqual(await page.evaluate(() => window.calls.filter(c => c.args.p_org === 'b')),
     [{ name: 'clinical_status', args: { p_org: 'b' } }]);
+  // Retener una respuesta local hasta que ya se haya pintado el siguiente consultorio.
+  async function deferNext(name) {
+    await page.evaluate(target => {
+      const original = window.mockDB.rpc;
+      window.mockDB.rpc = async (method, args) => {
+        if (method !== target) return original(method, args);
+        window.mockDB.rpc = original;
+        const response = await original(method, args);
+        return new Promise(resolve => {
+          window.releaseQA = fail => resolve(fail ? { error: { message: 'Error anterior QA' } } : response);
+        });
+      };
+    }, name);
+  }
+  async function release(fail) {
+    await page.evaluate(async flag => {
+      window.releaseQA(flag);
+      delete window.releaseQA;
+      await new Promise(requestAnimationFrame);
+    }, fail);
+  }
+  for (const fail of [false, true]) {
+    await deferNext('clinical_status');
+    await page.selectOption('#hcc-org', 'a');
+    await page.waitForFunction(() => !!window.releaseQA);
+    await page.selectOption('#hcc-org', 'b');
+    await page.locator('#hcc-mode').waitFor();
+    await release(fail);
+    assert.equal(await page.locator('#hcc-mode').inputValue(), 'desactivada');
+    assert.equal(await ask.count(), 0);
+    assert.equal(await page.getByText('Error anterior QA').count(), 0);
+  }
+  await page.selectOption('#hcc-org', 'a');
+  await ask.waitFor();
+  await deferNext('clinical_set_mode');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.waitForFunction(() => !!window.releaseQA);
+  await page.selectOption('#hcc-org', 'b');
+  await page.locator('#hcc-access').waitFor({ state: 'detached' });
+  await release(false);
+  assert.equal(await page.getByText('Guardado.', { exact: true }).count(), 0);
+  assert.equal(await page.locator('#hcc-mode').inputValue(), 'desactivada');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.getByText('Guardado.', { exact: true }).waitFor();
+  assert.equal(await page.locator('#hcc-mode').inputValue(), 'desactivada');
   assert.deepEqual(errors, []);
   console.log('PASS: motivo, duración, consultorio y modo clínico desactivado');
 } finally {
