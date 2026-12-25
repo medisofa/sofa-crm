@@ -1,14 +1,21 @@
 # ETAPA 02 · Inventario de relaciones públicas para #360
 
-Catálogo del 2026-12-24 · Migraciones de `origin/main` en `4e3693e` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+Catálogo del 2026-12-24 · Migraciones de `origin/main` en `467e83e` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
 
-El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358 y #362 abarcan 15 tablas. Las otras 242 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365 y #366 abarcan 25 tablas. Las otras 232 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
 
 | Evidencia de creación | Tablas |
 |---|---:|
-| Sin CREATE localizado | 214 |
+| Sin CREATE localizado | 204 |
 | CREATE en public | 28 |
-| Snapshot CORE | 15 |
+| Snapshot CORE | 25 |
+
+## Cambios de los pasos 10.1 y 10.2
+
+- [#365](https://github.com/medisofa/sofa-crm/pull/365) incorpora las definiciones de ARS y planes que referencia patients, además de los catálogos de estados y ubicaciones.
+- [#366](https://github.com/medisofa/sofa-crm/pull/366) incorpora centros, códigos de procedimiento, procedimientos, prestadores y tarifas.
+
+Estas diez tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 204 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
 
 ## Cómo leer el inventario
 
@@ -36,10 +43,10 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `app_modules` | Sin CREATE localizado | — | — |
 | `app_settings` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/entrada-mfa.js:134` |
 | `appointments` | Sin CREATE localizado | — | `js/services/clinical-dashboard.js:37` |
-| `ars` | Sin CREATE localizado | — | `js/modules/senasa-certificados.js:57` |
+| `ars` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | `js/modules/senasa-certificados.js:57` |
 | `ars_contact_log` | CREATE en public | `20261113_ars_contacts_hospital_notes.sql` | — |
 | `ars_contacts` | CREATE en public | `20261113_ars_contacts_hospital_notes.sql` | — |
-| `ars_plans` | Sin CREATE localizado | — | `js/services/tariffs.js:43` |
+| `ars_plans` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | `js/services/tariffs.js:43` |
 | `ars_submission_windows` | Sin CREATE localizado | — | — |
 | `assistant_scopes` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:215` |
 | `audit_log` | Sin CREATE localizado | — | `js/modules/diagnostics.js:67` |
@@ -56,10 +63,10 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `claim_dossier_exceptions` | Sin CREATE localizado | — | — |
 | `claim_dossier_snapshots` | Sin CREATE localizado | — | — |
 | `claim_duplicate_reviews` | Sin CREATE localizado | — | — |
-| `claim_locations` | Sin CREATE localizado | — | `js/services/claims.js:102` |
+| `claim_locations` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | `js/services/claims.js:102` |
 | `claim_resubmissions` | Sin CREATE localizado | — | `js/services/claims.js:226` |
 | `claim_status_history` | Sin CREATE localizado | — | `js/services/claims.js:91` |
-| `claim_statuses` | Sin CREATE localizado | — | — |
+| `claim_statuses` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | — |
 | `claim_transitions` | Sin CREATE localizado | — | `js/services/claims.js:103` |
 | `client_document_ars` | CREATE en public | `221_document_d_by_ars.sql` | `js/services/documents.js:143` |
 | `client_document_reviews` | CREATE en public | `219_client_document_review.sql` | `js/services/documents.js:124` |
@@ -135,7 +142,7 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `habilitation_requirements` | Sin CREATE localizado | — | `js/services/habilitation.js:50` |
 | `habilitation_service_families` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
 | `habilitation_services_catalog` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
-| `health_centers` | Sin CREATE localizado | — | `js/modules/centros.js:22` |
+| `health_centers` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/centros.js:22` |
 | `holidays` | Sin CREATE localizado | — | — |
 | `hospital_report_lines` | Sin CREATE localizado | — | — |
 | `hospital_report_log` | CREATE en public | `20261114_hospital_report_log.sql` | — |
@@ -206,8 +213,8 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `plans` | Sin CREATE localizado | — | — |
 | `private_charges` | Sin CREATE localizado | — | `js/services/consultorio.js:54` |
 | `private_tariffs` | Sin CREATE localizado | — | `js/services/consultorio.js:71` |
-| `procedure_codes` | Sin CREATE localizado | — | `js/services/catalog.js:16` |
-| `procedures` | Sin CREATE localizado | — | `js/modules/insumos.js:96` |
+| `procedure_codes` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/services/catalog.js:16` |
+| `procedures` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/insumos.js:96` |
 | `profiles` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/historial-acciones.js:53` |
 | `provider_ars_code_events` | Sin CREATE localizado | — | — |
 | `provider_ars_codes` | Sin CREATE localizado | — | `js/services/clients.js:62` |
@@ -217,7 +224,7 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `provider_contracts` | Sin CREATE localizado | — | — |
 | `provider_message_settings` | Sin CREATE localizado | — | — |
 | `provider_schedules` | CREATE en public | `244_agenda_centros.sql` | — |
-| `providers` | Sin CREATE localizado | — | `js/modules/provider360.js:17` |
+| `providers` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/provider360.js:17` |
 | `quarterly_reports` | Sin CREATE localizado | — | — |
 | `reception_items` | Sin CREATE localizado | — | `js/services/claims.js:132` |
 | `reception_scopes` | CREATE en public | `244_agenda_centros.sql` | — |
@@ -253,7 +260,7 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `staff_client_access` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | — |
 | `staff_time_entries` | Sin CREATE localizado | — | — |
 | `submission_status_history` | Sin CREATE localizado | — | `js/services/submissions.js:81` |
-| `submission_statuses` | Sin CREATE localizado | — | — |
+| `submission_statuses` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | — |
 | `submission_transitions` | Sin CREATE localizado | — | `js/services/submissions.js:78` |
 | `submissions` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:186` |
 | `subscription_events` | Sin CREATE localizado | — | — |
@@ -274,7 +281,7 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `tariff_import_log` | Sin CREATE localizado | — | — |
 | `tariff_renewal_reminders` | Sin CREATE localizado | — | — |
 | `tariff_versions` | Sin CREATE localizado | — | — |
-| `tariffs` | Sin CREATE localizado | — | `js/modules/capture-identifiers.js:29` |
+| `tariffs` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/capture-identifiers.js:29` |
 | `tasks` | Sin CREATE localizado | — | `js/services/tasks.js:27` |
 | `trusted_devices` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | — |
 | `user_access_repair_audit` | Sin CREATE localizado | — | — |
