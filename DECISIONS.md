@@ -161,3 +161,20 @@ unificar en 'asistente' (menos riesgo) en lugar de 'assistant'.
 - Consecuencias: La autorización permite preparar cuentas desechables.
   El aplazamiento mantiene pendientes las pruebas integrales.
 - Fuente: docs/coordination/backend/ADDENDUM_ETAPA01.md §6
+
+## ADR-AGENDA-01 · Activar la navegación unificada
+- Fecha propuesta: 2026-12-25
+- Estado: Pendiente
+- Contexto: #352 añade navegación opcional entre Agenda, Semana, Recepción y Flujo de pacientes.
+  La constante AGENDA_WORKSPACE_ENABLED sigue en false. La publicación del código y la activación son decisiones separadas.
+- Opciones consideradas: Conservar la navegación clásica / activar en una entrega posterior aprobada por Gustavo.
+- Decisión: Se propone mantener false hasta validar los criterios siguientes y obtener la autorización de Gustavo.
+- Consecuencias: La navegación clásica continúa disponible. Una activación posterior requiere un PR con cambio de versión.
+  Para revertir, restaurar false, incrementar la versión del frontend y comprobar que el menú clásico funciona tras renovar la caché.
+- Fuente: revisión de Claude en #352, js/utils/agenda-navigation.js y AGENDA_CONTRACT.md §10.
+
+### Criterios de activación propuestos
+1. Ejecutar npm test con los permisos y rutas de los 11 roles. Confirmar que se respetan las exclusiones del menú configurado.
+2. Con datos sintéticos, verificar ambos modos en móvil y escritorio, la selección compartida y su limpieza al cambiar de identidad o consultorio.
+3. Validar Día, Semana, Recepción y Flujo de pacientes con los servicios disponibles en el entorno de prueba. Distinguir las RPC propuestas de las existentes.
+4. Conciliar la versión con #361, comprobar la actualización del service worker y documentar la autorización de Gustavo en el PR de activación.
