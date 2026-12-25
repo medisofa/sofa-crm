@@ -1,22 +1,24 @@
 # ETAPA 02 · Inventario de relaciones públicas para #360
 
-Catálogo del 2026-12-24 · Migraciones de `origin/main` en `e60da95` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+Catálogo del 2026-12-24 · Migraciones de `origin/main` en `f1e8fc5` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
 
-El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366 y #368 abarcan 33 tablas. Las otras 224 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366, #368, #369, #370 y #371 abarcan 48 tablas. Las otras 209 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
 
 | Evidencia de creación | Tablas |
 |---|---:|
-| Sin CREATE localizado | 199 |
-| CREATE en public | 25 |
-| Snapshot CORE | 33 |
+| Sin CREATE localizado | 185 |
+| CREATE en public | 24 |
+| Snapshot CORE | 48 |
 
-## Cambios de los pasos 10.1, 10.2 y 10.2b
+## Cambios de los pasos 10 y 11
 
 - [#365](https://github.com/medisofa/sofa-crm/pull/365) incorpora las definiciones de ARS y planes que referencia patients, además de los catálogos de estados y ubicaciones.
 - [#366](https://github.com/medisofa/sofa-crm/pull/366) incorpora centros, códigos de procedimiento, procedimientos, prestadores y tarifas.
 - [#368](https://github.com/medisofa/sofa-crm/pull/368) incorpora ocho tablas de prestadores. Tres ya tenían definiciones históricas. Se conservan como referencia `244_agenda_centros.sql` para provider_blocks y provider_schedules y `260_calendario_medico.sql` para provider_calendar_feeds.
+- [#369](https://github.com/medisofa/sofa-crm/pull/369) añade cuatro tablas de tarifas, [#370](https://github.com/medisofa/sofa-crm/pull/370) cinco de documentos y [#371](https://github.com/medisofa/sofa-crm/pull/371) seis de recepciones.
+- [#372](https://github.com/medisofa/sofa-crm/pull/372) registra funciones de validación sin añadir tablas.
 
-Estas dieciocho tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 199 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
+Estas tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 185 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
 
 ## Cómo leer el inventario
 
@@ -90,11 +92,11 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `commercial_documents` | Sin CREATE localizado | — | `js/services/crm.js:75` |
 | `contacts` | Sin CREATE localizado | — | `js/services/crm.js:100` |
 | `data_resets` | Sin CREATE localizado | — | — |
-| `document_requirements` | Sin CREATE localizado | — | `js/services/submissions.js:127` |
-| `document_rules` | Sin CREATE localizado | — | `js/services/dossier.js:54` |
-| `document_templates` | Sin CREATE localizado | — | — |
-| `document_types` | Sin CREATE localizado | — | `js/services/dossier.js:48` |
-| `documents` | Sin CREATE localizado | — | `js/services/documents.js:111` |
+| `document_requirements` | Snapshot CORE | `20270101000000_core_domain_documents_snapshot.sql` | `js/services/submissions.js:127` |
+| `document_rules` | Snapshot CORE | `20270101000000_core_domain_documents_snapshot.sql` | `js/services/dossier.js:54` |
+| `document_templates` | Snapshot CORE | `20270101000000_core_domain_documents_snapshot.sql` | — |
+| `document_types` | Snapshot CORE | `20270101000000_core_domain_documents_snapshot.sql` | `js/services/dossier.js:48` |
+| `documents` | Snapshot CORE | `20270101000000_core_domain_documents_snapshot.sql` | `js/services/documents.js:111` |
 | `dossier_params` | Sin CREATE localizado | — | — |
 | `dq_basic_checks` | Sin CREATE localizado | — | — |
 | `dq_capture_error_reasons` | Sin CREATE localizado | — | — |
@@ -173,9 +175,9 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `message_queue` | Sin CREATE localizado | — | `js/services/iter18.js:38` |
 | `module_usage` | Sin CREATE localizado | — | — |
 | `notifications` | Sin CREATE localizado | — | — |
-| `office_reception_claims` | Sin CREATE localizado | — | `js/services/office-receptions.js:19` |
-| `office_reception_lines` | Sin CREATE localizado | — | — |
-| `office_receptions` | Sin CREATE localizado | — | `js/services/office-receptions.js:11` |
+| `office_reception_claims` | Snapshot CORE | `20270102000000_core_domain_receptions_snapshot.sql` | `js/services/office-receptions.js:19` |
+| `office_reception_lines` | Snapshot CORE | `20270102000000_core_domain_receptions_snapshot.sql` | — |
+| `office_receptions` | Snapshot CORE | `20270102000000_core_domain_receptions_snapshot.sql` | `js/services/office-receptions.js:11` |
 | `onboarding_followup_log` | Sin CREATE localizado | — | — |
 | `onboarding_items` | Sin CREATE localizado | — | — |
 | `onboarding_reviews` | Sin CREATE localizado | — | — |
@@ -227,9 +229,9 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `provider_schedules` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
 | `providers` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/provider360.js:17` |
 | `quarterly_reports` | Sin CREATE localizado | — | — |
-| `reception_items` | Sin CREATE localizado | — | `js/services/claims.js:132` |
-| `reception_scopes` | CREATE en public | `244_agenda_centros.sql` | — |
-| `receptions` | Sin CREATE localizado | — | `js/services/claims.js:121` |
+| `reception_items` | Snapshot CORE | `20270102000000_core_domain_receptions_snapshot.sql` | `js/services/claims.js:132` |
+| `reception_scopes` | Snapshot CORE | `20270102000000_core_domain_receptions_snapshot.sql` | — |
+| `receptions` | Snapshot CORE | `20270102000000_core_domain_receptions_snapshot.sql` | `js/services/claims.js:121` |
 | `reconciliations` | Sin CREATE localizado | — | — |
 | `referral_partners` | Sin CREATE localizado | — | `js/services/crm.js:106` |
 | `role_capabilities` | Sin CREATE localizado | — | — |
@@ -278,10 +280,10 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `supply_movements` | CREATE en public | `20261030_pagos_privados_e_insumos.sql` | — |
 | `supply_usage` | Sin CREATE localizado | — | — |
 | `support_view_sessions` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/services/admin.js:126` |
-| `tariff_discrepancies` | Sin CREATE localizado | — | `js/services/claims.js:98` |
-| `tariff_import_log` | Sin CREATE localizado | — | — |
-| `tariff_renewal_reminders` | Sin CREATE localizado | — | — |
-| `tariff_versions` | Sin CREATE localizado | — | — |
+| `tariff_discrepancies` | Snapshot CORE | `20261231000000_core_domain_tariff_satellites_snapshot.sql` | `js/services/claims.js:98` |
+| `tariff_import_log` | Snapshot CORE | `20261231000000_core_domain_tariff_satellites_snapshot.sql` | — |
+| `tariff_renewal_reminders` | Snapshot CORE | `20261231000000_core_domain_tariff_satellites_snapshot.sql` | — |
+| `tariff_versions` | Snapshot CORE | `20261231000000_core_domain_tariff_satellites_snapshot.sql` | — |
 | `tariffs` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/capture-identifiers.js:29` |
 | `tasks` | Sin CREATE localizado | — | `js/services/tasks.js:27` |
 | `trusted_devices` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | — |
