@@ -1,21 +1,22 @@
 # ETAPA 02 · Inventario de relaciones públicas para #360
 
-Catálogo del 2026-12-24 · Migraciones de `origin/main` en `467e83e` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+Catálogo del 2026-12-24 · Migraciones de `origin/main` en `e60da95` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
 
-El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365 y #366 abarcan 25 tablas. Las otras 232 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366 y #368 abarcan 33 tablas. Las otras 224 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
 
 | Evidencia de creación | Tablas |
 |---|---:|
-| Sin CREATE localizado | 204 |
-| CREATE en public | 28 |
-| Snapshot CORE | 25 |
+| Sin CREATE localizado | 199 |
+| CREATE en public | 25 |
+| Snapshot CORE | 33 |
 
-## Cambios de los pasos 10.1 y 10.2
+## Cambios de los pasos 10.1, 10.2 y 10.2b
 
 - [#365](https://github.com/medisofa/sofa-crm/pull/365) incorpora las definiciones de ARS y planes que referencia patients, además de los catálogos de estados y ubicaciones.
 - [#366](https://github.com/medisofa/sofa-crm/pull/366) incorpora centros, códigos de procedimiento, procedimientos, prestadores y tarifas.
+- [#368](https://github.com/medisofa/sofa-crm/pull/368) incorpora ocho tablas de prestadores. Tres ya tenían definiciones históricas. Se conservan como referencia `244_agenda_centros.sql` para provider_blocks y provider_schedules y `260_calendario_medico.sql` para provider_calendar_feeds.
 
-Estas diez tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 204 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
+Estas dieciocho tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 199 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
 
 ## Cómo leer el inventario
 
@@ -216,14 +217,14 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `procedure_codes` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/services/catalog.js:16` |
 | `procedures` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/insumos.js:96` |
 | `profiles` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/historial-acciones.js:53` |
-| `provider_ars_code_events` | Sin CREATE localizado | — | — |
-| `provider_ars_codes` | Sin CREATE localizado | — | `js/services/clients.js:62` |
-| `provider_blocks` | CREATE en public | `244_agenda_centros.sql` | — |
-| `provider_calendar_feeds` | CREATE en public | `260_calendario_medico.sql` | — |
-| `provider_centers` | Sin CREATE localizado | — | — |
-| `provider_contracts` | Sin CREATE localizado | — | — |
-| `provider_message_settings` | Sin CREATE localizado | — | — |
-| `provider_schedules` | CREATE en public | `244_agenda_centros.sql` | — |
+| `provider_ars_code_events` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
+| `provider_ars_codes` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | `js/services/clients.js:62` |
+| `provider_blocks` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
+| `provider_calendar_feeds` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
+| `provider_centers` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
+| `provider_contracts` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
+| `provider_message_settings` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
+| `provider_schedules` | Snapshot CORE | `20261230000000_core_domain_provider_satellites_snapshot.sql` | — |
 | `providers` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/provider360.js:17` |
 | `quarterly_reports` | Sin CREATE localizado | — | — |
 | `reception_items` | Sin CREATE localizado | — | `js/services/claims.js:132` |
