@@ -1,14 +1,14 @@
 # ETAPA 02 · Inventario de relaciones públicas para #360
 
-Base `8a3c462` · 2026-12-24 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+Catálogo del 2026-12-24 · Migraciones de `origin/main` en `4e3693e` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
 
-El catálogo contiene **257 tablas y 46 vistas** en `public`. Los dos snapshots del CORE abarcan 14 tablas. Las otras 243 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358 y #362 abarcan 15 tablas. Las otras 242 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
 
 | Evidencia de creación | Tablas |
 |---|---:|
-| Sin CREATE localizado | 215 |
+| Sin CREATE localizado | 214 |
 | CREATE en public | 28 |
-| Snapshot CORE | 14 |
+| Snapshot CORE | 15 |
 
 ## Cómo leer el inventario
 
@@ -183,7 +183,7 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `patient_portal_access` | Sin CREATE localizado | — | — |
 | `patient_portal_links` | Sin CREATE localizado | — | — |
 | `patient_portal_requests` | Sin CREATE localizado | — | — |
-| `patients` | Sin CREATE localizado | — | `js/services/iter18.js:34` |
+| `patients` | Snapshot CORE | `20261225000000_core_clinical_complete_snapshot.sql` | `js/services/iter18.js:34` |
 | `payment_allocations` | Sin CREATE localizado | — | `js/services/finance.js:78` |
 | `payment_import_formats` | Sin CREATE localizado | — | — |
 | `payment_line_allocations` | Sin CREATE localizado | — | `js/services/claims.js:113` |

@@ -1,10 +1,10 @@
 # ETAPA 02 · Contrato de interfaz para el paso 8.1
 
-Base `8a3c462` · 2026-12-24 · [#360](https://github.com/medisofa/sofa-crm/issues/360)
+Contrato contrastado con `origin/main` en `4e3693e` · 2026-12-25 · [#360](https://github.com/medisofa/sofa-crm/issues/360)
 
 ## Dependencias que debe conservar el paso 8.1
 
-La interfaz lista pacientes mediante una consulta directa a `public.patients`. La búsqueda usa una RPC distinta. El [inventario del catálogo](ETAPA02_CATALOGO.md) confirma la tabla en el catálogo y no localiza su CREATE TABLE en las migraciones revisadas. Los snapshots de #358 sí incluyen `clinical_settings` y `clinical_emergency_access`.
+La interfaz lista pacientes mediante una consulta directa a `public.patients`. La búsqueda usa una RPC distinta. El [inventario del catálogo](ETAPA02_CATALOGO.md) recoge la definición incorporada por [#362](https://github.com/medisofa/sofa-crm/pull/362) en `20261225000000_core_clinical_complete_snapshot.sql`. Se verificaron las siete columnas que usa el listado, incluidos los filtros de organización y actividad. El snapshot de #358 incluye `clinical_settings` y `clinical_emergency_access`.
 
 | Flujo | Consumidor | Contrato observado |
 |---|---|---|
