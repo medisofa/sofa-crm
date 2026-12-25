@@ -1,24 +1,25 @@
 # ETAPA 02 · Inventario de relaciones públicas para #360
 
-Catálogo del 2026-12-24 · Migraciones de `origin/main` en `f1e8fc5` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+Catálogo del 2026-12-24 · Migraciones de `origin/main` en `2ca5b57` · 2026-12-25 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
 
-El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366, #368, #369, #370 y #371 abarcan 48 tablas. Las otras 209 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366, #368, #369, #370, #371, #373, #375 y #376 abarcan 66 tablas. Las otras 191 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
 
 | Evidencia de creación | Tablas |
 |---|---:|
-| Sin CREATE localizado | 185 |
+| Sin CREATE localizado | 167 |
 | CREATE en public | 24 |
-| Snapshot CORE | 48 |
+| Snapshot CORE | 66 |
 
-## Cambios de los pasos 10 y 11
+## Cambios de los pasos 10 a 12
 
 - [#365](https://github.com/medisofa/sofa-crm/pull/365) incorpora las definiciones de ARS y planes que referencia patients, además de los catálogos de estados y ubicaciones.
 - [#366](https://github.com/medisofa/sofa-crm/pull/366) incorpora centros, códigos de procedimiento, procedimientos, prestadores y tarifas.
 - [#368](https://github.com/medisofa/sofa-crm/pull/368) incorpora ocho tablas de prestadores. Tres ya tenían definiciones históricas. Se conservan como referencia `244_agenda_centros.sql` para provider_blocks y provider_schedules y `260_calendario_medico.sql` para provider_calendar_feeds.
 - [#369](https://github.com/medisofa/sofa-crm/pull/369) añade cuatro tablas de tarifas, [#370](https://github.com/medisofa/sofa-crm/pull/370) cinco de documentos y [#371](https://github.com/medisofa/sofa-crm/pull/371) seis de recepciones.
 - [#372](https://github.com/medisofa/sofa-crm/pull/372) registra funciones de validación sin añadir tablas.
+- [#373](https://github.com/medisofa/sofa-crm/pull/373) registra seis tablas de planes, [#375](https://github.com/medisofa/sofa-crm/pull/375) ocho de suscripciones y [#376](https://github.com/medisofa/sofa-crm/pull/376) cuatro de asignación de planes, honorarios y facturación.
 
-Estas tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 185 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
+Estas tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 167 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
 
 ## Cómo leer el inventario
 
@@ -182,7 +183,7 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `onboarding_items` | Sin CREATE localizado | — | — |
 | `onboarding_reviews` | Sin CREATE localizado | — | — |
 | `opportunities` | Sin CREATE localizado | — | `js/services/crm.js:18` |
-| `organization_plans` | Sin CREATE localizado | — | — |
+| `organization_plans` | Snapshot CORE | `20270106000000_core_domain_sofa_invoicing_snapshot.sql` | — |
 | `organization_users` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/usuarios.js:203` |
 | `organizations` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/usuarios.js:95` |
 | `patient_access_log` | Sin CREATE localizado | — | — |
@@ -208,12 +209,12 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `perf_size_log` | Sin CREATE localizado | — | — |
 | `perf_throttle` | Sin CREATE localizado | — | — |
 | `period_archives` | Sin CREATE localizado | — | — |
-| `plan_feature_defs` | Sin CREATE localizado | — | — |
-| `plan_features` | Sin CREATE localizado | — | — |
-| `plan_limit_defs` | Sin CREATE localizado | — | — |
-| `plan_limits` | Sin CREATE localizado | — | — |
-| `plan_milestones` | Sin CREATE localizado | — | `js/services/admin.js:47` |
-| `plans` | Sin CREATE localizado | — | — |
+| `plan_feature_defs` | Snapshot CORE | `20270104000000_core_domain_plans_snapshot.sql` | — |
+| `plan_features` | Snapshot CORE | `20270104000000_core_domain_plans_snapshot.sql` | — |
+| `plan_limit_defs` | Snapshot CORE | `20270104000000_core_domain_plans_snapshot.sql` | — |
+| `plan_limits` | Snapshot CORE | `20270104000000_core_domain_plans_snapshot.sql` | — |
+| `plan_milestones` | Snapshot CORE | `20270104000000_core_domain_plans_snapshot.sql` | `js/services/admin.js:47` |
+| `plans` | Snapshot CORE | `20270104000000_core_domain_plans_snapshot.sql` | — |
 | `private_charges` | Sin CREATE localizado | — | `js/services/consultorio.js:54` |
 | `private_tariffs` | Sin CREATE localizado | — | `js/services/consultorio.js:71` |
 | `procedure_codes` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/services/catalog.js:16` |
@@ -252,9 +253,9 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `service_requests` | Sin CREATE localizado | — | — |
 | `service_types` | Sin CREATE localizado | — | `js/services/dossier.js:51` |
 | `simon_requests` | CREATE en public | `20261207_etapa3_fase_b_dx_review_and_simon.sql` | — |
-| `sofa_fees` | Sin CREATE localizado | — | `js/services/bi.js:88` |
-| `sofa_invoice_payments` | Sin CREATE localizado | — | `js/services/finance.js:100` |
-| `sofa_invoices` | Sin CREATE localizado | — | `js/services/finance.js:104` |
+| `sofa_fees` | Snapshot CORE | `20270106000000_core_domain_sofa_invoicing_snapshot.sql` | `js/services/bi.js:88` |
+| `sofa_invoice_payments` | Snapshot CORE | `20270106000000_core_domain_sofa_invoicing_snapshot.sql` | `js/services/finance.js:100` |
+| `sofa_invoices` | Snapshot CORE | `20270106000000_core_domain_sofa_invoicing_snapshot.sql` | `js/services/finance.js:104` |
 | `sofa_service_case_events` | Sin CREATE localizado | — | — |
 | `sofa_service_cases` | Sin CREATE localizado | — | — |
 | `sofa_services` | Sin CREATE localizado | — | `js/modules/servicios-sofa.js:63` |
@@ -266,14 +267,14 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `submission_statuses` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | — |
 | `submission_transitions` | Sin CREATE localizado | — | `js/services/submissions.js:78` |
 | `submissions` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:186` |
-| `subscription_events` | Sin CREATE localizado | — | — |
-| `subscription_export_requests` | Sin CREATE localizado | — | — |
-| `subscription_invoice_lines` | Sin CREATE localizado | — | — |
-| `subscription_invoices` | Sin CREATE localizado | — | — |
-| `subscription_params` | Sin CREATE localizado | — | — |
-| `subscription_payments` | Sin CREATE localizado | — | — |
-| `subscription_volume_discounts` | Sin CREATE localizado | — | — |
-| `subscriptions` | Sin CREATE localizado | — | — |
+| `subscription_events` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
+| `subscription_export_requests` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
+| `subscription_invoice_lines` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
+| `subscription_invoices` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
+| `subscription_params` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
+| `subscription_payments` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
+| `subscription_volume_discounts` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
+| `subscriptions` | Snapshot CORE | `20270105000000_core_domain_subscriptions_snapshot.sql` | — |
 | `success_cases` | Sin CREATE localizado | — | — |
 | `supplies` | Sin CREATE localizado | — | — |
 | `supply_dispatches` | Sin CREATE localizado | — | — |

@@ -46,11 +46,16 @@ export async function render(root, ctx = {}) {
   const staff = ['super_admin', 'admin'].includes(ctx.role);
   let org = staff ? null : (ctx.membership?.organization_id || null);
 
-  async function load() {
+  async function load(confirmation) {
     detail.replaceChildren();
+    out.replaceChildren();
     if (staff && !org) { box.replaceChildren(note('Elija un cliente para ver su suscripción.')); return; }
-    const d = await guarded(box, () => rpc('my_subscription', { p_org: org }));
-    if (!d) return;
+    // Cada consulta conserva su propio aviso de carga y error, incluso si llega tarde.
+    const pending = h('div');
+    box.replaceChildren(pending);
+    const d = await guarded(pending, () => rpc('my_subscription', { p_org: org }));
+    if (!box.contains(pending) || !d) return;
+    if (confirmation) out.replaceChildren(note(confirmation, 'ok'));
     const s = d.subscription;
     if (!s) {
       box.replaceChildren(note('Su cuenta todavía no tiene una suscripción. Escriba a SOFA para iniciar la prueba o contratar su plan.', 'warn'), ...(d.alerts || []).map((a) => note(a, 'warn')), finePrint(d));
@@ -94,7 +99,7 @@ export async function render(root, ctx = {}) {
       const undo = h('button', { class: 'i18-btn i18-sec', type: 'button' }, 'Anular la cancelación');
       undo.addEventListener('click', async () => {
         undo.disabled = true; msg.replaceChildren();
-        try { await rpc('sub_cancel_undo', { p_org: org }); await load(); } catch (e) { msg.replaceChildren(note(friendlyError(e), 'error')); undo.disabled = false; }
+        try { await rpc('sub_cancel_undo', { p_org: org }); if (box.contains(undo)) await load(); } catch (e) { msg.replaceChildren(note(friendlyError(e), 'error')); undo.disabled = false; }
       });
       return h('section', { class: 'i18-card' }, h('h3', {}, 'Cancelación pedida'), h('p', {}, `Su suscripción termina el ${fmtDate(s.cancel_effective_on)} y sus datos se conservan hasta el ${fmtDate(s.retention_until)}.`), undo, msg);
     }
@@ -103,7 +108,10 @@ export async function render(root, ctx = {}) {
     go.addEventListener('click', async () => {
       if (!window.confirm('La suscripción terminará el último día de este mes. SOFA preparará la exportación completa de sus datos y los conservará 90 días. ¿Desea continuar?')) return;
       go.disabled = true; msg.replaceChildren();
-      try { const r = await rpc('sub_cancel_request', { p_org: org, p_note: why.value || null }); await load(); out.replaceChildren(note(r.message, 'ok')); }
+      try {
+        const r = await rpc('sub_cancel_request', { p_org: org, p_note: why.value || null });
+        if (box.contains(go)) await load(r.message);
+      }
       catch (e) { msg.replaceChildren(note(friendlyError(e), 'error')); go.disabled = false; }
     });
     return h('details', { class: 'i18-card' }, h('summary', {}, 'Cancelar la suscripción'),
@@ -112,8 +120,11 @@ export async function render(root, ctx = {}) {
   }
 
   async function open(id) {
-    const d = await guarded(detail, () => rpc('sub_invoice_detail', { p_invoice: id }));
-    if (!d) return;
+    // Cada consulta conserva su propio aviso de carga y error, incluso si llega tarde.
+    const pending = h('div');
+    detail.replaceChildren(pending);
+    const d = await guarded(pending, () => rpc('sub_invoice_detail', { p_invoice: id }));
+    if (!detail.contains(pending) || !d) return;
     const bar = h('div', { class: 'i18-actions' });
     const pr = h('button', { class: 'i18-btn i18-sec', type: 'button' }, 'Imprimir'); pr.addEventListener('click', () => window.print());
     bar.append(pr);
