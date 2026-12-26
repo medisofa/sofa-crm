@@ -190,7 +190,7 @@ CREATE INDEX IF NOT EXISTS contacts_org_idx ON public.contacts USING btree (orga
 CREATE INDEX IF NOT EXISTS contacts_provider_idx ON public.contacts USING btree (provider_id);
 ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY contacts_clinica_propio ON public.contacts AS PERMISSIVE FOR ALL TO PUBLIC
+CREATE POLICY contacts_clinica_propio ON public.contacts AS PERMISSIVE FOR ALL TO authenticated
   USING (((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id))))))
   WITH CHECK (((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id))))));
 CREATE POLICY contacts_delete ON public.contacts FOR DELETE TO authenticated
@@ -522,7 +522,7 @@ CREATE INDEX IF NOT EXISTS idx_marketing_activities_operator ON public.marketing
 CREATE INDEX IF NOT EXISTS idx_marketing_activities_org ON public.marketing_activities USING btree (organization_id) WHERE (organization_id IS NOT NULL);
 ALTER TABLE public.marketing_activities ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY marketing_activities_rw ON public.marketing_activities AS PERMISSIVE FOR ALL TO PUBLIC
+CREATE POLICY marketing_activities_rw ON public.marketing_activities AS PERMISSIVE FOR ALL TO authenticated
   USING (app.is_staff(ARRAY['super_admin'::text, 'admin'::text, 'operations'::text]))
   WITH CHECK (app.is_staff(ARRAY['super_admin'::text, 'admin'::text, 'operations'::text]));
 
@@ -551,7 +551,7 @@ CREATE TABLE IF NOT EXISTS public.marketing_materials (
 CREATE INDEX IF NOT EXISTS idx_marketing_materials_status ON public.marketing_materials USING btree (status, due_date);
 ALTER TABLE public.marketing_materials ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY marketing_materials_rw ON public.marketing_materials AS PERMISSIVE FOR ALL TO PUBLIC
+CREATE POLICY marketing_materials_rw ON public.marketing_materials AS PERMISSIVE FOR ALL TO authenticated
   USING (app.is_staff(ARRAY['super_admin'::text, 'admin'::text, 'operations'::text]))
   WITH CHECK (app.is_staff(ARRAY['super_admin'::text, 'admin'::text, 'operations'::text]));
 

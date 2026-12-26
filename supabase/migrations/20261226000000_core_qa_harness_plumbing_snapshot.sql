@@ -325,7 +325,7 @@ $function$;
 --
 -- En prod:
 --   app._test_uid(), _test_visible_org_ids_sql(), _test_branch2():
---     GRANT EXECUTE TO PUBLIC    -- ver hallazgo [REVISIÓN]
+--     GRANT EXECUTE TO authenticated    -- ver hallazgo [REVISIÓN]
 --     GRANT EXECUTE TO postgres
 --
 --   app.qa_patch(regprocedure, text, text):

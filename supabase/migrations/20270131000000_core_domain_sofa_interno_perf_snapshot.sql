@@ -25,7 +25,7 @@
 --    + origin 3-enum (cliente/sofa/renegociacion) + UNIQUE (folio)
 -- D. sofa_service_case_events IDENTITY bigint from/to status tracking
 --    + visible bool (soft hide) append-only
--- E. simon_requests policies TO PUBLIC (no authenticated) con guard interno
+-- E. simon_requests policies TO authenticated (no authenticated) con guard interno
 --    4 policies + clinica_propio permissive ALL CRUD con doble check
 -- F. simon_requests status 5-enum (pendiente_envio/enviado/aprobado/
 --    rechazado/anulado) + PARTIAL IDX appointment WHERE NOT NULL
@@ -186,7 +186,7 @@ COMMENT ON TABLE public.leak_proposals IS '[rls: DEFINER-only] Propuestas de har
 
 
 -- ============================================================================
--- 5. simon_requests - 4 policies TO PUBLIC con guard interno
+-- 5. simon_requests - 4 policies TO authenticated con guard interno
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.simon_requests (
   id                 uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -228,13 +228,13 @@ CREATE INDEX IF NOT EXISTS ix_simon_requests_appointment ON public.simon_request
 CREATE INDEX IF NOT EXISTS ix_simon_requests_org_status ON public.simon_requests USING btree (organization_id, status, created_at DESC);
 ALTER TABLE public.simon_requests ENABLE ROW LEVEL SECURITY;
 
--- Policies TO PUBLIC con guard interno (revisar en Pfinal)
-CREATE POLICY simon_requests_clinica_propio ON public.simon_requests AS PERMISSIVE FOR ALL TO PUBLIC
+-- Policies TO authenticated con guard interno (revisar en Pfinal)
+CREATE POLICY simon_requests_clinica_propio ON public.simon_requests AS PERMISSIVE FOR ALL TO authenticated
   USING (((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id))))))
   WITH CHECK (((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id))))));
-CREATE POLICY simon_requests_insert ON public.simon_requests AS PERMISSIVE FOR INSERT TO PUBLIC WITH CHECK (((organization_id IN ( SELECT app.visible_org_ids() AS visible_org_ids)) AND app.is_staff(ARRAY['owner'::text, 'medico'::text, 'admin'::text, 'facturacion'::text, 'codificador'::text])));
-CREATE POLICY simon_requests_select ON public.simon_requests AS PERMISSIVE FOR SELECT TO PUBLIC USING ((organization_id IN ( SELECT app.visible_org_ids() AS visible_org_ids)));
-CREATE POLICY simon_requests_update ON public.simon_requests AS PERMISSIVE FOR UPDATE TO PUBLIC
+CREATE POLICY simon_requests_insert ON public.simon_requests AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((organization_id IN ( SELECT app.visible_org_ids() AS visible_org_ids)) AND app.is_staff(ARRAY['owner'::text, 'medico'::text, 'admin'::text, 'facturacion'::text, 'codificador'::text])));
+CREATE POLICY simon_requests_select ON public.simon_requests AS PERMISSIVE FOR SELECT TO authenticated USING ((organization_id IN ( SELECT app.visible_org_ids() AS visible_org_ids)));
+CREATE POLICY simon_requests_update ON public.simon_requests AS PERMISSIVE FOR UPDATE TO authenticated
   USING (((organization_id IN ( SELECT app.visible_org_ids() AS visible_org_ids)) AND app.is_staff(ARRAY['owner'::text, 'admin'::text, 'facturacion'::text, 'codificador'::text])))
   WITH CHECK (((organization_id IN ( SELECT app.visible_org_ids() AS visible_org_ids)) AND app.is_staff(ARRAY['owner'::text, 'admin'::text, 'facturacion'::text, 'codificador'::text])));
 
@@ -329,6 +329,6 @@ COMMENT ON TABLE public.perf_policy_backup IS '[rls: DEFINER-only] Herramientas 
 -- 94 tablas versionadas en PRs 23-28, todos encadenados bajo "Termina los
 -- pendientes". Pendiente de Pfinal: remover guards inertes, seeds minimos,
 -- validar supabase db reset ejecuta limpio, hardening _test_*, revisar
--- GENERATED STORED diff_amount/diff_pct, revisar policies TO PUBLIC con
+-- GENERATED STORED diff_amount/diff_pct, revisar policies TO authenticated con
 -- guard interno (simon_requests y rpc_idempotency).
 -- =============================================================================

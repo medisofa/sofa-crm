@@ -122,7 +122,7 @@
 -- J. message_queue 2 policies con split por kind
 --
 --    - message_queue_clinica_propio ALL: visibilidad por provider
---    - message_queue_select SELECT TO PUBLIC: split por kind:
+--    - message_queue_select SELECT TO authenticated: split por kind:
 --        - kinds operativos (cita/control/cobro/reprogramar/agenda):
 --          consultorio_access + capturer_can('whatsapp')
 --        - kind resumen_semanal: can_orgs con 7 roles (super_admin,
@@ -348,7 +348,7 @@ COMMENT ON TABLE public.message_queue IS '18-C: cola de mensajes (resumen semana
 CREATE POLICY message_queue_clinica_propio ON public.message_queue FOR ALL TO authenticated
   USING ((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id)))))
   WITH CHECK ((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id)))));
-CREATE POLICY message_queue_select ON public.message_queue FOR SELECT TO PUBLIC
+CREATE POLICY message_queue_select ON public.message_queue FOR SELECT TO authenticated
   USING (((kind = ANY (ARRAY['recordatorio_cita'::text, 'seguimiento_cita'::text, 'control_pendiente'::text, 'reprogramar_cita'::text, 'cobro_pendiente'::text, 'agenda_medico'::text])) AND app.consultorio_access(provider_id, false) AND app.capturer_can(provider_id, 'whatsapp'::text)) OR ((kind = 'resumen_semanal'::text) AND (organization_id IN ( SELECT app.can_orgs(ARRAY['super_admin'::text, 'admin'::text, 'client'::text, 'assistant'::text, 'operations'::text, 'glosas'::text, 'auditor'::text]) AS can_orgs))));
 
 

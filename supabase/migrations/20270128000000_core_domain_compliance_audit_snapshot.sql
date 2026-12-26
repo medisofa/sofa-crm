@@ -523,10 +523,10 @@ ALTER TABLE public.rpc_idempotency ENABLE ROW LEVEL SECURITY;
 COMMENT ON TABLE public.rpc_idempotency IS 'Registro de claves de idempotencia por RPC. Se adopta por RPC gradualmente desde app.ensure_idempotent.';
 
 -- DENY-ALL policies (PATRON NUEVO): escritura solo desde DEFINER
-CREATE POLICY rpc_idempotency_no_delete ON public.rpc_idempotency AS PERMISSIVE FOR DELETE TO PUBLIC USING (false);
-CREATE POLICY rpc_idempotency_no_insert ON public.rpc_idempotency AS PERMISSIVE FOR INSERT TO PUBLIC WITH CHECK (false);
-CREATE POLICY rpc_idempotency_no_update ON public.rpc_idempotency AS PERMISSIVE FOR UPDATE TO PUBLIC USING (false) WITH CHECK (false);
-CREATE POLICY rpc_idempotency_read ON public.rpc_idempotency AS PERMISSIVE FOR SELECT TO PUBLIC
+CREATE POLICY rpc_idempotency_no_delete ON public.rpc_idempotency AS PERMISSIVE FOR DELETE TO authenticated USING (false);
+CREATE POLICY rpc_idempotency_no_insert ON public.rpc_idempotency AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (false);
+CREATE POLICY rpc_idempotency_no_update ON public.rpc_idempotency AS PERMISSIVE FOR UPDATE TO authenticated USING (false) WITH CHECK (false);
+CREATE POLICY rpc_idempotency_read ON public.rpc_idempotency AS PERMISSIVE FOR SELECT TO authenticated
   USING (((staff_user = ( SELECT auth.uid() AS uid)) OR ((organization_id IS NOT NULL) AND (app.role_for_org(organization_id) IS NOT NULL)) OR app.is_staff(ARRAY['super_admin'::text, 'admin'::text])));
 
 
