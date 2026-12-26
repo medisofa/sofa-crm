@@ -19,12 +19,12 @@ const suites = [
 const browser = ['claims-filters', 'claims-search', 'tariff-price-editor', 'tariff-workspace'];
 if (integrated) {
   browser.push('stage03-patients', 'stage03-claims', 'hospital-support', 'hospital-workflow',
-    'mi-habilitacion', 'claims-lot', 'claim-authorization', 'tariff-import', 'agenda-respuestas');
+    'mi-habilitacion', 'claims-lot', 'claim-authorization', 'tariff-import', 'submission-invoice', 'submission-quality', 'reconciliation-workspace', 'agenda-respuestas');
 }
 for (const name of browser) suites.push([name, 'tests/browser/' + name + '.mjs']);
 
 const missing = suites.map(([, file]) => file);
-if (integrated) missing.push('scripts/qa-stage03.mjs', 'tests/stage03.test.mjs');
+if (integrated) missing.push('scripts/check-stage02.mjs', 'tests/stage02-inventory.test.mjs', 'scripts/qa-stage03.mjs', 'tests/stage03.test.mjs');
 const report = {
   profile: integrated ? 'integrated' : 'base',
   node: process.version,

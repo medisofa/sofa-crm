@@ -18,8 +18,8 @@ El perfil integrado requiere además los siguientes cambios en el árbol local. 
 | PR | Referencia ensayada | Cobertura adicional |
 |---|---|---|
 | #367 | 13c75c2 | Importación de tarifas |
-| #379 | e0392ad | Lotes y autorizaciones de reclamaciones, inventario |
-| #391 | 76f4756 | Datos sintéticos, Pacientes, reclamaciones, Hospitalización y Mi habilitación |
+| #379 | e0392ad | Lotes, autorizaciones, factura, calidad de radicación e inventario |
+| #391 | c470dd5 | Datos sintéticos, Pacientes, reclamaciones, Hospitalización y Mi habilitación |
 | #394 | 3a3a011 | Respuestas tardías de Agenda |
 
 Si se integra #352, conservar su lógica de carga y trasladar la prueba de #394 según el comentario en la descripción de ese PR.
@@ -30,6 +30,28 @@ La salida estándar es JSON. La salida de diagnóstico va a stderr. Cada proceso
 
 Un resultado positivo no valida la restauración de #360, las políticas de servidor, los permisos de cuentas reales ni un despliegue. Para ese trabajo siguen pendientes el entorno aislado, la carga de datos sintéticos en él y la ejecución de CI con Claude.
 
-## Ensayo sobre 66e0166 (#395)
+## Repetir el ensayo de #398 sin fusionar ramas
 
-Pasaron 18 procesos en el perfil básico y 29 en una copia temporal con los cuatro PR indicados. En una copia sin los PR, el perfil integrado detectó cinco archivos ausentes. Estos recuentos corresponden a procesos, no a casos individuales.
+Con Git, tar, Node 24 y Playwright instalados, ejecutar desde la rama de #396.
+
+```bash
+node scripts/replay-stage04.mjs > /tmp/sofa-ensayo.json
+```
+
+El comando requiere el historial de 70ab235 y de los cuatro commits de la tabla, incluidos sus ancestros comunes. Si aún faltan objetos, en un clon completo de medisofa/sofa-crm se pueden obtener las referencias con el comando siguiente mientras esos commits sigan en el historial de los PR.
+
+```bash
+git fetch origin main refs/pull/367/head refs/pull/379/head refs/pull/391/head refs/pull/394/head
+```
+
+El ejecutor verifica que los commits estén disponibles, extrae la base con git archive, aplica los cuatro diffs en un directorio temporal, copia el ejecutor de esta rama y borra la copia al terminar. No cambia la rama de trabajo, el índice ni los PR. La ejecución está fijada al corte indicado y no acredita cambios posteriores en main. El informe identifica la base y los cuatro commits completos.
+
+El perfil integrado incluye además conciliación. No combina #352 con #394 porque ambos cambian la carga de Agenda. No se usaron datos reales ni se ejecutó SQL.
+
+## Resultados al corte 70ab235
+
+- 19 procesos básicos en la rama de #396, incluidas pruebas del propio ejecutor.
+- 32 procesos integrados en la copia con los cuatro PR. Se ejecutaron la verificación de imports, 15 archivos de Node y 16 escenarios de navegador. Las pruebas del propio ejecutor pertenecen al perfil básico de esta rama.
+- Se comprobaron por separado un fallo inducido con código 7, la continuación después del fallo, la detección de archivos ausentes y el rechazo de opciones desconocidas.
+
+El perfil integrado usa datos locales y respuestas simuladas. El resultado no confirma las reglas RLS, una restauración de Supabase ni una ejecución del perfil en GitHub Actions.
