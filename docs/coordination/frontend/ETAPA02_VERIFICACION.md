@@ -1,14 +1,14 @@
 # ETAPA 02 · Verificación de cierre del 26 de diciembre de 2026
 
-Base `93640a2` (#382). [#360](https://github.com/medisofa/sofa-crm/issues/360) sigue abierto. El trabajo de interfaz se puede revisar por separado. No hay evidencia de una reconstrucción limpia del backend.
+Base `f848d2a` (#389). [#360](https://github.com/medisofa/sofa-crm/issues/360) sigue abierto. El trabajo de interfaz se puede revisar por separado. No hay evidencia de una reconstrucción limpia del backend.
 
 ## Criterios de #360
 
 | Criterio | Evidencia | Estado |
 |---|---|---|
 | Funciones de app | El catálogo de solo lectura contiene 618 nombres distintos. El análisis textual de las migraciones localizó 310 de ellos. | 308 nombres pendientes de contraste. |
-| Tablas de public | 257 tablas y 46 vistas. Los snapshots declaran 96 tablas distintas. Otras 23 tienen CREATE localizado en otros archivos. | 138 sin declaración localizada. |
-| Retirada de bloqueos de ejecución | 24 de 24 snapshots contienen un bloque inicial DO con RAISE EXCEPTION. | Pendiente de backend. |
+| Tablas de public | 257 tablas y 46 vistas. Los snapshots declaran 117 tablas distintas. Otras 13 tienen CREATE localizado en otros archivos. | 127 sin declaración localizada. |
+| Retirada de bloqueos de ejecución | 31 de 31 snapshots contienen un bloque inicial DO con RAISE EXCEPTION. | Pendiente de backend. |
 | Reconstrucción local | No hay supabase/config.toml versionado. Los snapshots advierten que aún no deben ejecutarse en limpio. | No se ejecutó db reset. |
 | Integración continua | Ningún workflow contiene el comando literal supabase db reset. Las pruebas de interfaz usan respuestas simuladas. | Falta demostrar el arranque y la ejecución de extremo a extremo en un entorno aislado. |
 
@@ -23,6 +23,8 @@ El paso 13a (#377) declara seis tablas. Tres son nuevas en el inventario de snap
 | submission_statuses | #365 | 4 |
 | claim_statuses | #365 | 4 |
 | claim_locations | #365 | 4 |
+
+Con #383–#389, el total acumulado es de **15 tablas repetidas y 46 pares de tabla y nombre de política repetidos**. Los nuevos solapamientos afectan a ars, ars_plans, patients, procedures, providers, tariffs, tariff_versions, tariff_import_log, tariff_discrepancies y tariff_renewal_reminders. El detalle por archivo se obtiene con el verificador.
 
 Antes de retirar los bloqueos, comparar definiciones, dependencias, restricciones y políticas de cada par. La coincidencia de nombres no implica equivalencia. CREATE TABLE IF NOT EXISTS no actualiza una tabla ya creada. Confirmar qué versión debe permanecer y verificar el orden desde una base limpia. Mantener cualquier operación de reconstrucción fuera de producción.
 
