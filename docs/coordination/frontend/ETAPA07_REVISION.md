@@ -32,3 +32,26 @@ python3 scripts/review_policy_pair.py > /tmp/sofa-413.json
 ```
 
 Las seis pruebas sintéticas pasan. Para el corte revisado el proceso de diagnóstico termina con código 1 porque la reversión tiene una versión en el directorio automático. La detección es estática. No reproduce el historial local de Supabase, no ejecuta un reset ni prueba permisos de usuarios. Para revisar otro commit hay que actualizar la referencia y las rutas del script.
+
+## Seguimiento tras la integración de #411 y #413
+
+Corte 3b2957a (#415). Los dos archivos de #413 y los snapshots de #411 se incorporaron sin cambios respecto a las revisiones analizadas. La comprobación de metadatos de Supabase se limitó a pg_catalog.pg_policies y al historial de migraciones. No se consultaron expedientes ni se aplicó SQL de las migraciones.
+
+| Comprobación | Resultado |
+|---|---|
+| Pares de tabla y política encontrados | 29 en 19 tablas |
+| Pares asignados únicamente a authenticated | 29 |
+| Políticas con PUBLIC en el esquema public | 0 |
+| Versión registrada con nombre etapa03_policies_to_authenticated | 20261226193659 |
+| Versión de avance en el repositorio | 20270204000000 |
+| Versión de reversión en el repositorio | 20270204000001 |
+
+El historial consultado no contiene ninguna de las dos versiones del repositorio ni una entrada con el nombre de la reversión. Coincidir por nombre no acredita identidad de contenido. El catálogo respalda el resultado de roles comunicado en #415. No se ha comprobado el acceso efectivo por usuario. El riesgo de la reversión corresponde a una ejecución futura que procese ambos archivos. No hay evidencia de que se haya producido en el entorno consultado.
+
+En main persisten siete declaraciones de snapshot con PUBLIC implícito (matriz de #412). En los 44 snapshots se mantienen los tres errores de sintaxis de #407. Por tanto, sigue pendiente reproducir el estado del servidor desde una base vacía.
+
+### Comprobación local posterior a la corrección
+
+Desde la raíz de un checkout con el script y las migraciones, ejecutar `python3 scripts/review_policy_pair.py --local`. El modo local acepta la reversión con el mismo nombre en supabase/rollbacks y detecta si se conserva la copia de supabase/migrations. Rechaza tanto la ausencia de ambas copias como su duplicación. No conecta al servidor. El modo predeterminado conserva el diagnóstico histórico.
+
+Antes de un despliegue automático, el responsable del backend debe comparar el historial de cada entorno y la lista de versiones que se aplicarían. Evitar una reparación del historial basada únicamente en la coincidencia de nombres.

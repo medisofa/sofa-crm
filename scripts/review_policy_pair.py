@@ -1,4 +1,5 @@
 """Validación estática del par de archivos de #413. No abre conexiones SQL."""
+import argparse
 import json
 import re
 import subprocess
@@ -75,10 +76,30 @@ def read(path):
                                    cwd=Path(__file__).resolve().parents[1], text=True)
 
 
+def local_pair(root):
+    # Detectar también una copia olvidada junto a la migración de avance.
+    candidates = [root / ROLLBACK, root / 'supabase/rollbacks' / Path(ROLLBACK).name]
+    existing = [p for p in candidates if p.is_file()]
+    if len(existing) != 1:
+        raise ValueError('Se requiere una única copia de la reversión')
+    down = existing[0]
+    return review((root / FORWARD).read_text(encoding='utf-8'), down.read_text(encoding='utf-8'),
+                  FORWARD, down.relative_to(root).as_posix())
+
+
+def failed(report):
+    return bool(report['forward_version'] is None or report['rollback_version'] is not None
+                or report['unpaired'] or report['differences_except_roles']
+                or report['forward_count'] != 29 or report['tables'] != 19)
+
+
 if __name__ == '__main__':
-    report = review(read(FORWARD), read(ROLLBACK), FORWARD, ROLLBACK)
-    print(json.dumps(dict(revision=REVISION, **report), indent=2))
-    failed = (report['forward_version'] is None or report['rollback_version'] is not None
-              or report['unpaired'] or report['differences_except_roles']
-              or report['forward_count'] != 29 or report['tables'] != 19)
-    raise SystemExit(1 if failed else 0)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--local', action='store_true', help='Verificar la copia de trabajo')
+    args = parser.parse_args()
+    if args.local:
+        report = local_pair(Path(__file__).resolve().parents[1])
+    else:
+        report = review(read(FORWARD), read(ROLLBACK), FORWARD, ROLLBACK)
+    print(json.dumps(dict(revision='local' if args.local else REVISION, **report), indent=2))
+    raise SystemExit(int(failed(report)))

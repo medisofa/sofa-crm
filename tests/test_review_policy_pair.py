@@ -1,3 +1,6 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from scripts.review_policy_pair import local_pair
 import unittest
 from scripts.review_policy_pair import FORWARD, ROLLBACK, declarations, review
 
@@ -41,3 +44,18 @@ class PolicyPairTest(unittest.TestCase):
     def test_missing_commit(self):
         with self.assertRaises(ValueError):
             declarations(example('PUBLIC').replace('COMMIT;', ''), True)
+
+    def test_local_requires_one_rollback(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / FORWARD).parent.mkdir(parents=True)
+            (root / FORWARD).write_text(example('authenticated'))
+            with self.assertRaises(ValueError):
+                local_pair(root)
+            manual = root / 'supabase/rollbacks' / Path(ROLLBACK).name
+            manual.parent.mkdir()
+            manual.write_text(example('PUBLIC'))
+            self.assertFalse(local_pair(root)['both_in_migrations'])
+            (root / ROLLBACK).write_text(example('PUBLIC'))
+            with self.assertRaises(ValueError):
+                local_pair(root)
