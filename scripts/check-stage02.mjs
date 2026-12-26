@@ -3,9 +3,10 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = process.env.SOFA_REPO_ROOT || fileURLToPath(new URL('../', import.meta.url));
 const dir = join(root, 'supabase/migrations');
 const tables = new Map();
+const historical = new Map();
 const policies = new Map();
 const functions = new Set();
 const snapshotFunctions = new Set();
@@ -23,12 +24,12 @@ for (const file of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
     functions.add(name);
     if (snapshot) snapshotFunctions.add(name);
   }
+  if (snapshot && /\bdo\s+\$\w*\$\s*begin\s+raise\s+exception/i.test(sql)) guards.push(file);
+  for (const [, table] of sql.matchAll(/^\s*create\s+table\s+(?:if\s+not\s+exists\s+)?"?public"?\."?(\w+)/gim)) {
+    record(snapshot ? tables : historical, table, file);
+  }
   if (!snapshot) continue;
   snapshots.push(file);
-  if (/\bdo\s+\$\w*\$\s*begin\s+raise\s+exception/i.test(sql)) guards.push(file);
-  for (const [, table] of sql.matchAll(/^\s*create\s+table\s+(?:if\s+not\s+exists\s+)?"?public"?\."?(\w+)/gim)) {
-    record(tables, table, file);
-  }
   for (const [, policy, table] of sql.matchAll(/^\s*create\s+policy\s+"?(\w+)"?\s+on\s+"?public"?\."?(\w+)/gim)) {
     record(policies, table + '.' + policy, file);
   }
@@ -53,5 +54,38 @@ if (process.argv[2]) {
   if (!catalog.size || [...catalog].some(name => !/^\w+$/.test(name))) throw Error('Catálogo de nombres no válido');
   report.catalogNames = catalog.size;
   report.unmatchedNames = [...catalog].filter(name => !functions.has(name)).sort();
+}
+// El inventario es opcional y puede proceder de un checkout distinto al de las migraciones.
+if (process.env.SOFA_TABLE_INVENTORY) {
+  const md = readFileSync(process.env.SOFA_TABLE_INVENTORY, 'utf8');
+  const section = md.match(/^## Tablas\s*$(.*?)^## Vistas\s*$/ms)?.[1];
+  const catalog = new Map();
+  for (const [, table, status] of (section || '').matchAll(/^\| `(\w+)` \| ([^|]+) \|/gm)) {
+    if (catalog.has(table)) throw Error('Tabla duplicada en el inventario: ' + table);
+    catalog.set(table, status);
+  }
+  if (!catalog.size) throw Error('No se encontró el inventario de tablas');
+  const changes = [];
+  const missing = [];
+  let inSnapshots = 0, inHistoryOnly = 0;
+  for (const [table, previous] of catalog) {
+    let status = 'Sin CREATE localizado';
+    if (tables.has(table)) {
+      status = 'Snapshot CORE';
+      inSnapshots++;
+    } else if (historical.has(table)) {
+      status = 'CREATE en public';
+      inHistoryOnly++;
+    } else {
+      missing.push(table);
+    }
+    if (previous !== status) changes.push({
+      table, previous, status, files: tables.get(table) || historical.get(table) || []
+    });
+  }
+  report.coverage = {
+    catalogTables: catalog.size, inSnapshots, inHistoryOnly, missing, changes,
+    snapshotsOutsideCatalog: [...tables.keys()].filter(t => !catalog.has(t))
+  };
 }
 console.log(JSON.stringify(report, null, 2));

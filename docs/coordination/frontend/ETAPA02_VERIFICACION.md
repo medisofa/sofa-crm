@@ -1,14 +1,14 @@
 # ETAPA 02 · Verificación de cierre del 26 de diciembre de 2026
 
-Base `53ef9ba` (#378). [#360](https://github.com/medisofa/sofa-crm/issues/360) sigue abierto. El trabajo de interfaz se puede revisar por separado. No hay evidencia de una reconstrucción limpia del backend.
+Base `93640a2` (#382). [#360](https://github.com/medisofa/sofa-crm/issues/360) sigue abierto. El trabajo de interfaz se puede revisar por separado. No hay evidencia de una reconstrucción limpia del backend.
 
 ## Criterios de #360
 
 | Criterio | Evidencia | Estado |
 |---|---|---|
 | Funciones de app | El catálogo de solo lectura contiene 618 nombres distintos. El análisis textual de las migraciones localizó 310 de ellos. | 308 nombres pendientes de contraste. |
-| Tablas de public | 257 tablas y 46 vistas. Los snapshots declaran 77 tablas distintas. Otras 24 tienen CREATE localizado en otros archivos. | 156 sin declaración localizada. |
-| Retirada de bloqueos de ejecución | 21 de 21 snapshots contienen un bloque inicial DO con RAISE EXCEPTION. | Pendiente de backend. |
+| Tablas de public | 257 tablas y 46 vistas. Los snapshots declaran 96 tablas distintas. Otras 23 tienen CREATE localizado en otros archivos. | 138 sin declaración localizada. |
+| Retirada de bloqueos de ejecución | 24 de 24 snapshots contienen un bloque inicial DO con RAISE EXCEPTION. | Pendiente de backend. |
 | Reconstrucción local | No hay supabase/config.toml versionado. Los snapshots advierten que aún no deben ejecutarse en limpio. | No se ejecutó db reset. |
 | Integración continua | Ningún workflow contiene el comando literal supabase db reset. Las pruebas de interfaz usan respuestas simuladas. | Falta demostrar el arranque y la ejecución de extremo a extremo en un entorno aislado. |
 
@@ -40,6 +40,19 @@ ORDER BY proname;
 ```
 
 El análisis busca declaraciones literales. Puede omitir SQL dinámico o nombres especiales e incluir definiciones retiradas. No verifica argumentos, permisos, contenido de funciones ni el resultado de ejecutar los archivos. El inventario de tablas y vistas se mantiene en el PR #361.
+
+### Contraste automático con #361
+
+Indicar la raíz de la copia de main que se quiere analizar y el archivo de inventario de #361. Se pueden usar dos copias distintas sin cambiar de rama. El verificador solo lee archivos y no contacta con Supabase.
+
+```bash
+SOFA_REPO_ROOT=/ruta/a/main SOFA_TABLE_INVENTORY=/ruta/a/ETAPA02_CATALOGO.md node scripts/check-stage02.mjs
+node --test tests/stage02-inventory.test.mjs
+```
+
+En coverage, changes muestra las filas cuya clasificación ha cambiado. missing enumera los nombres sin declaración localizada en public. snapshotsOutsideCatalog identifica tablas de snapshots que requieren renovar o contrastar el catálogo. Se cuentan una sola vez las tablas presentes en varios archivos. Un inventario antiguo puede omitir objetos nuevos de producción.
+
+El corte de #382 detectó 48 cambios frente al inventario de #372 y cero frente al actualizado. Las pruebas sintéticas de Glosas, Reportes, Habilitación y Conciliación pasaron con la copia de main en 93640a2.
 
 ## Pruebas de interfaz
 
