@@ -24,3 +24,19 @@ node tests/browser/hospital-support.mjs
 node tests/browser/hospital-workflow.mjs
 node tests/browser/mi-habilitacion.mjs
 ```
+
+## Cambio de consultorio en Pacientes
+
+Ejecutar con Node 24, Playwright y Chromium. SOFA_CHROME permite elegir el navegador y SOFA_PLAYWRIGHT_MODULE permite indicar la ruta de Playwright.
+
+```bash
+node tests/browser/stage03-patients.mjs
+```
+
+La prueba carga el módulo de Pacientes con los datos sintéticos y simula Supabase. Retiene una búsqueda de QA 01 en el centro A, cambia a B y libera la respuesta de A. Comprueba la lista completa de B, el campo de búsqueda vacío y los listados de C y A al cambiar de nuevo. Las peticiones externas quedan bloqueadas.
+
+Sobre 1bfb223 (#392) pasó a 360, 768 y 1280 px. Al retirar en una copia temporal la comprobación de searchId, la prueba falló porque apareció QA 01 en B. Al restaurarla volvió a pasar. La prueba evalúa el comportamiento del módulo sin estilos globales. La revisión visual y los permisos del servidor requieren validación aparte.
+
+## Seguimiento de #360 al corte de #392
+
+Al volver a ejecutar el verificador de #379 contra las migraciones de 1bfb223 con el catálogo de #361 del corte #389, 12 tablas pasaron a estar declaradas en snapshots. De las 257 tablas, 129 aparecen en snapshots, 13 solo en otras migraciones y 115 siguen sin una definición localizada. Los 33 snapshots conservan bloqueos de ejecución. Esta comparación reutiliza el catálogo anterior sin consultar producción.
