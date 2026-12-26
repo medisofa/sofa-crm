@@ -294,14 +294,17 @@ CREATE TABLE IF NOT EXISTS public.tariff_discrepancies (
   tariff_id         uuid,
   tariff_amount     numeric(14,2) NOT NULL,
   registered_amount numeric(14,2) NOT NULL,
-  diff_amount       numeric(14,2) DEFAULT (registered_amount - tariff_amount),
-  diff_pct          numeric(7,2)  DEFAULT (
+  -- Corregido en Pfinal-C de #360: produccion usa GENERATED STORED
+  -- (attgenerated='s'), no DEFAULT. Reset limpio debe crear la misma
+  -- semantica: re-calculo en cada UPDATE que afecta columnas fuente.
+  diff_amount       numeric(14,2) GENERATED ALWAYS AS (registered_amount - tariff_amount) STORED,
+  diff_pct          numeric(7,2)  GENERATED ALWAYS AS (
     CASE
       WHEN (tariff_amount > (0)::numeric)
       THEN round((((100)::numeric * (registered_amount - tariff_amount)) / tariff_amount), 2)
       ELSE NULL::numeric
     END
-  ),
+  ) STORED,
   reason            text,
   status            text NOT NULL DEFAULT 'pendiente'::text,
   created_by        uuid DEFAULT auth.uid(),
