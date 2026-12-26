@@ -40,3 +40,17 @@ Sobre 1bfb223 (#392) pasó a 360, 768 y 1280 px. Al retirar en una copia tempora
 ## Seguimiento de #360 al corte de #392
 
 Al volver a ejecutar el verificador de #379 contra las migraciones de 1bfb223 con el catálogo de #361 del corte #389, 12 tablas pasaron a estar declaradas en snapshots. De las 257 tablas, 129 aparecen en snapshots, 13 solo en otras migraciones y 115 siguen sin una definición localizada. Los 33 snapshots conservan bloqueos de ejecución. Esta comparación reutiliza el catálogo anterior sin consultar producción.
+
+## Cierre del tramo local de frontend al corte #395
+
+Desde la raíz, ejecutar con Playwright y Chromium.
+
+```bash
+node tests/browser/stage03-claims.mjs
+```
+
+La prueba ejecuta listClaims y listCurrentTariffs con el cliente Supabase incluido en vendor. El navegador intercepta los GET antes de salir a la red. La prueba comprueba los filtros enviados de médico y ARS en reclamaciones, organización y ARS en tarifas, conjuntos vacíos al cruzar ARS, recuentos y segunda página. Se usan cinco reclamaciones y tres tarifas sintéticas. Los importes proceden del ejemplo local. La prueba no valida cálculos del servidor, transiciones reales ni RLS.
+
+Sobre el frontend de 66e0166 pasaron los datos sintéticos, Pacientes, filtros y búsqueda de reclamaciones, edición de precios, espacio de tarifas, soporte y flujo de Hospitalización y Mi habilitación. El selector de lote de main agotó el tiempo de espera. En una copia temporal pasaron lotes y autorizaciones con las pruebas de #379 e importación de tarifas con #367. Para Agenda, #394 aporta una prueba separada de respuestas tardías. Coordinar su implementación con #352.
+
+El catálogo de #361 al corte #389 comparado con las migraciones de #395 muestra 143 tablas en snapshots, 11 solo en otras migraciones y 103 sin definición localizada. Los 35 snapshots tienen bloqueos de ejecución. La reconstrucción limpia de #360, las cuentas desechables y las comprobaciones de servidor en staging siguen abiertas.
