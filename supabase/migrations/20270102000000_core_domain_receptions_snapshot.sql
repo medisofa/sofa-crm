@@ -322,7 +322,7 @@ CREATE INDEX IF NOT EXISTS idx_reception_scopes_organization_id ON public.recept
 ALTER TABLE public.reception_scopes ENABLE ROW LEVEL SECURITY;
 
 -- Policy PUBLIC (polroles=[0]) con defensa interna.
-CREATE POLICY reception_scopes_select ON public.reception_scopes FOR SELECT TO PUBLIC
+CREATE POLICY reception_scopes_select ON public.reception_scopes FOR SELECT TO authenticated
   USING (
     user_id = (SELECT auth.uid())
     OR organization_id IN (SELECT app.can_orgs(ARRAY['super_admin'::text, 'admin'::text]))
@@ -372,7 +372,7 @@ CREATE INDEX IF NOT EXISTS office_receptions_provider ON public.office_reception
 ALTER TABLE public.office_receptions ENABLE ROW LEVEL SECURITY;
 
 -- Policy PUBLIC (polroles=[0]) con defensa interna + segunda policy authenticated.
-CREATE POLICY office_receptions_clinica_propio ON public.office_receptions FOR ALL TO PUBLIC
+CREATE POLICY office_receptions_clinica_propio ON public.office_receptions FOR ALL TO authenticated
   USING (
     ((SELECT app.i_am_limited_client()) IS NOT TRUE)
     OR (app.client_provider_ok(provider_id) AND (provider_id IS NOT NULL OR NOT app.client_limited(organization_id)))

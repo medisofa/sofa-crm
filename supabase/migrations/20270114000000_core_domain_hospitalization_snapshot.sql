@@ -24,7 +24,7 @@
 --   hospital_stays (8 cols)      - estancias por area (DEFINER-only)
 --   hospital_report_lines (16)   - servicios brindados por dia (DEFINER-only)
 --   hospital_report_log (9 cols) - comentarios del equipo con permisos
---                                    especiales (TO PUBLIC author-based)
+--                                    especiales (TO authenticated author-based)
 --
 -- ============================================================================
 -- HALLAZGOS DURANTE LA EXTRACCION
@@ -89,7 +89,7 @@
 --    puede duplicar la conversion. Preserva integridad del pipeline
 --    reporte->reclamacion.
 --
--- H. hospital_report_log con 2 policies TO PUBLIC
+-- H. hospital_report_log con 2 policies TO authenticated
 --
 --    INSERT: author-based (auth.uid() = author_id)
 --    SELECT: 3-way OR (author OR is_staff OR (shared+admin_org))
@@ -259,7 +259,7 @@ COMMENT ON TABLE public.hospital_report_lines IS '[rls: DEFINER-only] Hospitaliz
 
 -- ============================================================================
 -- 4. public.hospital_report_log - comentarios del equipo (chat-like)
---    2 policies TO PUBLIC (H). anti-suplantacion (I). kind 3-enum (J).
+--    2 policies TO authenticated (H). anti-suplantacion (I). kind 3-enum (J).
 --    author_name_cached snapshot (O).
 -- ============================================================================
 CREATE SEQUENCE IF NOT EXISTS public.hospital_report_log_id_seq AS bigint;
@@ -284,9 +284,9 @@ CREATE INDEX IF NOT EXISTS idx_hospital_report_log_org ON public.hospital_report
 CREATE INDEX IF NOT EXISTS idx_hospital_report_log_report ON public.hospital_report_log USING btree (report_id, created_at DESC);
 ALTER TABLE public.hospital_report_log ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY hospital_report_log_insert ON public.hospital_report_log FOR INSERT TO PUBLIC
+CREATE POLICY hospital_report_log_insert ON public.hospital_report_log FOR INSERT TO authenticated
   WITH CHECK ((( SELECT auth.uid() AS uid) = author_id));
-CREATE POLICY hospital_report_log_select ON public.hospital_report_log FOR SELECT TO PUBLIC
+CREATE POLICY hospital_report_log_select ON public.hospital_report_log FOR SELECT TO authenticated
   USING ((( SELECT auth.uid() AS uid) = author_id) OR app.is_staff() OR ((shared_with_admin = true) AND (EXISTS ( SELECT 1
    FROM public.organization_users ou
   WHERE ((ou.user_id = ( SELECT auth.uid() AS uid)) AND (ou.organization_id = hospital_report_log.organization_id) AND ou.is_active AND (ou.role_code = ANY (ARRAY['super_admin'::text, 'admin'::text, 'client'::text])))))));

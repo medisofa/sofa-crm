@@ -365,7 +365,7 @@ CREATE INDEX IF NOT EXISTS idx_provider_schedules_organization_id ON public.prov
 CREATE INDEX IF NOT EXISTS provider_schedules_provider_idx ON public.provider_schedules USING btree (provider_id, weekday);
 ALTER TABLE public.provider_schedules ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY provider_schedules_select ON public.provider_schedules FOR SELECT TO PUBLIC
+CREATE POLICY provider_schedules_select ON public.provider_schedules FOR SELECT TO authenticated
   USING (app.consultorio_access(provider_id, false) OR (center_id IN ( SELECT app.reception_centers() AS reception_centers)));
 
 
@@ -394,7 +394,7 @@ CREATE INDEX IF NOT EXISTS idx_provider_blocks_organization_id ON public.provide
 CREATE INDEX IF NOT EXISTS provider_blocks_provider_idx ON public.provider_blocks USING btree (provider_id, block_date) WHERE is_active;
 ALTER TABLE public.provider_blocks ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY provider_blocks_select ON public.provider_blocks FOR SELECT TO PUBLIC
+CREATE POLICY provider_blocks_select ON public.provider_blocks FOR SELECT TO authenticated
   USING (app.consultorio_access(provider_id, false));
 
 
@@ -511,7 +511,7 @@ CREATE INDEX IF NOT EXISTS appointments_patient_ix ON public.appointments USING 
 CREATE INDEX IF NOT EXISTS appointments_provider_date_idx ON public.appointments USING btree (provider_id, appointment_date);
 ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY appointments_select ON public.appointments FOR SELECT TO PUBLIC
+CREATE POLICY appointments_select ON public.appointments FOR SELECT TO authenticated
   USING (app.appointment_access(provider_id, center_id, false));
 
 
@@ -615,7 +615,7 @@ CREATE INDEX IF NOT EXISTS idx_reception_scopes_center_id ON public.reception_sc
 CREATE INDEX IF NOT EXISTS idx_reception_scopes_organization_id ON public.reception_scopes USING btree (organization_id);
 ALTER TABLE public.reception_scopes ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY reception_scopes_select ON public.reception_scopes FOR SELECT TO PUBLIC
+CREATE POLICY reception_scopes_select ON public.reception_scopes FOR SELECT TO authenticated
   USING (((user_id = ( SELECT auth.uid() AS uid)) OR (organization_id IN ( SELECT app.can_orgs(ARRAY['super_admin'::text, 'admin'::text]) AS can_orgs))));
 
 
@@ -652,7 +652,7 @@ CREATE INDEX IF NOT EXISTS office_receptions_org_date ON public.office_reception
 CREATE INDEX IF NOT EXISTS office_receptions_provider ON public.office_receptions USING btree (provider_id);
 ALTER TABLE public.office_receptions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY office_receptions_clinica_propio ON public.office_receptions AS PERMISSIVE FOR ALL TO PUBLIC
+CREATE POLICY office_receptions_clinica_propio ON public.office_receptions AS PERMISSIVE FOR ALL TO authenticated
   USING (((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id))))))
   WITH CHECK (((( SELECT app.i_am_limited_client() AS i_am_limited_client) IS NOT TRUE) OR (app.client_provider_ok(provider_id) AND ((provider_id IS NOT NULL) OR (NOT app.client_limited(organization_id))))));
 

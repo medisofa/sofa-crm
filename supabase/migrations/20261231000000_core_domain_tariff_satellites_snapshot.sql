@@ -66,7 +66,7 @@
 --    cliente NO es "limited" en esa organización (típicamente un rol
 --    administrativo de la propia clínica, no un cliente externo).
 --
---    Igual que B de PR 10.2b: cambiar TO PUBLIC → TO authenticated en
+--    Igual que B de PR 10.2b: cambiar TO authenticated → TO authenticated en
 --    Pfinal para defensa en profundidad. Dentro de tariff_import_log_
 --    clinica_propio, la segunda rama del OR (i_am_limited_client IS NOT
 --    TRUE) es TRUE para anon porque anon no es un limited_client. Pero
@@ -264,7 +264,7 @@ CREATE INDEX IF NOT EXISTS tariff_import_log_org_ix ON public.tariff_import_log 
 ALTER TABLE public.tariff_import_log ENABLE ROW LEVEL SECURITY;
 
 -- Policy PUBLIC (polroles=[0]) con defensa en app.client_provider_ok + client_limited.
-CREATE POLICY tariff_import_log_clinica_propio ON public.tariff_import_log FOR ALL TO PUBLIC
+CREATE POLICY tariff_import_log_clinica_propio ON public.tariff_import_log FOR ALL TO authenticated
   USING (
     ((SELECT app.i_am_limited_client()) IS NOT TRUE)
     OR (

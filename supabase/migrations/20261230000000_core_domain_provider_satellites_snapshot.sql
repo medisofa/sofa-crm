@@ -307,7 +307,7 @@ CREATE INDEX IF NOT EXISTS provider_blocks_provider_idx ON public.provider_block
 ALTER TABLE public.provider_blocks ENABLE ROW LEVEL SECURITY;
 
 -- Policy PUBLIC (polroles=[0]) con check real en consultorio_access. Ver hallazgo B.
-CREATE POLICY provider_blocks_select ON public.provider_blocks FOR SELECT TO PUBLIC
+CREATE POLICY provider_blocks_select ON public.provider_blocks FOR SELECT TO authenticated
   USING (app.consultorio_access(provider_id, false));
 
 
@@ -471,7 +471,7 @@ CREATE INDEX IF NOT EXISTS provider_schedules_provider_idx ON public.provider_sc
 ALTER TABLE public.provider_schedules ENABLE ROW LEVEL SECURITY;
 
 -- Policy PUBLIC (polroles=[0]) con check real en consultorio_access o reception_centers.
-CREATE POLICY provider_schedules_select ON public.provider_schedules FOR SELECT TO PUBLIC
+CREATE POLICY provider_schedules_select ON public.provider_schedules FOR SELECT TO authenticated
   USING (
     app.consultorio_access(provider_id, false)
     OR center_id IN (SELECT app.reception_centers())

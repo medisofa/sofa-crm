@@ -343,7 +343,7 @@ CREATE TABLE IF NOT EXISTS public.user_onboarding (
   CONSTRAINT user_onboarding_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE
 );
 ALTER TABLE public.user_onboarding ENABLE ROW LEVEL SECURITY;
-CREATE POLICY user_onboarding_self_sel ON public.user_onboarding FOR SELECT TO PUBLIC USING ((user_id = ( SELECT auth.uid() AS uid)));
+CREATE POLICY user_onboarding_self_sel ON public.user_onboarding FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
 
 
 -- ============================================================================

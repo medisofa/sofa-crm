@@ -115,7 +115,7 @@
 --    del SFS). No hay regex ni unique porque puede ser null para
 --    pacientes extranjeros/privados.
 --
--- L. patients policy TO PUBLIC via RPC
+-- L. patients policy TO authenticated via RPC
 --
 --      USING app.patient_row_access(id, organization_id, created_by)
 --
@@ -236,7 +236,7 @@ CREATE POLICY providers_update ON public.providers FOR UPDATE TO authenticated
 -- ============================================================================
 -- 3. public.patients - fichas administrativas (NO clinicas, hallazgo H)
 --    sex 3-enum (F). birth_date range (G). 2 PARTIAL UNIQUE (I).
---    global_patient_id (J). nss (K). policy TO PUBLIC via RPC (L).
+--    global_patient_id (J). nss (K). policy TO authenticated via RPC (L).
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.patients (
   id                uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -279,7 +279,7 @@ CREATE INDEX IF NOT EXISTS patients_plan_ix ON public.patients USING btree (plan
 ALTER TABLE public.patients ENABLE ROW LEVEL SECURITY;
 COMMENT ON TABLE public.patients IS '22: ficha administrativa del paciente por consultorio. No guarda datos clínicos.';
 
-CREATE POLICY patients_select ON public.patients FOR SELECT TO PUBLIC
+CREATE POLICY patients_select ON public.patients FOR SELECT TO authenticated
   USING (app.patient_row_access(id, organization_id, created_by));
 
 

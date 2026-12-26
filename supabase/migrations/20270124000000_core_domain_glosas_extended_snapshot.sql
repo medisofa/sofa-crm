@@ -315,7 +315,7 @@ CREATE POLICY glosa_cause_catalog_delete ON public.glosa_cause_catalog FOR DELET
 CREATE POLICY glosa_cause_catalog_insert ON public.glosa_cause_catalog FOR INSERT TO authenticated
   WITH CHECK (app.is_staff(ARRAY['super_admin'::text, 'admin'::text]));
 
-CREATE POLICY glosa_cause_catalog_read ON public.glosa_cause_catalog FOR SELECT TO PUBLIC
+CREATE POLICY glosa_cause_catalog_read ON public.glosa_cause_catalog FOR SELECT TO authenticated
   USING ((app.is_staff() OR (EXISTS ( SELECT 1 FROM public.organization_users ou WHERE ((ou.user_id = ( SELECT auth.uid() AS uid)) AND ou.is_active AND (ou.role_code = ANY (ARRAY['super_admin'::text, 'admin'::text, 'client'::text])))))));
 
 CREATE POLICY glosa_cause_catalog_update ON public.glosa_cause_catalog FOR UPDATE TO authenticated
