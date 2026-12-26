@@ -16,6 +16,8 @@ try{
    '/js/services/catalog.js':'export async function listArs(){return [];}',
    '/js/services/claims.js':`export async function getClaim(){return {...window.line,folio:'REC-QA',service_name:'Consulta',claimed:window.line.quantity*window.line.unit_amount,provider_name:'Médico ficticio',ars_name:'ARS ficticia',contracted:true,tariff_amount:850};}
     export const claimHistory=async()=>[],claimAudits=async()=>[],claimDiscrepancies=async()=>[],claimChecks=async()=>null,claimLocations=async()=>[],claimTransitions=async()=>[],claimPaymentLines=async()=>[],claimGlosaItems=async()=>[],claimTimeline=async()=>[],claimResubmissions=async()=>[];
+    const unexpected = async () => { throw Error('Operación fuera del escenario QA'); };
+    export { unexpected as archiveDuplicateClaim, unexpected as setBillingChannelViaClinica, unexpected as revertBillingChannelToDirecto };
     export const recheckContract=async()=>{},resubmitClaims=async()=>{};`,
    '/js/services/submissions.js':`export const profileNames=async()=>({}),getSubmission=async()=>window.sub,getLine=async()=>({...window.line});
     export const newSubmission=async()=>{},activeProviders=async()=>[],providerCodes=async()=>[],importLines=async()=>{},setLineCheck=async()=>{},addLine=async()=>{};
