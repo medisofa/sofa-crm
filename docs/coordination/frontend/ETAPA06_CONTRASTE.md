@@ -34,3 +34,39 @@ python3 scripts/compare_snapshot_policies.py > /tmp/sofa-411.json
 El script fija ambos commits para reproducir esta revisión. La lista esperada es una transcripción manual de la tabla de #410. Se deben actualizar las referencias para evaluar una revisión posterior. El programa devuelve 1 si falta un par, hay roles pendientes o se detectan otros cambios en declaraciones CREATE POLICY. En el corte revisado devuelve 1 por las siete declaraciones pendientes. Las cuatro pruebas sintéticas pasan.
 
 El análisis aísla CREATE POLICY con el analizador léxico de PostgreSQL para evitar que los errores de sintaxis en funciones ajenas impidan comparar las declaraciones. No evalúa sentencias dinámicas, ALTER, DROP, permisos de tabla, orden de restauración ni comportamiento de RLS. La validación de servidor sigue pendiente en el entorno aislado de #360.
+
+## Cierre del diagnóstico de Codex
+
+Repetido sobre la misma base e3f4653 y la misma revisión 98a88af de #411. Se verificaron las 36 apariciones de los 29 pares. El comparador conserva código 1 por las siete declaraciones pendientes. Las cuatro pruebas sintéticas pasan. No hay cambios inesperados en las declaraciones comparadas. El PR #413 se revisa por separado porque su migración no modifica estas copias.
+
+| Tabla y política | Declaraciones modificadas | PUBLIC implícito pendiente |
+|---|---:|---:|
+| `public.appointments.appointments_select` | 1 | 0 |
+| `public.assistant_scopes.assistant_scopes_select` | 0 | 1 |
+| `public.contacts.contacts_clinica_propio` | 1 | 0 |
+| `public.glosa_cause_catalog.glosa_cause_catalog_read` | 2 | 0 |
+| `public.hospital_report_log.hospital_report_log_insert` | 1 | 0 |
+| `public.hospital_report_log.hospital_report_log_select` | 1 | 0 |
+| `public.marketing_activities.marketing_activities_rw` | 1 | 0 |
+| `public.marketing_materials.marketing_materials_rw` | 1 | 0 |
+| `public.message_queue.message_queue_select` | 1 | 0 |
+| `public.office_receptions.office_receptions_clinica_propio` | 2 | 0 |
+| `public.patients.patients_select` | 1 | 1 |
+| `public.provider_blocks.provider_blocks_select` | 2 | 0 |
+| `public.provider_schedules.provider_schedules_select` | 2 | 0 |
+| `public.reception_scopes.reception_scopes_select` | 2 | 0 |
+| `public.rpc_idempotency.rpc_idempotency_no_delete` | 1 | 0 |
+| `public.rpc_idempotency.rpc_idempotency_no_insert` | 1 | 0 |
+| `public.rpc_idempotency.rpc_idempotency_no_update` | 1 | 0 |
+| `public.rpc_idempotency.rpc_idempotency_read` | 1 | 0 |
+| `public.simon_requests.simon_requests_clinica_propio` | 1 | 0 |
+| `public.simon_requests.simon_requests_insert` | 1 | 0 |
+| `public.simon_requests.simon_requests_select` | 1 | 0 |
+| `public.simon_requests.simon_requests_update` | 1 | 0 |
+| `public.support_view_sessions.support_view_sessions_delete` | 0 | 1 |
+| `public.support_view_sessions.support_view_sessions_insert` | 0 | 1 |
+| `public.support_view_sessions.support_view_sessions_select` | 0 | 1 |
+| `public.support_view_sessions.support_view_sessions_update` | 0 | 1 |
+| `public.tariff_import_log.tariff_import_log_clinica_propio` | 2 | 0 |
+| `public.trusted_devices.td_select_own` | 0 | 1 |
+| `public.user_onboarding.user_onboarding_self_sel` | 1 | 0 |
