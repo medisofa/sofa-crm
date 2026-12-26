@@ -144,13 +144,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 16 de #360) - no ejecutable '
-    'en limpio todavia. Versiona 3 tablas del dominio SENASA. Ver '
-    'hallazgos A (OVP id oficial), B (dos tipos objecion separados), '
-    'F (double policy pattern) y I (link bidireccional service_lines).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

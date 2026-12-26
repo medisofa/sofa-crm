@@ -91,14 +91,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 13b de #360) - no ejecutable '
-    'en limpio todavia. Versiona 10 tablas claim_* satelite del motor de '
-    'reclamaciones (state machine propio, auditorias, duplicados, reenvios, '
-    'expediente). Ver hallazgos A (state machine propio vs submissions) y '
-    'D (iteracion 14 del reenvio controlado).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

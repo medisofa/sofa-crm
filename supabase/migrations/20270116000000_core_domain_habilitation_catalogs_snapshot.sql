@@ -130,13 +130,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 15a de #360) - no ejecutable '
-    'en limpio todavia. Versiona 5 catalogos de habilitacion MISPAS. '
-    'Ver hallazgos A (applies_to con tildes), B (3-flujo MISPAS), '
-    'C (folder fisica derecha/izquierda) y G (PK=nivel text catalogo).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

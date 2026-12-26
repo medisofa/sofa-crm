@@ -183,13 +183,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 11 de #360) - no ejecutable '
-    'en limpio todavia. Versiona las 34 funciones app.guard_* de trigger. '
-    'Ver hallazgos C (search_path TO vacio), G (set_config como autorizacion '
-    'por RPC) y H (advisory lock para planes).';
-end $$;
 
 -- ============================================================================
 -- Namespace: el schema `app` debe existir.

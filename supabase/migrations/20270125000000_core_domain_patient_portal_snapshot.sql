@@ -167,15 +167,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 22 de #360) - no ejecutable '
-    'en limpio todavia. Versiona 8 tablas paciente externo + portal. '
-    'Ver hallazgos A (UNIQUE CON NORMALIZACION regex cedula/nss, PATRON '
-    'NUEVO), C (PK compuesta + UNIQUE unilateral 1:1), D (3-TIPO tracking '
-    'fields+old+new jsonb, PATRON NUEVO), E (PARTIAL UNIQUE active) y '
-    'J (6/8 DEFINER-only para PII).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

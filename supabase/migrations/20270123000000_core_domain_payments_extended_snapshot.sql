@@ -238,16 +238,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 20 de #360) - no ejecutable '
-    'en limpio todavia. Versiona 13 tablas dinero extendido. '
-    'Ver hallazgos A (37 cols remittance_lines = motor matching con '
-    'score+rules+candidates+chosen_by), B (fingerprint + PARTIAL UNIQ '
-    'payment), C (DOBLE FK COMPUESTA tenant-safe), E (PARTIAL UNIQUE '
-    'con status escape anulada), K (SUPERSEDED pattern soft replace) '
-    'y O (9-enum queja_sisalril + promesa_pago workflow).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

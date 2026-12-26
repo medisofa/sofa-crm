@@ -40,14 +40,6 @@
 --    perf_policy_backup PK triple esquema+tabla+politica)
 -- K. 10 DEFINER-only (todo salvo leak_diagnostics y simon_requests)
 
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 28 de #360) - no ejecutable. '
-    'PR FINAL de ETAPA 02: 11 tablas SOFA + perf. Ver hallazgos A (DEFAULT '
-    'CALCULADO al INSERT distinto de GENERATED), C (workflow 8-enum), '
-    'E (policies TO PUBLIC con guard interno, revisar fase final), H (perf '
-    'params 5 CHECK bounds).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

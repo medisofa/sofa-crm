@@ -142,13 +142,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada mientras los pasos 3.4 no estén listos.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-24, paso 3.3.b del PR 3) — no ejecutable '
-    'en limpio todavía. Dependencias no versionadas: 12 tablas public, 5 '
-    'funciones app.* (más las 595 ya conocidas), extensión pg_trgm. '
-    'Ver #346 para el roadmap completo.';
-end $$;
 
 
 -- ============================================================================

@@ -212,15 +212,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 18 de #360) - no ejecutable '
-    'en limpio todavia. Versiona 12 tablas expediente clinico (PHI). '
-    'Ver hallazgos A (DEFINER-only defensa profundidad), B (HASH CHAIN '
-    'tamper-evident), C (17-enum accion), E (content_enc app-layer '
-    'encryption), I (CHECK XOR firmado complejo) y J (kill-switch '
-    'global por org).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

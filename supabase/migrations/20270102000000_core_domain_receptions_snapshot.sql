@@ -198,13 +198,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removerá en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 10.3b de #360) — no ejecutable '
-    'en limpio todavía. Cierra PR 10.3 (documentos + recepciones) y la '
-    'etapa 10 del roadmap. Ver hallazgos B y C sobre FK a auth.users y '
-    'generación de folio con TZ dominicana.';
-end $$;
 
 
 -- ============================================================================

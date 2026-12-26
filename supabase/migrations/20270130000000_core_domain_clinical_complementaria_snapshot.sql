@@ -42,13 +42,6 @@
 -- L. 8 DEFINER-only (dossier_params + 4 dq_* + export_log + 2 cie10 solo
 --    read is_active)
 
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 27 de #360) - no ejecutable. '
-    '10 tablas clinical complementaria. Ver hallazgos A (GENERATED STORED '
-    'amount atomico), C (GIST exclusion tarifario), D (COALESCE zero-uuid '
-    'sentinel), E (XOR tolerante dx_requerido).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

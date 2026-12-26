@@ -109,12 +109,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 12a de #360) - no ejecutable '
-    'en limpio todavia. Versiona 6 tablas de planes + 17 funciones plan_*. '
-    'Ver hallazgos A (RLS DEFINER-only en 5 de 6 tablas) y H (motor plan_guard).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

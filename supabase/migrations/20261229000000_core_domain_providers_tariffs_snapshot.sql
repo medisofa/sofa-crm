@@ -196,13 +196,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removerá en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 10.2 de #360) — no ejecutable '
-    'en limpio todavía. Además depende de tablas aún no versionadas '
-    '(clinic_departments, specialties, service_types, tariff_versions). '
-    'Ver hallazgo J del archivo para el plan de resolución en Pfinal.';
-end $$;
 
 
 -- ============================================================================

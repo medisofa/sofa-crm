@@ -76,13 +76,6 @@
 
 -- Guard: aborta antes de ejecutar nada mientras el snapshot sea incompleto.
 -- Eliminar este bloque en el PR 3 final, cuando el dump completo esté listo.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-23) — no ejecutable en limpio todavía. '
-    'Faltan 6 funciones app.* y 13 tablas de dependencia. Ver PR 3 de #346 '
-    'para el dump completo. Para re-aplicar estas 15 funciones sobre producción '
-    '(que ya las tiene) comenta esta línea bajo tu riesgo.';
-end $$;
 
 
 -- ============================================================================

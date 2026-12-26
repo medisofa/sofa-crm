@@ -124,14 +124,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 13e de #360) - no ejecutable '
-    'en limpio todavia. Versiona 12 tablas del dominio GLOSAS (cierra '
-    'PR 13 completo). Ver hallazgos A (glosa_reconsiderations con 30 '
-    'cols), B (catalogo con confidence), E (flujo apelacion -> '
-    'conciliacion -> reconsideracion) y F (loop de mejora).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

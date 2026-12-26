@@ -187,15 +187,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 17a de #360) - no ejecutable '
-    'en limpio todavia. Versiona 6 tablas del sistema de correos SOFA. '
-    'Todas DEFINER-only (acceso solo via RPCs + Edge Function). Ver '
-    'hallazgos A (DEFINER-only cross-org), E (one active template), '
-    'G (dedupe_key idempotencia), H (anti-header-injection), J (worker '
-    'pattern con partial index) y O (IDENTITY bigint).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

@@ -42,13 +42,6 @@
 -- K. role_menu PK (operator_id, role_code, route) - menu RBAC por operador
 -- L. 13 tablas DEFINER-only (dominio PII + acceso + storage sensibles)
 
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 25 de #360) - no ejecutable. '
-    '22 tablas compliance/audit/roles. Ver hallazgos A (CHECK TOLERANTE '
-    'regex PATRON NUEVO), B (DENY-ALL policies PATRON NUEVO), C (PARTIAL '
-    'UNIQ pending por email), D (role_capabilities 4 flags), L (13 DEFINER).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

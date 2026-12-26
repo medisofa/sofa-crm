@@ -138,13 +138,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 14a de #360) - no ejecutable '
-    'en limpio todavia. Versiona 5 tablas del dominio ARS. Ver hallazgos '
-    'A (snake_case code), B (https-only), G (medio_chk XOR), J (soft '
-    'delete), K (partial indexes).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 
