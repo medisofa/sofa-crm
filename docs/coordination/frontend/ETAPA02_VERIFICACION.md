@@ -1,26 +1,28 @@
 # ETAPA 02 · Verificación de cierre del 26 de diciembre de 2026
 
-Base `8343972` (#377). [#360](https://github.com/medisofa/sofa-crm/issues/360) sigue abierto. El trabajo de interfaz se puede revisar por separado. No hay evidencia de una reconstrucción limpia del backend.
+Base `53ef9ba` (#378). [#360](https://github.com/medisofa/sofa-crm/issues/360) sigue abierto. El trabajo de interfaz se puede revisar por separado. No hay evidencia de una reconstrucción limpia del backend.
 
 ## Criterios de #360
 
 | Criterio | Evidencia | Estado |
 |---|---|---|
 | Funciones de app | El catálogo de solo lectura contiene 618 nombres distintos. El análisis textual de las migraciones localizó 310 de ellos. | 308 nombres pendientes de contraste. |
-| Tablas de public | 257 tablas y 46 vistas. Los snapshots declaran 69 tablas distintas. Otras 24 tienen CREATE localizado en otros archivos. | 164 sin declaración localizada. |
-| Retirada de bloqueos de ejecución | 20 de 20 snapshots contienen un bloque inicial DO con RAISE EXCEPTION. | Pendiente de backend. |
+| Tablas de public | 257 tablas y 46 vistas. Los snapshots declaran 77 tablas distintas. Otras 24 tienen CREATE localizado en otros archivos. | 156 sin declaración localizada. |
+| Retirada de bloqueos de ejecución | 21 de 21 snapshots contienen un bloque inicial DO con RAISE EXCEPTION. | Pendiente de backend. |
 | Reconstrucción local | No hay supabase/config.toml versionado. Los snapshots advierten que aún no deben ejecutarse en limpio. | No se ejecutó db reset. |
 | Integración continua | Ningún workflow contiene el comando literal supabase db reset. Las pruebas de interfaz usan respuestas simuladas. | Falta demostrar el arranque y la ejecución de extremo a extremo en un entorno aislado. |
 
 ## Coordinación con Claude
 
-El paso 13a (#377) declara seis tablas. Tres son nuevas en el inventario de snapshots y tres ya estaban incluidas. En los mismos archivos se repiten los nombres de 14 políticas por tabla.
+El paso 13a (#377) declara seis tablas. Tres son nuevas en el inventario de snapshots y tres ya estaban incluidas. El paso 13b (#378) agrega ocho tablas distintas y repite dos de #365. Entre ambos pasos se repiten 22 combinaciones de tabla y nombre de política.
 
 | Tabla | Origen anterior | Políticas con nombre repetido |
 |---|---|---:|
 | service_lines | #358 | 5 |
 | submissions | #358 | 5 |
 | submission_statuses | #365 | 4 |
+| claim_statuses | #365 | 4 |
+| claim_locations | #365 | 4 |
 
 Antes de retirar los bloqueos, comparar definiciones, dependencias, restricciones y políticas de cada par. La coincidencia de nombres no implica equivalencia. CREATE TABLE IF NOT EXISTS no actualiza una tabla ya creada. Confirmar qué versión debe permanecer y verificar el orden desde una base limpia. Mantener cualquier operación de reconstrucción fuera de producción.
 
@@ -41,7 +43,7 @@ El análisis busca declaraciones literales. Puede omitir SQL dinámico o nombres
 
 ## Pruebas de interfaz
 
-El ensayo local usó main con #350, #355, #361, #352, #367 y #374, conciliando los documentos compartidos y manteniendo la versión 5.73.0 en el entorno de prueba. El indicador de navegación unificada se activó solo en memoria para las pruebas correspondientes.
+Pasaron 24 escenarios de navegador y 23 pruebas de Node. El ensayo local usó main en 8343972 con #350, #355, #361, #352, #367 y #374, conciliando los documentos compartidos y manteniendo la versión 5.73.0 en el entorno de prueba. El indicador de navegación unificada se activó solo en memoria para las pruebas correspondientes.
 
 Cuatro simuladores de radicación requerían actualización. El listado de lotes ahora recibe submission_folio, incluido en la proyección del servicio. Las pruebas de autorización, factura y calidad exponen las funciones que importan los módulos actuales y fallan si intentan usarlas fuera del escenario.
 
