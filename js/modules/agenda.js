@@ -87,12 +87,27 @@ export async function renderAgenda(box, ctx) {
   const alive = () => document.body.contains(box);
   let appts = []; let charges = []; let summary = null;
 
+  let loadId = 0;
   async function load() {
+    const requestId = ++loadId;
+    const { provider, date } = mem;
+    const current = () => requestId === loadId && alive();
+    appts = [];
+    charges = [];
+    summary = null;
     paint(el('ag_list'), loadingView(3));
+    el('ag_chg').replaceChildren();
+    el('ag_sum').replaceChildren();
     try {
-      [appts, charges, summary] = await Promise.all([listAppointments(mem.provider, mem.date), listPrivateCharges(mem.provider, mem.date), daySummary(mem.provider, mem.date)]);
-    } catch (err) { if (alive()) paint(el('ag_list'), html`<div class="note bad">${friendlyError(err)}</div>`); return; }
-    if (!alive()) return;
+      const result = await Promise.all([
+        listAppointments(provider, date), listPrivateCharges(provider, date), daySummary(provider, date)
+      ]);
+      if (!current()) return;
+      [appts, charges, summary] = result;
+    } catch (err) {
+      if (current()) paint(el('ag_list'), html`<div class="note bad">${friendlyError(err)}</div>`);
+      return;
+    }
     drawList(); drawCharges(); drawSummary();
   }
 
