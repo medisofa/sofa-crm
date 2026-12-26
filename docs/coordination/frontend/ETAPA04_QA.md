@@ -30,7 +30,7 @@ La salida estándar es JSON. La salida de diagnóstico va a stderr. Cada proceso
 
 Un resultado positivo no valida la restauración de #360, las políticas de servidor, los permisos de cuentas reales ni un despliegue. Para ese trabajo siguen pendientes el entorno aislado, la carga de datos sintéticos en él y la ejecución de CI con Claude.
 
-## Repetir el ensayo de #398 sin fusionar ramas
+## Repetir el ensayo de #399 sin fusionar ramas
 
 Con Git, tar, Node 24 y Playwright instalados, ejecutar desde la rama de #396.
 
@@ -38,20 +38,23 @@ Con Git, tar, Node 24 y Playwright instalados, ejecutar desde la rama de #396.
 node scripts/replay-stage04.mjs > /tmp/sofa-ensayo.json
 ```
 
-El comando requiere el historial de 70ab235 y de los cuatro commits de la tabla, incluidos sus ancestros comunes. Si aún faltan objetos, en un clon completo de medisofa/sofa-crm se pueden obtener las referencias con el comando siguiente mientras esos commits sigan en el historial de los PR.
+El comando requiere el historial de 2269a63, del catálogo 920d697 de #361 y de los cuatro commits de la tabla, incluidos sus ancestros comunes. Si aún faltan objetos, en un clon completo de medisofa/sofa-crm se pueden obtener las referencias con el comando siguiente mientras esos commits sigan en el historial de los PR.
 
 ```bash
-git fetch origin main refs/pull/367/head refs/pull/379/head refs/pull/391/head refs/pull/394/head
+git fetch origin main refs/pull/361/head refs/pull/367/head refs/pull/379/head refs/pull/391/head refs/pull/394/head
 ```
 
-El ejecutor verifica que los commits estén disponibles, extrae la base con git archive, aplica los cuatro diffs en un directorio temporal, copia el ejecutor de esta rama y borra la copia al terminar. No cambia la rama de trabajo, el índice ni los PR. La ejecución está fijada al corte indicado y no acredita cambios posteriores en main. El informe identifica la base y los cuatro commits completos.
+El ejecutor verifica que los commits estén disponibles, extrae la base con git archive, aplica los cuatro diffs en un directorio temporal, copia el ejecutor y la prueba de flujo de pacientes de esta rama y borra la copia al terminar. No cambia la rama de trabajo, el índice ni los PR. La ejecución está fijada al corte indicado y no acredita cambios posteriores en main. El informe identifica la base y los cuatro commits completos.
 
-El perfil integrado incluye además conciliación. No combina #352 con #394 porque ambos cambian la carga de Agenda. No se usaron datos reales ni se ejecutó SQL.
+El perfil integrado incluye además conciliación, listado y flujo de pacientes. La prueba de flujo separa las citas atendidas sin facturar de las ya facturadas. Comprueba las seis columnas y la ubicación exacta de ambos pacientes ficticios.
 
-## Resultados al corte 70ab235
+El campo inventory del ensayo contiene la comparación estática de las migraciones con las 257 tablas de #361. Se incorpora únicamente el documento de ese PR. El valor ok indica el resultado de las pruebas locales. Los campos resetExecuted y rlsTested permanecen en false porque este comando no conecta a ninguna base de datos.
+No combina #352 con #394 porque ambos cambian la carga de Agenda. No se usaron datos reales ni se ejecutó SQL.
+
+## Resultados al corte 2269a63
 
 - 19 procesos básicos en la rama de #396, incluidas pruebas del propio ejecutor.
-- 32 procesos integrados en la copia con los cuatro PR. Se ejecutaron la verificación de imports, 15 archivos de Node y 16 escenarios de navegador. Las pruebas del propio ejecutor pertenecen al perfil básico de esta rama.
+- 34 procesos integrados en la copia con los cuatro PR. Se ejecutaron la verificación de imports, 15 archivos de Node y 18 escenarios de navegador. Las pruebas del propio ejecutor pertenecen al perfil básico de esta rama.
 - Se comprobaron por separado un fallo inducido con código 7, la continuación después del fallo, la detección de archivos ausentes y el rechazo de opciones desconocidas.
 
 El perfil integrado usa datos locales y respuestas simuladas. El resultado no confirma las reglas RLS, una restauración de Supabase ni una ejecución del perfil en GitHub Actions.
