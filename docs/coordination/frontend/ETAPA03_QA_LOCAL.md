@@ -54,3 +54,9 @@ La prueba ejecuta listClaims y listCurrentTariffs con el cliente Supabase inclui
 Sobre el frontend de 66e0166 pasaron los datos sintéticos, Pacientes, filtros y búsqueda de reclamaciones, edición de precios, espacio de tarifas, soporte y flujo de Hospitalización y Mi habilitación. El selector de lote de main agotó el tiempo de espera. En una copia temporal pasaron lotes y autorizaciones con las pruebas de #379 e importación de tarifas con #367. Para Agenda, #394 aporta una prueba separada de respuestas tardías. Coordinar su implementación con #352.
 
 El catálogo de #361 al corte #389 comparado con las migraciones de #395 muestra 143 tablas en snapshots, 11 solo en otras migraciones y 103 sin definición localizada. Los 35 snapshots tienen bloqueos de ejecución. La reconstrucción limpia de #360, las cuentas desechables y las comprobaciones de servidor en staging siguen abiertas.
+
+### Seguimiento al corte #398
+
+Se añadió la lectura de los 20 eventos de las cinco reclamaciones mediante claimHistory. Se verifica el filtro por línea, el orden descendente por fecha e identificador y la correspondencia entre el último evento y el estado de la línea. La simulación aplica el orden antes de paginar. Las etapas del historial son ejemplos sintéticos.
+
+En 70ab235, usando el mismo catálogo anterior, 154 tablas aparecen en snapshots, 10 solo en otras migraciones y 93 siguen sin definición localizada. Los 37 snapshots están bloqueados. El PR #399 no se incluyó en esta medición.
