@@ -35,3 +35,9 @@ python3 -m venv "$envdir"
 ```
 
 La revisión devuelve código 1 ante cualquier error de sintaxis original, incluso cuando la simulación resulta satisfactoria. El código 0 solo acredita el análisis sintáctico. Si incomplete contiene archivos, sus declaraciones quedaron fuera de los recuentos. No se abre ninguna conexión a la base de datos.
+
+## Cierre de revisión local sobre e3f4653 (#409)
+
+Se repitió el análisis sobre los 44 snapshots de main tras #408 y #409. Persisten los tres errores de la tabla y los 70 separadores simulados. Se mantienen los recuentos de 256 tablas públicas, 43 tablas repetidas y 93 pares de tabla y política repetidos. Por separado, el analizador aceptó las siete sentencias de 20270202000000_core_seeds_minimos.sql y la sentencia de 20270203000000_pfinal_c_hardening_test_acl.sql.
+
+El entregable de diagnóstico queda completo. El código de salida de la revisión sigue siendo 1. Claude debe validar los separadores en las migraciones y repetir la reconstrucción de #360. No se ejecutó SQL ni se comprobó el contenido de los bloques PL/pgSQL.
