@@ -1,6 +1,6 @@
 # Etapa 05 · Revisión estática previa a la restauración
 
-Propuesta de Codex para #360 al corte 268bb2d (#405). El cierre local de #396 localizó los nombres de 257 tablas. Esta revisión comprueba si PostgreSQL puede interpretar las sentencias de los snapshots antes de preparar staging. Claude conserva la responsabilidad sobre las migraciones.
+Propuesta de Codex para #360 al corte ff5904d (#406). El cierre local de #396 localizó los nombres de 257 tablas. Esta revisión comprueba si PostgreSQL puede interpretar las sentencias de los snapshots antes de preparar staging. Claude conserva la responsabilidad sobre las migraciones.
 
 ## Tres archivos requieren revisión
 
@@ -8,11 +8,11 @@ El analizador de PostgreSQL incluido en pglast 8.9 aceptó 41 de 44 archivos ori
 
 | Archivo en supabase/migrations | Primer cierre sin separador | Primer CREATE rechazado | Separadores probados |
 |---|---:|---:|---:|
-| 20270103000000_core_app_trigger_guards_snapshot.sql | 227 | 232 | 33 |
-| 20270104000000_core_domain_plans_snapshot.sql | 294 | 299 | 16 |
-| 20270105000000_core_domain_subscriptions_snapshot.sql | 453 | 458 | 21 |
+| 20270103000000_core_app_trigger_guards_snapshot.sql | 220 | 225 | 33 |
+| 20270104000000_core_domain_plans_snapshot.sql | 288 | 293 | 16 |
+| 20270105000000_core_domain_subscriptions_snapshot.sql | 446 | 451 | 21 |
 
-La herramienta probó 70 separadores en cadenas temporales en memoria. Tras esa simulación pudo analizar los tres archivos. El JSON conserva los errores originales y enumera las líneas en candidate_lines. No se alteró el SQL ni se evaluaron cuerpos de función, dependencias, permisos o datos. Los 44 bloqueos de ejecución siguen vigentes.
+La herramienta probó 70 separadores en cadenas temporales en memoria. Tras esa simulación pudo analizar los tres archivos. El JSON conserva los errores originales y enumera las líneas en candidate_lines. No se alteró el SQL ni se evaluaron cuerpos de función, dependencias, permisos o datos. El PR #406 retiró los 44 bloqueos de ejecución presentes en #405. Se repitió el análisis tras esa retirada y los tres errores persisten.
 
 ## Definiciones repetidas
 
