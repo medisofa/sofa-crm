@@ -16,6 +16,7 @@ import { openDay } from './agenda.js';
 import { APPT_STATUS, STATUS_CLS } from '../utils/appointment-status.js';
 import { freeSlots, toMin, toHHMM, isoDow } from '../utils/agenda-slots.js';
 import { visitFields, bindVisitFields, validVisitLink, isVirtual, visitReminder } from '../utils/virtual-visit.js';
+import { agendaNavigation, AGENDA_WORKSPACE_ENABLED as unified } from '../utils/agenda-navigation.js';
 import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -35,9 +36,9 @@ function waNumber(raw) {
 
 export async function render(main, ctx) {
   // 5.68 · Reinicia filtros (médico/centro/semana/día) al cambiar de identidad.
-  scopeAgendaMemory(mem, ctx, { provider: '', center: '', from: '', day: '' });
+  const shared = scopeAgendaMemory(mem, ctx, { provider: '', center: '', from: '', day: '' });
   paint(main, html`<div class="page-head"><div class="t"><h2>Agenda de la semana</h2><p>Huecos libres, citas y confirmaciones del médico en su centro.</p></div>
-    <div class="actions"><a class="btn" href="#/agenda">Ver el día</a></div></div><div id="wk"></div>`);
+    ${unified ? '' : html`<div class="actions"><a class="btn" href="#/agenda">Ver el día</a></div>`}</div>${agendaNavigation(ctx.role, 'agenda-semana')}<div id="wk"></div>`);
   const box = $('#wk', main);
   paint(box, loadingView(4));
   let providers = []; let scopes = { centers_by_provider: {}, reception: [] }; let ars = [];
@@ -45,9 +46,16 @@ export async function render(main, ctx) {
   catch (err) { paint(box, html`<div class="note bad">${friendlyError(err)}</div>`); return; }
   if (!document.body.contains(box)) return;
   providers = providers.filter((p) => (scopes.centers_by_provider || {})[p.id]?.length);
+  if (unified && shared.selectedOrg) providers = providers.filter(p => p.organization_id === shared.selectedOrg);
   if (!providers.length) {
     paint(box, emptyView('Sin médicos con centro', 'Para usar la semana, el médico necesita al menos un centro en «Centros», y usted acceso a su agenda en ese centro.'));
     return;
+  }
+  if (unified) {
+    const selected = providers.find(p => p.id === shared.provider) || providers.find(p => p.organization_id === shared.org);
+    if (selected) mem.provider = selected.id;
+    mem.center = shared.center || '';
+    if (shared.date) { mem.day = shared.date; mem.from = mondayOf(shared.date); }
   }
   if (!providers.some((p) => p.id === mem.provider)) mem.provider = providers[0].id;
   if (!mem.from) mem.from = mondayOf(todayISO());
@@ -58,6 +66,7 @@ export async function render(main, ctx) {
   async function load() {
     const centers = scopes.centers_by_provider[mem.provider] || [];
     if (!centers.some((c) => c.id === mem.center)) mem.center = centers[0]?.id || '';
+    if (unified) Object.assign(shared, { provider: mem.provider, center: mem.center, org: providers.find(p => p.id === mem.provider)?.organization_id, date: mem.day || mem.from });
     paint(box, html`
       <div class="wk-bar card">
         <div class="field"><label for="wk_p">Médico</label><select id="wk_p">${providers.map((p) => opt(p.id, p.full_name, mem.provider))}</select></div>
@@ -295,11 +304,11 @@ export async function render(main, ctx) {
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.nav) { mem.from = b.dataset.nav === '0' ? mondayOf(todayISO()) : addDays(mem.from, Number(b.dataset.nav)); load(); return; }
+    if (b.dataset.nav) { mem.from = b.dataset.nav === '0' ? mondayOf(todayISO()) : addDays(mem.from, Number(b.dataset.nav)); if (unified) mem.day = mem.from; load(); return; }
     if (b.hasAttribute('data-schedule')) { editSchedule(); return; }
     if (b.hasAttribute('data-calendar')) { calendarDialog(); return; }
-    if (b.dataset.day) { mem.day = b.dataset.day; paintWeek($('#wk_body', box), lastData, scopes.centers_by_provider[mem.provider] || []); return; }
-    if (b.dataset.open) { openDay(mem.provider, b.dataset.open); return; }
+    if (b.dataset.day) { mem.day = b.dataset.day; if (unified) shared.date = mem.day; paintWeek($('#wk_body', box), lastData, scopes.centers_by_provider[mem.provider] || []); return; }
+    if (b.dataset.open) { if (unified) shared.date = b.dataset.open; openDay(mem.provider, b.dataset.open); return; }
     if (b.dataset.free) { const [d, t] = b.dataset.free.split('|'); newAppointment(d, t); return; }
     if (b.dataset.wa) {
       const a = lastData.appointments.find((x) => x.id === b.dataset.wa);

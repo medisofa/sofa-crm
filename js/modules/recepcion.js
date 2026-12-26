@@ -9,13 +9,14 @@ import { todayISO } from '../utils/formatters.js';
 import { sb } from '../supabase.js';
 import { receptionDay, myAgendaScopes, setAppointmentStatus, receptionStaff, setReceptionScope } from '../services/consultorio.js';
 import { APPT_STATUS, STATUS_CLS } from '../utils/appointment-status.js';
+import { agendaNavigation, AGENDA_WORKSPACE_ENABLED as unified } from '../utils/agenda-navigation.js';
 import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const mem = { center: '', date: '' };
 const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
 const toHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
-const ROW = 76;   // alto de cada franja: cabe nombre, estado y el botón «Llegó» (44 px los cortaba)
+const ROW = unified ? 120 : 76;   // alto de cada franja: cabe nombre, estado y el botón «Llegó» (44 px los cortaba)
 /** Minutos desde ts, o null. Más de 12 h es un dato viejo (p. ej. estado de otro día): se muestra como texto. */
 const minsSince = (ts) => (ts ? Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000)) : null);
 
@@ -24,9 +25,9 @@ const waitText = (m) => (m > 720 ? 'más de 12 h' : `${m} min`);
 export async function render(main, ctx) {
   // 5.68 · Reinicia filtros (centro/día) al cambiar de identidad: un admin que miró
   // un centro de otra organización no lo vería persistido al pasar a su propia org.
-  scopeAgendaMemory(mem, ctx, { center: '', date: '' });
+  const shared = scopeAgendaMemory(mem, ctx, { center: '', date: '' });
   const isAdmin = ['super_admin', 'admin'].includes(ctx.role);
-  paint(main, html`<div class="page-head"><div class="t"><h2>Recepción del centro</h2><p>Todos los médicos de su organización en este centro, el día completo.</p></div></div><div id="rc"></div>`);
+  paint(main, html`<div class="page-head"><div class="t"><h2>Recepción del centro</h2><p>Todos los médicos de su organización en este centro, el día completo.</p></div></div>${agendaNavigation(ctx.role, 'recepcion')}<div id="rc"></div>`);
   const box = $('#rc', main);
   paint(box, loadingView(4));
   let centers = [];
@@ -43,10 +44,12 @@ export async function render(main, ctx) {
   } catch (err) { paint(box, html`<div class="note bad">${friendlyError(err)}</div>`); return; }
   if (!document.body.contains(box)) return;
   if (!centers.length) { paint(box, emptyView('Sin recepción asignada', 'Pida al Administrador que le asigne la recepción de su centro.')); return; }
+  if (unified) { mem.center = shared.center || ''; mem.date = shared.date || ''; }
   if (!centers.some((c) => c.id === mem.center)) mem.center = centers[0].id;
   if (!mem.date) mem.date = todayISO();
 
   async function load() {
+    if (unified) Object.assign(shared, { center: mem.center, date: mem.date });
     paint(box, html`
       <div class="wk-bar card">
         <div class="field"><label for="rc_c">Centro</label><select id="rc_c" ${centers.length < 2 ? 'disabled' : ''}>${centers.map((c) => opt(c.id, c.name, mem.center))}</select></div>

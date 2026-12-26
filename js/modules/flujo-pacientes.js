@@ -4,7 +4,8 @@ import { toast, friendlyError, loadingView, emptyView, formDialog, busy } from '
 import { todayISO } from '../utils/formatters.js';
 import { captureProviders } from '../services/claims.js';
 import { setAppointmentStatus, callAppointmentIn, flowBoard } from '../services/consultorio.js';
-import { scopeAgendaMemory } from '../utils/agenda-context.js';
+import { agendaNavigation, AGENDA_WORKSPACE_ENABLED as unified } from '../utils/agenda-navigation.js';
+import { agendaContext, scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const REFRESH_MS = 25000;
 const COLS = [
@@ -13,6 +14,7 @@ const COLS = [
   { key: 'esperando', title: 'En sala', empty: 'Nadie en sala de espera', match: (a) => a.status === 'en_espera' },
   { key: 'consulta', title: 'En consulta', empty: 'Ninguna consulta en curso', match: (a) => a.status === 'en_consulta' },
   { key: 'atendido', title: 'Atendidos', empty: 'Sin atenciones registradas', match: (a) => a.status === 'atendida' && !a.billed },
+  ...(unified ? [{ key: 'no-asistio', title: 'No asistió', empty: 'Sin ausencias', match: a => a.status === 'no_asistio' }] : []),
   { key: 'facturada', title: 'Facturada', empty: 'Sin citas facturadas', match: (a) => a.status === 'atendida' && a.billed }
 ];
 const mem = { org: '', date: '' };
@@ -32,7 +34,7 @@ export async function render(main, ctx) {
   dispose();
   // 5.68 · Reinicia org/fecha al cambiar de identidad, para que no quede un filtro antiguo.
   scopeAgendaMemory(mem, ctx, { org: '', date: '' });
-  paint(main, html`<div class="patient-flow"><div class="page-head"><div class="t"><h2>${ctx.role === 'client' ? 'Plan del día' : 'Flujo de pacientes'}</h2><p>Del registro a la atención, con el estado de cada paciente a la vista.</p></div></div><div id="fp"></div></div>`);
+  paint(main, html`<div class="patient-flow"><div class="page-head"><div class="t"><h2>${ctx.role === 'client' ? 'Plan del día' : 'Flujo de pacientes'}</h2><p>Del registro a la atención, con el estado de cada paciente a la vista.</p></div></div>${agendaNavigation(ctx.role, 'flujo-pacientes')}<div id="fp"></div></div>`);
   return renderBoard($('#fp', main), ctx);
 }
 
@@ -47,21 +49,35 @@ async function renderBoard(box, ctx) {
   if (stopped || !document.body.contains(box)) { stop(); return; }
   if (!providers.length) { paint(box, emptyView('Sin médicos', ctx.role === 'client' ? 'No tiene médicos registrados.' : 'Su usuario todavía no tiene médicos asignados.')); stop(); return; }
   const orgs = [...new Map(providers.map((p) => [p.organization_id, p.organizations?.legal_name || 'Consultorio'])).entries()];
+  const shared = unified ? agendaContext(ctx) : {};
+  if (shared.org) mem.org = shared.org;
+  if (shared.date) mem.date = shared.date;
+  const scopedProviders = () => providers.filter(p => p.organization_id === mem.org);
   if (!orgs.some(([id]) => id === mem.org)) mem.org = orgs[0][0];
   mem.date = mem.date || todayISO();
   const readOnly = !!ctx.viewAs;
   paint(box, html`<section class="flow-controls" aria-label="Filtros del flujo de pacientes">
     <div class="flow-field"><label for="fp-org">Consultorio</label><select id="fp-org" ${orgs.length === 1 ? raw('disabled') : ''}>${orgs.map(([id, name]) => html`<option value="${id}" ${id === mem.org ? raw('selected') : ''}>${name}</option>`)}</select></div>
     <div class="flow-field"><label for="fp-date">Fecha de atención</label><input id="fp-date" type="date" value="${mem.date}"></div>
+    ${unified ? html`<div class="flow-field"><label for="fp-provider">Médico</label><select id="fp-provider"></select></div>` : ''}
     <div class="flow-field flow-search"><label for="fp-search">Buscar en este día</label><input id="fp-search" type="search" placeholder="Paciente, médico o servicio" autocomplete="off"></div>
     <button class="btn" id="fp-refresh" type="button">Actualizar</button>
     <div class="flow-update"><span>Actualización automática cada 25 s</span><span id="fp-updated" role="status">Cargando pacientes…</span></div>
   </section>${readOnly ? html`<p class="note">Modo soporte: consulta de solo lectura.</p>` : ''}<div id="fp-error" role="alert"></div><p id="fp-summary" class="flow-summary" role="status"></p><div id="fp-board"></div><p class="flow-footnote">La cita pasa a «Facturada» al registrar el cobro privado en Agenda. Las reclamaciones ARS se reflejarán en una versión futura.</p>`);
   const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function syncProvider() {
+    if (!unified) return;
+    const select = $('#fp-provider', box);
+    select.replaceChildren(new Option('Todos', ''), ...scopedProviders().map(p => new Option(p.full_name, p.id)));
+    select.value = scopedProviders().some(p => p.id === shared.provider) ? shared.provider : '';
+    Object.assign(shared, { provider: select.value, org: mem.org, date: mem.date });
+  }
+  syncProvider();
   const paintRows = () => {
     const q = normal($('#fp-search', box).value.trim());
-    const filtered = rows.filter((a) => !q || normal(`${a.patient} ${a.doctor} ${a.type || ''}`).includes(q));
-    const total = rows.filter((a) => COLS.some((c) => c.match(a))).length;
+    const visible = unified && shared.provider ? rows.filter(a => a.provider_id === shared.provider) : rows;
+    const filtered = visible.filter((a) => !q || normal(`${a.patient} ${a.doctor} ${a.type || ''}`).includes(q));
+    const total = visible.filter((a) => COLS.some((c) => c.match(a))).length;
     const shown = filtered.filter((a) => COLS.some((c) => c.match(a))).length;
     $('#fp-summary', box).textContent = `${q ? `${shown} de ${total}` : total} pacientes en el flujo${mem.date === todayISO() ? ' de hoy' : ' de la fecha seleccionada'}${q && !shown ? ' · Sin coincidencias para esta búsqueda' : ''}.`;
     paint($('#fp-board', box), html`<div class="flow-board">${COLS.map((c) => {
@@ -77,7 +93,7 @@ async function renderBoard(box, ctx) {
     try {
       const result = await flowBoard(org, selectedDate);
       if (stopped || sequence !== request || !document.body.contains(box)) return;
-      rows = result || []; paint($('#fp-error', box), html``); paintRows();
+      rows = unified ? (result || []).filter(a => scopedProviders().some(p => p.id === a.provider_id)) : result || []; paint($('#fp-error', box), html``); paintRows();
       $('#fp-updated', box).textContent = `Actualizado a las ${new Date().toLocaleTimeString('es-DO', { timeZone: 'America/Santo_Domingo', hour: '2-digit', minute: '2-digit' })}`;
     } catch (err) {
       if (stopped || sequence !== request || !document.body.contains(box)) return;
@@ -86,8 +102,11 @@ async function renderBoard(box, ctx) {
     } finally { if (!stopped && sequence === request) schedule(); }
   }
   const changeContext = () => { rows = []; paintRows(); paint($('#fp-error', box), html``); draw(); };
-  $('#fp-org', box).addEventListener('change', (e) => { mem.org = e.target.value; changeContext(); });
-  $('#fp-date', box).addEventListener('change', (e) => { mem.date = e.target.value || todayISO(); e.target.value = mem.date; changeContext(); });
+  $('#fp-org', box).addEventListener('change', (e) => { mem.org = e.target.value; shared.selectedOrg = mem.org; shared.center = ''; syncProvider(); changeContext(); });
+  $('#fp-date', box).addEventListener('change', (e) => { mem.date = e.target.value || todayISO(); e.target.value = mem.date; shared.date = mem.date; changeContext(); });
+  $('#fp-provider', box)?.addEventListener('change', e => {
+    shared.provider = e.target.value; shared.center = ''; paintRows();
+  });
   $('#fp-search', box).addEventListener('input', paintRows);
   $('#fp-refresh', box).addEventListener('click', (e) => busy(e.currentTarget, draw));
   $('#fp-board', box).addEventListener('click', async (e) => {

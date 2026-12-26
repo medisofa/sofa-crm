@@ -8,7 +8,7 @@ const shots = process.env.SOFA_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.SOFA_CHROMIUM || '/usr/bin/chromium', args: ['--no-sandbox'] });
 try {
- for (const role of ['capturer', 'client']) for (const [size, viewport] of [['escritorio', {width:1366,height:900}], ['movil', {width:390,height:844}]]) {
+ for (const role of ['capturer', 'client']) for (const [size, viewport] of [['escritorio', {width:1366,height:900}], ['movil', {width:390,height:844}], ['compacto', {width:320,height:720}], ['tableta', {width:768,height:1024}]]) {
   const page = await browser.newPage({ viewport });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', async route => {
@@ -70,6 +70,7 @@ try {
   assert.equal(await page.locator('[data-appt="synthetic-done"] a[href^="#/firmar-encuentro/"]').count(),maySign?1:0);
   assert.equal(await page.locator('[data-appt="synthetic-active"] a[href^="#/firmar-encuentro/"]').count(),maySign?1:0);
   await page.locator('#ag_p').selectOption('p2'); await page.locator('#ag_d').fill('2026-12-14');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
   if(shots) await page.screenshot({path:`${shots}/${role}-agenda-${size}.png`,fullPage:true});
   // Respuestas invertidas: nunca presentar las citas del filtro anterior bajo el nuevo médico.
   await page.evaluate(() => {
@@ -94,6 +95,8 @@ try {
   await page.locator('#wk_p').waitFor();
   assert.equal(await page.locator('a[href="#/agenda"]').count(),1);
   assert.equal(await page.locator('nav[aria-label="Vistas de agenda"] [aria-current="page"]').getAttribute('href'),'#/agenda-semana');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
+  if(shots) await page.screenshot({path:`${shots}/${role}-semana-${size}.png`,fullPage:true});
   assert.equal(await page.locator('#wk_p').inputValue(),'p2'); assert.equal(await page.locator('#wk_c').inputValue(),'c2');
   assert.ok(await page.evaluate(()=>calls.some(c=>c.name==='agenda_week' && c.args.p_from==='2026-12-14')));
   if (role === 'capturer') {
@@ -102,7 +105,8 @@ try {
    await page.getByText('Paciente ficticio recepción').waitFor();
    const geometry=await page.locator('[data-id="synthetic-arrival"][data-st="en_espera"]').evaluate(button=>{const card=button.closest('.wk-ap'),name=card.querySelector('b');const b=button.getBoundingClientRect(),n=name.getBoundingClientRect(),c=card.getBoundingClientRect();return {nameHeight:n.height,buttonBottom:b.bottom,cardBottom:c.bottom};});
    assert.ok(geometry.nameHeight>0 && geometry.buttonBottom<=geometry.cardBottom,JSON.stringify(geometry));
-   if(shots) await page.screenshot({path:`${shots}/${role}-recepcion-${size}.png`,fullPage:true});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
+  if(shots) await page.screenshot({path:`${shots}/${role}-recepcion-${size}.png`,fullPage:true});
    await page.locator('[data-id="synthetic-arrival"][data-st="en_espera"]').click();
    await page.waitForFunction(()=>calls.some(c=>c.name==='set_appointment_status' && c.args.p_id==='synthetic-arrival' && c.args.p_status==='en_espera'));
   }
@@ -119,6 +123,7 @@ try {
   assert.equal(await page.getByText('Otro paciente ficticio').count(),1);
   await page.locator('#fp-provider').selectOption('p2');
   assert.equal(await page.locator('.flow-no-asistio button').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
   if(shots) await page.screenshot({path:`${shots}/${role}-flujo-${size}.png`,fullPage:true});
   await page.locator('#fp-org').selectOption('org-z');
   await page.waitForFunction(() => document.querySelector('#fp-updated')?.textContent.startsWith('Actualizado a las'));
