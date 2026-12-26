@@ -1,16 +1,16 @@
 # ETAPA 02 · Inventario de relaciones públicas para #360
 
-Catálogo del 2026-12-26 · Migraciones de `origin/main` en `93640a2` · 2026-12-26 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+Catálogo del 2026-12-26 · Migraciones de `origin/main` en `f848d2a` · 2026-12-26 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
 
-El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366, #368, #369, #370, #371, #373, #375, #376, #377, #378, #380, #381 y #382 abarcan 96 tablas. Las otras 161 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366, #368, #369, #370, #371, #373, #375, #376, #377, #378, #380, #381, #382 y #383–#389 abarcan 117 tablas. Las otras 140 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
 
 | Evidencia de creación | Tablas |
 |---|---:|
-| Sin CREATE localizado | 138 |
-| CREATE en public | 23 |
-| Snapshot CORE | 96 |
+| Sin CREATE localizado | 127 |
+| CREATE en public | 13 |
+| Snapshot CORE | 117 |
 
-## Cambios de los pasos 10 a 13e
+## Cambios de los pasos 10 a 16
 
 - [#365](https://github.com/medisofa/sofa-crm/pull/365) incorpora las definiciones de ARS y planes que referencia patients, además de los catálogos de estados y ubicaciones.
 - [#366](https://github.com/medisofa/sofa-crm/pull/366) incorpora centros, códigos de procedimiento, procedimientos, prestadores y tarifas.
@@ -21,8 +21,9 @@ El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #
 - [#377](https://github.com/medisofa/sofa-crm/pull/377) aporta tres tablas adicionales y repite las definiciones de `submission_statuses`, `submissions` y `service_lines`. El inventario cuenta cada nombre una sola vez y conserva la primera referencia.
 - [#378](https://github.com/medisofa/sofa-crm/pull/378) añade ocho tablas distintas y repite claim_statuses y claim_locations de #365.
 - [#380](https://github.com/medisofa/sofa-crm/pull/380) añade tres tablas de pagos, [#381](https://github.com/medisofa/sofa-crm/pull/381) cuatro de servicios y [#382](https://github.com/medisofa/sofa-crm/pull/382) doce de glosas. De esas 19 tablas, `glosa_cause_catalog` ya tenía una declaración en `20261115_glosa_ai_analyze.sql`.
+- #383–#389 añaden 21 tablas distintas al conjunto de snapshots de ARS, tarifas, hospitalización, catálogos médicos, habilitación y certificados SENASA. Diez ya tenían una declaración fuera de los snapshots. Las otras once no tenían una declaración localizada.
 
-Estas tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 138 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
+Estas tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 127 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
 
 ## Cómo leer el inventario
 
@@ -51,10 +52,10 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `app_settings` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/entrada-mfa.js:134` |
 | `appointments` | Sin CREATE localizado | — | `js/services/clinical-dashboard.js:37` |
 | `ars` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | `js/modules/senasa-certificados.js:57` |
-| `ars_contact_log` | CREATE en public | `20261113_ars_contacts_hospital_notes.sql` | — |
-| `ars_contacts` | CREATE en public | `20261113_ars_contacts_hospital_notes.sql` | — |
+| `ars_contact_log` | Snapshot CORE | `20270112000000_core_domain_ars_snapshot.sql` | — |
+| `ars_contacts` | Snapshot CORE | `20270112000000_core_domain_ars_snapshot.sql` | — |
 | `ars_plans` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | `js/services/tariffs.js:43` |
-| `ars_submission_windows` | Sin CREATE localizado | — | — |
+| `ars_submission_windows` | Snapshot CORE | `20270112000000_core_domain_ars_snapshot.sql` | — |
 | `assistant_scopes` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:215` |
 | `audit_log` | Sin CREATE localizado | — | `js/modules/diagnostics.js:67` |
 | `backup_drills` | Sin CREATE localizado | — | — |
@@ -138,23 +139,23 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `golive_step_defs` | Sin CREATE localizado | — | — |
 | `golive_steps` | Sin CREATE localizado | — | — |
 | `growth_targets` | Sin CREATE localizado | — | `js/services/bi.js:103` |
-| `habilitation_case_inspection_forms` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
-| `habilitation_case_services` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
-| `habilitation_cases` | Sin CREATE localizado | — | `js/services/habilitation.js:39` |
-| `habilitation_fees` | Sin CREATE localizado | — | — |
-| `habilitation_followup_log` | Sin CREATE localizado | — | — |
-| `habilitation_inspection_form_services` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
-| `habilitation_inspection_forms` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | `js/modules/habilitation-case.js:775` |
-| `habilitation_items` | Sin CREATE localizado | — | `js/services/habilitation.js:36` |
-| `habilitation_requirements` | Sin CREATE localizado | — | `js/services/habilitation.js:50` |
-| `habilitation_service_families` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
-| `habilitation_services_catalog` | CREATE en public | `20261203_hab_inspection_catalog_part1_tables.sql` | — |
+| `habilitation_case_inspection_forms` | Snapshot CORE | `20270117000000_core_domain_habilitation_cases_snapshot.sql` | — |
+| `habilitation_case_services` | Snapshot CORE | `20270117000000_core_domain_habilitation_cases_snapshot.sql` | — |
+| `habilitation_cases` | Snapshot CORE | `20270117000000_core_domain_habilitation_cases_snapshot.sql` | `js/services/habilitation.js:39` |
+| `habilitation_fees` | Snapshot CORE | `20270116000000_core_domain_habilitation_catalogs_snapshot.sql` | — |
+| `habilitation_followup_log` | Snapshot CORE | `20270117000000_core_domain_habilitation_cases_snapshot.sql` | — |
+| `habilitation_inspection_form_services` | Snapshot CORE | `20270117000000_core_domain_habilitation_cases_snapshot.sql` | — |
+| `habilitation_inspection_forms` | Snapshot CORE | `20270116000000_core_domain_habilitation_catalogs_snapshot.sql` | `js/modules/habilitation-case.js:775` |
+| `habilitation_items` | Snapshot CORE | `20270117000000_core_domain_habilitation_cases_snapshot.sql` | `js/services/habilitation.js:36` |
+| `habilitation_requirements` | Snapshot CORE | `20270116000000_core_domain_habilitation_catalogs_snapshot.sql` | `js/services/habilitation.js:50` |
+| `habilitation_service_families` | Snapshot CORE | `20270116000000_core_domain_habilitation_catalogs_snapshot.sql` | — |
+| `habilitation_services_catalog` | Snapshot CORE | `20270116000000_core_domain_habilitation_catalogs_snapshot.sql` | — |
 | `health_centers` | Snapshot CORE | `20261229000000_core_domain_providers_tariffs_snapshot.sql` | `js/modules/centros.js:22` |
 | `holidays` | Sin CREATE localizado | — | — |
-| `hospital_report_lines` | Sin CREATE localizado | — | — |
-| `hospital_report_log` | CREATE en public | `20261114_hospital_report_log.sql` | — |
-| `hospital_reports` | Sin CREATE localizado | — | — |
-| `hospital_stays` | CREATE en public | `264_hospital_episodios.sql` | — |
+| `hospital_report_lines` | Snapshot CORE | `20270114000000_core_domain_hospitalization_snapshot.sql` | — |
+| `hospital_report_log` | Snapshot CORE | `20270114000000_core_domain_hospitalization_snapshot.sql` | — |
+| `hospital_reports` | Snapshot CORE | `20270114000000_core_domain_hospitalization_snapshot.sql` | — |
+| `hospital_stays` | Snapshot CORE | `20270114000000_core_domain_hospitalization_snapshot.sql` | — |
 | `inbox_absences` | Sin CREATE localizado | — | — |
 | `inbox_assignments` | Sin CREATE localizado | — | — |
 | `inbox_daily_close` | Sin CREATE localizado | — | — |
@@ -244,9 +245,9 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `role_modules` | Sin CREATE localizado | — | — |
 | `roles` | Snapshot CORE | `20261223000002_core_public_tables_snapshot.sql` | `js/modules/usuarios.js:96` |
 | `rpc_idempotency` | CREATE en public | `20261205_etapa1_idempotency_and_sign_immutability.sql` | — |
-| `senasa_certificate_authorizations` | Sin CREATE localizado | — | — |
-| `senasa_certificate_invoices` | Sin CREATE localizado | — | — |
-| `senasa_payment_certificates` | Sin CREATE localizado | — | `js/modules/senasa-certificados.js:238` |
+| `senasa_certificate_authorizations` | Snapshot CORE | `20270118000000_core_domain_senasa_certificates_snapshot.sql` | — |
+| `senasa_certificate_invoices` | Snapshot CORE | `20270118000000_core_domain_senasa_certificates_snapshot.sql` | — |
+| `senasa_payment_certificates` | Snapshot CORE | `20270118000000_core_domain_senasa_certificates_snapshot.sql` | `js/modules/senasa-certificados.js:238` |
 | `service_contracts` | Snapshot CORE | `20270110000000_core_domain_sofa_catalogs_snapshot.sql` | — |
 | `service_installments` | Snapshot CORE | `20270110000000_core_domain_sofa_catalogs_snapshot.sql` | — |
 | `service_lines` | Snapshot CORE | `20261224000001_core_domain_public_tables_snapshot.sql` | `js/services/claims.js:191` |
