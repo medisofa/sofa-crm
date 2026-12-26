@@ -1,16 +1,16 @@
 # ETAPA 02 · Inventario de relaciones públicas para #360
 
-Catálogo del 2026-12-26 · Migraciones de `origin/main` en `8343972` · 2026-12-26 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
+Catálogo del 2026-12-26 · Migraciones de `origin/main` en `53ef9ba` · 2026-12-26 · [Plan de trabajo](https://github.com/medisofa/sofa-crm/issues/360)
 
-El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366, #368, #369, #370, #371, #373, #375, #376 y #377 abarcan 69 tablas. Las otras 188 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
+El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #356, #358, #362, #365, #366, #368, #369, #370, #371, #373, #375, #376, #377 y #378 abarcan 77 tablas. Las otras 180 se distribuyen entre definiciones históricas y nombres para los que aún hay que localizar la creación.
 
 | Evidencia de creación | Tablas |
 |---|---:|
-| Sin CREATE localizado | 164 |
+| Sin CREATE localizado | 156 |
 | CREATE en public | 24 |
-| Snapshot CORE | 69 |
+| Snapshot CORE | 77 |
 
-## Cambios de los pasos 10 a 13a
+## Cambios de los pasos 10 a 13b
 
 - [#365](https://github.com/medisofa/sofa-crm/pull/365) incorpora las definiciones de ARS y planes que referencia patients, además de los catálogos de estados y ubicaciones.
 - [#366](https://github.com/medisofa/sofa-crm/pull/366) incorpora centros, códigos de procedimiento, procedimientos, prestadores y tarifas.
@@ -19,8 +19,9 @@ El catálogo contiene **257 tablas y 46 vistas** en `public`. Los snapshots de #
 - [#372](https://github.com/medisofa/sofa-crm/pull/372) registra funciones de validación sin añadir tablas.
 - [#373](https://github.com/medisofa/sofa-crm/pull/373) registra seis tablas de planes, [#375](https://github.com/medisofa/sofa-crm/pull/375) ocho de suscripciones y [#376](https://github.com/medisofa/sofa-crm/pull/376) cuatro de asignación de planes, honorarios y facturación.
 - [#377](https://github.com/medisofa/sofa-crm/pull/377) aporta tres tablas adicionales y repite las definiciones de `submission_statuses`, `submissions` y `service_lines`. El inventario cuenta cada nombre una sola vez y conserva la primera referencia.
+- [#378](https://github.com/medisofa/sofa-crm/pull/378) añade ocho tablas distintas y repite claim_statuses y claim_locations de #365.
 
-Estas tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 164 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
+Estas tablas ya figuraban en el catálogo del 24 de diciembre. Cambió la evidencia en Git. El recuento de 156 indica tablas sin declaración localizada por el método descrito abajo. No mide cuántas faltan en producción.
 
 ## Cómo leer el inventario
 
@@ -63,16 +64,16 @@ El primer uso literal de `.from(...)` en JS se muestra por ruta. Se localizaron 
 | `cash_closings` | Sin CREATE localizado | — | — |
 | `cie10_catalog` | Sin CREATE localizado | — | — |
 | `cie10_suggestion_rules` | Sin CREATE localizado | — | — |
-| `claim_audits` | Sin CREATE localizado | — | `js/services/claims.js:95` |
-| `claim_diagnoses` | Sin CREATE localizado | — | — |
-| `claim_dossier_exceptions` | Sin CREATE localizado | — | — |
-| `claim_dossier_snapshots` | Sin CREATE localizado | — | — |
-| `claim_duplicate_reviews` | Sin CREATE localizado | — | — |
+| `claim_audits` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | `js/services/claims.js:95` |
+| `claim_diagnoses` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | — |
+| `claim_dossier_exceptions` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | — |
+| `claim_dossier_snapshots` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | — |
+| `claim_duplicate_reviews` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | — |
 | `claim_locations` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | `js/services/claims.js:102` |
-| `claim_resubmissions` | Sin CREATE localizado | — | `js/services/claims.js:226` |
-| `claim_status_history` | Sin CREATE localizado | — | `js/services/claims.js:91` |
+| `claim_resubmissions` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | `js/services/claims.js:226` |
+| `claim_status_history` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | `js/services/claims.js:91` |
 | `claim_statuses` | Snapshot CORE | `20261228000000_core_referential_tables_snapshot.sql` | — |
-| `claim_transitions` | Sin CREATE localizado | — | `js/services/claims.js:103` |
+| `claim_transitions` | Snapshot CORE | `20270108000000_core_domain_claim_satellites_snapshot.sql` | `js/services/claims.js:103` |
 | `client_document_ars` | CREATE en public | `221_document_d_by_ars.sql` | `js/services/documents.js:143` |
 | `client_document_reviews` | CREATE en public | `219_client_document_review.sql` | `js/services/documents.js:124` |
 | `client_storage_limits` | Sin CREATE localizado | — | — |
