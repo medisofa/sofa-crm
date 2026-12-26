@@ -131,14 +131,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 14b de #360) - no ejecutable '
-    'en limpio todavia. Versiona 5 tablas del motor de tarifas. Ver '
-    'hallazgos B (COALESCE sentinel para GiST), D (catalog vs clinic '
-    'scope), G (DEFAULT expr vs GENERATED), I (TO PUBLIC con guard '
-    'interno).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

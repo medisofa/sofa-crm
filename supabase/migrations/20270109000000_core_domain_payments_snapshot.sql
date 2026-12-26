@@ -92,13 +92,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 13c de #360) - no ejecutable '
-    'en limpio todavia. Versiona 3 tablas del motor de pagos con dos '
-    'niveles de granularidad y soft replace. Ver hallazgos A (soft '
-    'replace), B (performance-first indexes) y E (reference defensiva).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

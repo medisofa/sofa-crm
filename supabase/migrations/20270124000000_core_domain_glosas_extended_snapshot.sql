@@ -258,15 +258,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 21 de #360) - no ejecutable '
-    'en limpio todavia. Versiona 12 tablas glosas extendidas. '
-    'Ver hallazgos A (10-enum status mas grande del repo), B (workflow '
-    'apelacion→conciliacion→arbitraje), E (7 CHECKs cruzados MATRIX por '
-    'status), F-G (PARTIAL UNIQUE one_active + round 1-9), J (COALESCE '
-    'zero-uuid sentinel para PARTIAL UNIQUE) y M (category 5-enum DO).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

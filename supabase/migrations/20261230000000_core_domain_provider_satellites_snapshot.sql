@@ -191,12 +191,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removerá en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 10.2b de #360) — no ejecutable '
-    'en limpio todavía. Depende de tablas no versionadas (sofa_services '
-    'y las ya listadas en PR 10.2 hallazgo J). Ver hallazgo M.';
-end $$;
 
 
 -- ============================================================================

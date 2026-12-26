@@ -176,14 +176,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 15b de #360) - no ejecutable '
-    'en limpio todavia. Versiona 6 tablas del motor de casos de '
-    'habilitacion MISPAS. Cierra PR 15. Ver hallazgos A (7-stage '
-    'workflow), C (cadena renovaciones), D (semaforo visual), '
-    'E (workflow cliente) y J (PK compuesta dedupe alertas).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

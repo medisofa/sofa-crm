@@ -147,13 +147,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 14d de #360) - no ejecutable '
-    'en limpio todavia. Versiona 3 tablas catalogo medico (cierra PR 14 '
-    'completo). Ver hallazgos A (gin trigram), B (RNC regex), H (COMMENT '
-    'separa admin vs clinico) y L (policy TO PUBLIC via RPC).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

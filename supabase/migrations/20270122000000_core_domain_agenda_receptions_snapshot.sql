@@ -259,15 +259,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 19 de #360) - no ejecutable '
-    'en limpio todavia. Versiona 14 tablas agenda + recepciones. '
-    'Ver hallazgos A (status 8-enum HOLD/CONFIRM), B (telemed virtual_link '
-    'regex HTTPS + solo privado), D (9 CHECKs appointments), H (SHA-256 '
-    'token + PARTIAL UNIQUE activo), N-O (folio TENANT UNIQUE compuesto '
-    '+ FK COMPUESTA tenant-safe) y P (folio TZ Santo_Domingo).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

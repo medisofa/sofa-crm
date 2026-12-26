@@ -58,13 +58,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada hasta que ETAPA 02 complete el inventario.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-24, paso 3.4 del PR 3) — no ejecutable '
-    'en limpio todavía. El CORE requiere ~595 funciones + 12 tablas + '
-    'app.can_clinical() adicionales antes de poder correr db reset. Ver '
-    '#346 y supabase/migrations/README.md para el roadmap completo.';
-end $$;
 
 
 -- ============================================================================

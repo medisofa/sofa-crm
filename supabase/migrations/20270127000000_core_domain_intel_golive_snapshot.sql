@@ -34,13 +34,6 @@
 -- K. intel_sources.weight 1-3 bounded + kind 2-enum (google_news/rss)
 -- L. 7 UNIQUE compuestas (operator_id, name|code|url_hash|title)
 
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 24 de #360) - no ejecutable. '
-    '22 tablas intel+onboarding+golive+ecf. Ver hallazgos A (CHECK ANTI-SSRF '
-    'PATRON NUEVO), B (GENERATED STORED ICE score), C (invariante batch), '
-    'D (SUPERSEDED + date_trunc), E (11 DEFINER-only).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

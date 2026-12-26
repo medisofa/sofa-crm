@@ -80,12 +80,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada mientras los pasos 3-4 no estén listos.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-23, paso 3.2 del PR 3) — no ejecutable en '
-    'limpio todavía. Faltan 14 tablas de public y el orden final de dependencias. '
-    'Ver #346 para el roadmap completo.';
-end $$;
 
 
 -- ============================================================================

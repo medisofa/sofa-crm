@@ -53,13 +53,6 @@
 --
 -- ============================================================================
 
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 23 de #360) - no ejecutable. '
-    '16 tablas CRM comercial. Ver hallazgos A (11-enum stage pipeline), '
-    'B (XOR constraints), D (portal token + 3 UNIQUE), F (source 7-enum '
-    'especifico DO), K (4 DEFINER-only portal publico).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

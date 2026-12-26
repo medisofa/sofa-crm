@@ -183,13 +183,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 12c de #360) - no ejecutable '
-    'en limpio todavia. Versiona 4 tablas + 6 funciones de facturacion SOFA. '
-    'Cierra PR 12 completo. Ver hallazgos F (NCF regex), H (snapshot inmutable), '
-    'J (is_complementary no se cobra) y K/L (4 basis de fee_rules).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

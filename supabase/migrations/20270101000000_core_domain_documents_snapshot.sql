@@ -243,13 +243,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removerá en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 10.3a de #360) — no ejecutable '
-    'en limpio todavía. documents es la tabla más compleja capturada: '
-    'revisar hallazgos A (storage_path cross-tenant guard) y K (policy '
-    'insert con 5 ramas).';
-end $$;
 
 
 -- ============================================================================

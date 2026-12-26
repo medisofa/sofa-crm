@@ -117,13 +117,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removerá en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-25, PR 9 de #360) — no ejecutable en '
-    'limpio todavía. Además requiere el seed de la organización operator '
-    '(005_seed_catalogs.sql no versionada) para que bootstrap_super_admin '
-    'funcione. Ver #360 y hallazgo A del archivo para el plan.';
-end $$;
 
 
 -- ============================================================================

@@ -170,13 +170,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removerá en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-24, PR 8.1 de #360) — no ejecutable en '
-    'limpio todavía. Requiere 5 tablas nuevas (providers, appointments, '
-    'clinical_notes, clinical_access_log, clinical_templates), llave en '
-    'Vault, y las 594 funciones app.* restantes de ETAPA 02.';
-end $$;
 
 
 -- ============================================================================

@@ -37,13 +37,6 @@
 -- M. 9 DEFINER-only (4 supplies + folio_counters + holidays + clinic_dpt
 --    + staff_time + module_usage)
 
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 26 de #360) - no ejecutable. '
-    '13 tablas ops diarias. Ver hallazgos A (one-open alerts), B (XOR '
-    'simetrico IS NULL), F (PK TRIPLE contador atomico), H (PARTIAL UNIQ '
-    'idempotency con reference).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 

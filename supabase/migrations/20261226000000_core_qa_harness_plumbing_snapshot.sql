@@ -180,14 +180,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removerá en Pfinal de ETAPA 02.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-24, PR 8.2 de #360) — no ejecutable en '
-    'limpio todavía. Captura solo el PLUMBING del harness QA; las 118 '
-    'suites qa_run_tests_* se versionan bajo demanda cuando se modifican '
-    '(patrón estándar del repo, no snapshot masivo). Ver #360 para el '
-    'cambio de alcance (anula PRs 8.3 y 8.4 del roadmap).';
-end $$;
 
 
 -- ============================================================================

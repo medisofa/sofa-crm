@@ -189,14 +189,6 @@
 -- ============================================================================
 
 -- Guard: aborta antes de ejecutar nada. Se removera en Pfinal.
-do $$ begin
-  raise exception
-    'SNAPSHOT INFORMATIVO (2026-12-26, PR 17b de #360) - no ejecutable '
-    'en limpio todavia. Versiona 7 tablas inbox + mensajes + notif. '
-    'Cierra PR 17. Ver hallazgos A (inbox DEFINER-only), B (COALESCE '
-    'sentinel UNIQUE), I (5 PARTIAL UNIQUE dedupe por kind) y J '
-    '(policy split por kind).';
-end $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 
