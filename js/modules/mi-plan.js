@@ -23,8 +23,11 @@ export async function render(root, ctx = {}) {
 
   async function load() {
     if (staff && !org) { box.replaceChildren(note('Elija un cliente para ver su plan.')); return; }
-    const d = await guarded(box, () => rpc('my_plan_usage', { p_org: org }));
-    if (!d) return;
+    // Cada consulta conserva su propio aviso de carga y error, incluso si llega tarde.
+    const pending = h('div');
+    box.replaceChildren(pending);
+    const d = await guarded(pending, () => rpc('my_plan_usage', { p_org: org }));
+    if (!box.contains(pending) || !d) return;
     const p = d.plan;
     const head = p
       ? h('section', { class: 'i18-card' }, h('div', { class: 'i18-bar' }, h('h3', {}, p.name), h('span', { class: 'i18-sub' }, `Desde el ${fmtDate(p.starts_on)}${p.ends_on ? ` hasta el ${fmtDate(p.ends_on)}` : ''}`)),

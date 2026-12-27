@@ -357,3 +357,9 @@ main.page:focus { outline: none; }
   .ag-more{flex:0 0 auto}
   .ag-more[open]{flex:1 0 100%}
 }
+
+.agenda-navigation{display:flex;flex-wrap:wrap;gap:4px;padding:4px;width:fit-content;max-width:100%;margin-bottom:16px;border:1px solid var(--line);border-radius:12px}
+.agenda-navigation .btn{min-height:44px;display:flex;align-items:center;justify-content:center;flex:1 0 auto;border:0;box-shadow:none}
+.agenda-navigation .btn[aria-current="page"]{background:var(--navy);color:#fff}
+.agenda-navigation a:focus-visible{outline:3px solid currentColor;outline-offset:-4px}
+@media(max-width:520px){.agenda-navigation{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.agenda-navigation .btn{padding:6px}}

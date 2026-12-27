@@ -6,7 +6,7 @@
 import { html, render as paint, $ } from '../utils/dom.js';
 import { toast, friendlyError, opt, formDialog, fieldError, loadingView, emptyView, confirmDialog, busy } from '../utils/ui.js';
 import { money, todayISO, date } from '../utils/formatters.js';
-import { can } from '../utils/permissions.js';
+import { can, canOpen } from '../utils/permissions.js';
 import { captureProviders, activeArs } from '../services/claims.js';
 import {
   listAppointments, saveAppointment, setAppointmentStatus, listPrivateCharges, registerPrivateCharge, collectPrivateCharge,
@@ -17,6 +17,7 @@ import {
 import { visitFields, bindVisitFields, validVisitLink, isVirtual, visitReminder } from '../utils/virtual-visit.js';
 import { APPT_STATUS } from '../utils/appointment-status.js';
 import { freeSlots } from '../utils/agenda-slots.js';
+import { agendaNavigation, AGENDA_WORKSPACE_ENABLED as unified } from '../utils/agenda-navigation.js';
 import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const METHODS = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', cheque: 'Cheque', pendiente: 'Pendiente (paga después)' };
@@ -53,7 +54,7 @@ function openWhatsApp(a, provider) {
 }
 
 export async function render(main, ctx) {
-  paint(main, html`<div class="page-head"><div class="t"><h2>Agenda del consultorio</h2><p>Citas del día, cobros a pacientes privados y cuadre de caja.</p></div><div class="actions"><a class="btn" href="#/agenda-semana">Ver la semana</a></div></div><div id="ag"></div>`);
+  paint(main, html`<div class="page-head"><div class="t"><h2>Agenda del consultorio</h2><p>Citas del día, cobros a pacientes privados y cuadre de caja.</p></div>${unified ? '' : html`<div class="actions"><a class="btn" href="#/agenda-semana">Ver la semana</a></div>`}</div>${agendaNavigation(ctx.role, 'agenda')}<div id="ag"></div>`);
   return renderAgenda($('#ag', main), ctx);
 }
 
@@ -62,12 +63,18 @@ export async function renderAgenda(box, ctx) {
   const role = ctx.role;
   // 5.68 · Resetea la memoria del módulo al cambiar de identidad (login/logout o «Ver como»).
   // Evita que una secretaria/admin que miró al Dr. X vea persistido ese filtro al pasar a Dr. Y.
-  scopeAgendaMemory(mem, ctx, { provider: '', date: '' });
+  const shared = scopeAgendaMemory(mem, ctx, { provider: '', date: '' });
   paint(box, loadingView(3));
   let providers = []; let ars = [];
   try { [providers, ars] = await Promise.all([captureProviders(), activeArs()]); } catch (err) { paint(box, html`<div class="note bad">${friendlyError(err)}</div>`); return; }
   if (!document.body.contains(box)) return;
+  if (unified && shared.selectedOrg) providers = providers.filter(p => p.organization_id === shared.selectedOrg);
   if (!providers.length) { paint(box, emptyView('Sin médicos', role === 'capturer' ? 'Tu usuario todavía no tiene médicos asignados.' : 'No hay médicos visibles para tu usuario.')); return; }
+  if (unified) {
+    const selected = providers.find(p => p.id === shared.provider) || providers.find(p => p.organization_id === shared.org);
+    if (selected) mem.provider = selected.id;
+    if (shared.date) mem.date = shared.date;
+  }
   if (!providers.some((p) => p.id === mem.provider)) mem.provider = providers[0].id;
   mem.date = mem.date || todayISO();
   const canReopen = role === 'client' || can('onboarding.override', role);
@@ -87,12 +94,28 @@ export async function renderAgenda(box, ctx) {
   const alive = () => document.body.contains(box);
   let appts = []; let charges = []; let summary = null;
 
+  let request = 0;
   async function load() {
+    const seq = ++request;
+    if (unified) {
+      if (shared.provider !== mem.provider) shared.center = '';
+      Object.assign(shared, { provider: mem.provider, date: mem.date, org: providers.find(p => p.id === mem.provider)?.organization_id });
+    }
+    appts = []; charges = []; summary = null;
+    paint(el('ag_sum'), loadingView(1));
+    paint(el('ag_chg'), loadingView(1));
     paint(el('ag_list'), loadingView(3));
     try {
-      [appts, charges, summary] = await Promise.all([listAppointments(mem.provider, mem.date), listPrivateCharges(mem.provider, mem.date), daySummary(mem.provider, mem.date)]);
-    } catch (err) { if (alive()) paint(el('ag_list'), html`<div class="note bad">${friendlyError(err)}</div>`); return; }
-    if (!alive()) return;
+      const result = await Promise.all([listAppointments(mem.provider, mem.date), listPrivateCharges(mem.provider, mem.date), daySummary(mem.provider, mem.date)]);
+      if (seq !== request || !alive()) return;
+      [appts, charges, summary] = result;
+    } catch (err) {
+      if (seq !== request || !alive()) return;
+      el('ag_sum').replaceChildren();
+      el('ag_chg').replaceChildren();
+      paint(el('ag_list'), html`<div class="note bad">${friendlyError(err)}</div>`);
+      return;
+    }
     drawList(); drawCharges(); drawSummary();
   }
 
@@ -102,7 +125,7 @@ export async function renderAgenda(box, ctx) {
     const ars_ = a.payer_type === 'ars';
     const copay = ars_ && !['cancelada', 'no_asistio'].includes(a.status) ? html`<button class="btn sm" type="button" data-copay="${a.id}" title="Copago o diferencia cobrada al afiliado">Copago</button>` : '';
     // 5.57 · HCE firma: la cita atendida puede firmarse o revisarse como firmada.
-    const sign = a.status === 'atendida' ? html`<a class="btn sm${a.signed_at ? '' : ' primary'}" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : '';
+    const sign = canOpen('#/firmar-encuentro', role) && a.status === 'atendida' ? html`<a class="btn sm${a.signed_at ? '' : ' primary'}" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : '';
     if (!open) return (copay || sign) ? html`<div class="ag-act">${sign}${copay}</div>` : '';
     const enter = isVirtual(a) && validVisitLink(a.virtual_link);
     const main = a.status === 'programada' ? 'confirm' : a.status === 'confirmada' ? 'arrive' : 'attend';
@@ -125,7 +148,7 @@ export async function renderAgenda(box, ctx) {
         <button class="btn sm" type="button" data-edit="${a.id}">Editar</button>
         ${ars_ && a.eligibility_status === 'verificada' ? elig : ''}
         ${copay}
-        ${['en_consulta', 'atendida'].includes(a.status) ? html`<a class="btn sm" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : ''}
+        ${canOpen('#/firmar-encuentro', role) && ['en_consulta', 'atendida'].includes(a.status) ? html`<a class="btn sm" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : ''}
         <button class="btn sm" type="button" data-st="no_asistio" data-id="${a.id}">No vino</button>
         <button class="btn sm danger" type="button" data-st="cancelada" data-id="${a.id}">Cancelar cita</button></div></details>
     </div>`;
