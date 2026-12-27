@@ -52,7 +52,7 @@ export async function render(main, ctx) {
   paint($('#par', main), loadingView(3));
   paint($('#rate', main), loadingView(3));
 
-  Promise.all([glosaSummary({ realOnly: staff }), glosaPareto({ realOnly: staff }), arsReconciliation({ realOnly: staff })]).then(([k, par, rec]) => {
+  Promise.all([glosaSummary({ realOnly: staff }), glosaPareto({ realOnly: staff }), arsReconciliation({ realOnly: staff }).catch(() => null)]).then(([k, par, rec]) => {
     const recov = Number(k.total_recovered), acc = Number(k.total_accepted);
     paint($('#k', main), html`
       <div class="kpi"><div class="l">Glosado</div><div class="v">${money(k.total_amount)}</div><div class="h">${num(k.total_count)} glosas</div></div>
@@ -63,6 +63,10 @@ export async function render(main, ctx) {
     const byReason = {}; par.forEach((p) => { byReason[p.reason_name] = (byReason[p.reason_name] || 0) + Number(p.amount); });
     const reasons = Object.entries(byReason).sort((a, b) => b[1] - a[1]).slice(0, 8); const maxR = reasons[0]?.[1] || 0;
     paint($('#par', main), reasons.length ? html`${reasons.map(([n, v]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${money(v)}</b></div>${bar(v, maxR, 'var(--red)')}</div>`)}` : html`<p class="small muted">Aún no hay glosas.</p>`);
+    if (rec === null) {
+      paint($('#rate', main), html`<p class="note" role="status">Tasa por ARS no disponible. No se pudo consultar la conciliación.</p>`);
+      return;
+    }
     const byArs = {}; par.forEach((p) => { byArs[p.ars_id] = byArs[p.ars_id] || { name: p.ars_name, g: 0 }; byArs[p.ars_id].g += Number(p.amount); });
     const radByArs = {}; rec.forEach((r) => { radByArs[r.ars_id] = (radByArs[r.ars_id] || 0) + Number(r.radicado || 0); });
     const rates = Object.entries(byArs).map(([id, x]) => [x.name, pct(x.g, radByArs[id]), x.g]).sort((a, b) => b[1] - a[1]);
