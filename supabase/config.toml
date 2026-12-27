@@ -1,0 +1,42 @@
+# SOFA CRM - Supabase local configuration
+#
+# Versiona el flag `verify_jwt` de cada Edge Function. En Supabase la
+# configuracion de verify_jwt vive en la plataforma (Dashboard o CLI);
+# este archivo es la fuente de verdad del repositorio, usado por
+# `supabase functions deploy`.
+#
+# Alinea con el estado de produccion verificado 2026-12-27:
+# proyecto bpwjhgpzhzhiocoxrvzq.
+#
+# Interpretacion de verify_jwt:
+#  - true: Supabase valida el JWT antes de invocar la funcion;
+#          llamadas anon son rechazadas con 401 por la plataforma.
+#  - false: la plataforma no valida JWT; cada funcion debe validar
+#           ella misma (token propio, cron secret, o JWT manual
+#           con admin.auth.getUser).
+
+[functions.admin-users]
+verify_jwt = true
+
+[functions.crear-usuario]
+verify_jwt = true
+
+[functions.restablecer-clave]
+verify_jwt = true
+
+[functions.enviar-correos]
+verify_jwt = true
+
+# calendario-medico expone /functions/v1/calendario-medico?t=<token>
+# a apps de calendario (iPhone/Google/Outlook) que no inician sesion
+# en SOFA. Autorizacion por token revocable de 32 bytes guardado en
+# BD solo como SHA-256. La RPC calendar_feed_ics es service_role-only.
+[functions.calendario-medico]
+verify_jwt = false
+
+# market-intel acepta anon a nivel plataforma SOLO para permitir el
+# header x-cron-secret del Scheduled Task. El path manual sigue
+# requiriendo JWT valido (verificado en codigo con admin.auth.getUser)
+# y rol super_admin o admin del operator. CORS whitelist aplicada.
+[functions.market-intel]
+verify_jwt = false
