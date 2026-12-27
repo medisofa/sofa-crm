@@ -337,10 +337,15 @@ export async function renderAgenda(box, ctx) {
       runPrevalidate();
       const matchBox = f.querySelector('#ap_global');
       let seq = 0;
+      const invalidateLookup = () => {
+        seq += 1;
+        matchBox.replaceChildren();
+      };
       const checkUniversal = async () => {
+        invalidateLookup();
+        const my = seq;
         const ced=f.elements.doc.value.trim(), nss=f.elements.member.value.trim();
-        if(!ced&&!nss){paint(matchBox,html``);return;}
-        const my=++seq;
+        if(!ced&&!nss) return;
         try{
           const { rpc } = await import('../services/iter18.js');
           const r=await rpc('global_patient_lookup',{p_cedula:ced||null,p_nss:nss||null,p_name:f.elements.patient.value.trim()||null,p_birth:null,p_phone:f.elements.phone.value.trim()||null});
@@ -349,6 +354,7 @@ export async function renderAgenda(box, ctx) {
             paint(matchBox,html`<div class="note info"><b>Paciente encontrado:</b> ${r.patient.full_name}. Se compartirán solo datos administrativos; esta cita conservará motivo, autorización y datos médicos propios.
               <div class="toolbar" style="margin-top:6px"><button class="btn sm" type="button" data-use-global>Usar datos del paciente</button></div></div>`);
             matchBox.querySelector('[data-use-global]')?.addEventListener('click',async()=>{
+              if (my !== seq) return;
               f.elements.patient.value=r.patient.full_name||f.elements.patient.value;
               f.elements.doc.value=r.patient.cedula||f.elements.doc.value;
               f.elements.member.value=r.patient.nss||r.patient.member_number||f.elements.member.value;
@@ -356,14 +362,19 @@ export async function renderAgenda(box, ctx) {
               if(f.elements.modality.value!=='virtual'&&r.patient.ars_id&&ars.some((x)=>x.id===r.patient.ars_id)){f.elements.payer.value='ars';f.elements.ars.value=r.patient.ars_id;sync();}
               const orgId=providers.find((p)=>p.id===mem.provider)?.organization_id;
               if(orgId) await rpc('attach_global_patient',{p_global:r.patient.id,p_org:orgId});
+              if (my !== seq) return;
               paint(matchBox,html`<div class="note ok">Datos administrativos cargados. La cita sigue siendo nueva e independiente.</div>`);
             });
           } else if(r?.match==='conflict') paint(matchBox,html`<div class="note bad">La cédula y el NSS no corresponden al mismo registro. Revise antes de guardar.</div>`);
           else paint(matchBox,html``);
-        }catch(_){paint(matchBox,html``);}
+        } catch (_) {
+          if (my === seq) matchBox.replaceChildren();
+        }
       };
-      f.elements.doc.addEventListener('change',checkUniversal);
-      f.elements.member.addEventListener('change',checkUniversal);
+      for (const input of [f.elements.doc, f.elements.member]) {
+        input.addEventListener('input', invalidateLookup);
+        input.addEventListener('change', checkUniversal);
+      }
     },
     onSubmit: async (d, f) => {
       if ((d.patient || '').trim().length < 3) { fieldError(f.elements.patient, 'Mínimo 3 caracteres'); return false; }

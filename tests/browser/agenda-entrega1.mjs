@@ -44,6 +44,42 @@ const calls=(page,name)=>page.evaluate((n)=>calls.filter(c=>c.name===n).map(c=>c
 const toWeek=(page)=>page.evaluate(async()=>{const m=document.createElement('main');m.className='page';document.querySelector('main').replaceWith(m);await week.render(m,{role:'client'});});
 const overflow=(page)=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
 try {
+ // Una búsqueda anterior no debe ofrecer datos ni borrar un resultado posterior.
+ {
+  const {page, errors}=await open({width:1280,height:840});
+  await page.evaluate(()=>{
+   const original=window.mockDB.rpc;
+   window.lookups=[];
+   window.mockDB.rpc=(name,args)=>name==='global_patient_lookup'
+    ? new Promise(resolve=>lookups.push(resolve)) : original(name,args);
+  });
+  await page.locator('#ag_walk').click();
+  const doc=page.locator('#ap_doc'), member=page.locator('#ap_nss');
+  const lookup=async (input,value,count)=>{
+   await input.fill(value);
+   await input.dispatchEvent('change');
+   if(count) await page.waitForFunction(n=>lookups.length===n,count);
+  };
+  const complete=(index,name)=>page.evaluate(([i,label])=>{
+   lookups[i](label?{data:{match:'exact',patient:{full_name:label}}}:{error:{message:'Fallo simulado'}});
+   return new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+  },[index,name]);
+  const match=page.locator('#ap_global');
+  await lookup(doc,'001',1);
+  await lookup(doc,'');
+  await complete(0,'QA anterior');
+  assert.equal(await match.textContent(),'','Ignorar la respuesta si se borró la cédula');
+  await lookup(member,'002',2);
+  await lookup(member,'003',3);
+  await complete(2,'QA vigente');
+  await complete(1,null);
+  assert.match(await match.innerText(),/QA vigente/,'Ignorar el error de la búsqueda anterior');
+  await member.fill('004');
+  assert.equal(await match.locator('[data-use-global]').count(),0,'Retirar la coincidencia al editar el NSS');
+  assert.equal((await calls(page,'attach_global_patient')).length,0);
+  assert.deepEqual(errors,[]);
+  await page.close();
+ }
  for(const [tag,vp] of [['pc',{width:1366,height:900}],['movil',{width:390,height:844}]]){
   const {page,errors}=await open(vp);
   // 1. Lista del día: el nombre no se aplasta ni lo tapa el estado; un botón principal según el estado.
