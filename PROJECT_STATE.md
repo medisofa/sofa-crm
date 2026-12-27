@@ -1,6 +1,6 @@
 # Estado del proyecto SOFA
 
-Corte del 27 de diciembre de 2026 sobre 42c6378 (#420). La base declara 5.72.1. La consolidación propone 5.73.0. La publicación de esta versión requiere autorización de Gustavo.
+Corte del 27 de diciembre de 2026 sobre bc671f3 (#423), con la rama original basada en #420. La base declara 5.72.1. La consolidación propone 5.73.0. La publicación de esta versión requiere autorización de Gustavo.
 
 ## Cambios reunidos para revisión
 
@@ -21,7 +21,8 @@ Los PR son antecedentes de una sola propuesta. Revisar la consolidación en conj
 1. Antes del próximo despliegue automático, conciliar el historial del avance de #413 y retirar la reversión manual del directorio de ejecución automática. En el control posterior a #415, el catálogo mostraba las 29 políticas solo para authenticated. El riesgo identificado corresponde a una ejecución futura.
 2. Corregir los errores de sintaxis en los tres snapshots de #407. Revisar los siete casos de PUBLIC implícito de #412 y comparar las declaraciones repetidas. El resultado en producción y una reconstrucción desde cero deben validarse por separado.
 3. Para #360, reconstruir desde cero en un entorno desechable, registrar las versiones aplicadas, probar permisos con cuentas sintéticas y automatizar la comprobación. Hay configuración local en #420. No se encontró un workflow que ejecute literalmente supabase db reset.
-4. Revisar los PR #336 y #337 contra el historial antes de integrarlos. Ambos describen cambios ya aplicados. Conciliar el inventario de #350 con #349. Revisar si la propuesta #416 se puede retirar tras el cierre de Storage en #419.
+4. Resolver las tres vistas ausentes y la proyección de datos personales de Agenda. Ver [el contraste de contratos](docs/coordination/frontend/CONTRATOS_423.md).
+5. #350 y #337 ya están integrados. #423 sustituyó a #336. La afirmación de restauración completa de #422 requiere evidencia de un ensayo reproducible. En el corte #423 persisten los errores de sintaxis y la reversión numerada.
 
 ### Codex
 
