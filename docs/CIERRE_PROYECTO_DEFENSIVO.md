@@ -35,7 +35,7 @@ expresa.
 | **09** | Audit 4 performance advisors | #424 | Documental, 3 pts de deuda PERF |
 | **10** | Sync repo ← prod (278 migraciones) | #425 | Repo byte-a-byte sincronizado |
 | **11** | Mover 68 snapshots sintéticos a subdir | #426 | Preparación |
-| **12** | Mover 256 legacy prefix corto a subdir | este PR | Cierra fallo `Supabase Preview` CI definitivo |
+| **12** | Mover 256 legacy prefix corto a subdir | #427 | ✅ `Supabase Preview` verde en main |
 
 ## Estado final del repositorio
 
