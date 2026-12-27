@@ -1,5 +1,7 @@
 # Etapa 03 · Datos sintéticos para QA local
 
+> Corte histórico. Consultar el [estado consolidado](../../../PROJECT_STATE.md) antes de usar estos recuentos o decidir una integración.
+
 Esta propuesta toma como referencia #346 y el plan de staging de #350 (secciones 5 a 7). El generador funciona sin red, credenciales ni base de datos. Solo escribe JSON en la salida estándar. Requiere Node 24 y se ejecuta desde la raíz.
 
 ```bash

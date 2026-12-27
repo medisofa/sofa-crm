@@ -1,5 +1,7 @@
 # ETAPA 02 · Verificación de cierre del 26 de diciembre de 2026
 
+> Corte histórico. Consultar el [estado consolidado](../../../PROJECT_STATE.md) antes de usar estos recuentos o decidir una integración.
+
 Base `f848d2a` (#389). [#360](https://github.com/medisofa/sofa-crm/issues/360) sigue abierto. El trabajo de interfaz se puede revisar por separado. No hay evidencia de una reconstrucción limpia del backend.
 
 ## Criterios de #360

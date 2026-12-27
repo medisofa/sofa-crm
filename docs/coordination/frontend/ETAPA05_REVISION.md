@@ -1,5 +1,7 @@
 # Etapa 05 · Revisión estática previa a la restauración
 
+> Corte histórico. Consultar el [estado consolidado](../../../PROJECT_STATE.md) antes de usar estos recuentos o decidir una integración.
+
 Propuesta de Codex para #360 al corte ff5904d (#406). El cierre local de #396 localizó los nombres de 257 tablas. Esta revisión comprueba si PostgreSQL puede interpretar las sentencias de los snapshots antes de preparar staging. Claude conserva la responsabilidad sobre las migraciones.
 
 ## Tres archivos requieren revisión

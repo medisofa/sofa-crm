@@ -1,5 +1,7 @@
 # Etapa 06 de Codex · Contraste de la propuesta de políticas
 
+> Corte histórico. Consultar el [estado consolidado](../../../PROJECT_STATE.md) antes de usar estos recuentos o decidir una integración.
+
 Revisión local propuesta para coordinar con la etapa 03 de Claude. Se compararon main e3f4653, la tabla de #410 en a956a62 y los snapshots de #411 en 98a88af. Esta revisión no aplica cambios ni determina los permisos efectivos de ningún usuario.
 
 ## Resultado

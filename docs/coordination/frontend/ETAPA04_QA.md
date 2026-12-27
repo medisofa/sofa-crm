@@ -1,5 +1,7 @@
 # Etapa 04 · Automatización local propuesta
 
+> Corte histórico. Consultar el [estado consolidado](../../../PROJECT_STATE.md) antes de usar estos recuentos o decidir una integración.
+
 El plan de entorno reproducible de #346 y #350 contempla automatizar las pruebas. Este primer paso cubre la interfaz con datos sintéticos. El alcance definitivo de la etapa 04 sigue por confirmar.
 
 ## Ejecución

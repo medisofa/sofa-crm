@@ -1,5 +1,7 @@
 # Etapa 07 de Codex · Revisión estática de la migración de #413
 
+> Corte histórico. Consultar el [estado consolidado](../../../PROJECT_STATE.md) antes de usar estos recuentos o decidir una integración.
+
 Revisión propuesta para coordinar con la etapa 03 de Claude. Base e3f4653 y revisión 3067049 de #413. Ningún archivo SQL se ha ejecutado.
 
 ## Bloqueo antes de integrar
