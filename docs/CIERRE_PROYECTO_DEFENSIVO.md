@@ -33,7 +33,8 @@ expresa.
 | **07** | Audit 10 tokens portales anon | #422 | Documental, 2 obs futuras |
 | **08** | Preparación multi-operator | #422 | Documental, 4 pts de deuda |
 | **09** | Audit 4 performance advisors | #424 | Documental, 3 pts de deuda PERF |
-| **10** | Sync repo ← prod (278 migraciones) | este PR | Cierra fallo `Supabase Preview` CI |
+| **10** | Sync repo ← prod (278 migraciones) | #425 | Repo byte-a-byte sincronizado |
+| **11** | Mover 68 snapshots sintéticos a subdir | este PR | Cierra fallo `Supabase Preview` CI |
 
 ## Estado final del repositorio
 
