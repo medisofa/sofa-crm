@@ -29,9 +29,10 @@ expresa.
 | **03** | Hardening policies `TO PUBLIC` → `TO authenticated` | #411 #413 #415 | 29 policies migradas a prod |
 | **04** | Storage buckets audit + snapshot | #418 #417 #419 | 7 buckets + 34 policies versionadas |
 | **05** | Edge Functions config + diagnóstico | #420 | 6 funciones versionadas |
-| **06** | Audit 653 funciones DEFINER | este PR | Documental, sin acción |
-| **07** | Audit 10 tokens portales anon | este PR | Documental, 2 obs futuras |
-| **08** | Preparación multi-operator | este PR | Documental, 4 pts de deuda |
+| **06** | Audit 653 funciones DEFINER | #422 | Documental, sin acción |
+| **07** | Audit 10 tokens portales anon | #422 | Documental, 2 obs futuras |
+| **08** | Preparación multi-operator | #422 | Documental, 4 pts de deuda |
+| **09** | Audit 4 performance advisors | este PR | Documental, 3 pts de deuda PERF |
 
 ## Estado final del repositorio
 
@@ -70,6 +71,17 @@ Ningún otro cambio a producción. Resto fue versionado documental.
    caso por caso requerida en multi-operator.
 6. **MO-04**: `hab_staff_reader` sin scope por operator_id (ya
    documentada en ETAPA 04).
+
+### Performance (accepted_risk, no urgente)
+
+7. **PERF-01**: 68 FKs de auditoría sin índice (ETAPA 09). Añadir
+   solo si surge un reporte "trabajo por usuario".
+8. **PERF-02**: 504 índices potencialmente no usados. Requieren
+   ventana de observación con `pg_stat_statements` ≥ 30 días
+   antes de tocarlos.
+9. **PERF-03**: Auth DB connections strategy: pasar de `absolute`
+   a `percentage` en Supabase Dashboard cuando se escale tamaño
+   de instancia.
 
 ## Lo que NO se hizo
 
