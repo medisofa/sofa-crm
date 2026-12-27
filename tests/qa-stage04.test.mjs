@@ -48,3 +48,13 @@ test('El perfil integrado se detiene si faltan archivos y rechaza opciones desco
   assert.deepEqual(report.results, []);
   assert.equal(run('--unknown').status, 2);
 });
+
+test('El perfil completo exige la prueba de PostgreSQL aislada', t => {
+  const { run } = fixture(t);
+  const result = run('--complete');
+  assert.equal(result.status, 1);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.profile, 'complete');
+  assert.ok(report.missing.includes('scripts/qa-opening-local.sh'));
+  assert.deepEqual(report.results, []);
+});
