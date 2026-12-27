@@ -17,6 +17,7 @@ try {
     const navImports=(body.toString().match(/^import .*(nav-favorites|nav-frequency|route-icons|command-palette).*;\n/gm)||[]).join('');
     body=body.toString().replace(/^import .*;\n/gm,'').replace(/\nboot\(\);\s*$/,'');
     body=`import {html,render,raw,$,$$,applySidebarBadges} from '/js/utils/dom.js';
+import {AGENDA_WORKSPACE_ENABLED} from '/js/utils/agenda-navigation.js';
 import {visibleNav,extraNav,ROLES,homeRoute} from '/js/utils/permissions.js';
 import {initials} from '/js/utils/formatters.js';
 ${navImports}

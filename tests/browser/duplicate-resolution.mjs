@@ -17,6 +17,8 @@ try{
    '/js/supabase.js':'export const sb=()=>({});',
    '/js/services/claims.js':`
     export async function listClaims(args){return {data:args.size===1000?[{id:'line-a'}]:[],count:0};}
+    export async function claimAuthorizationReview(){return [];}
+    export async function getClaim(){return null;}
     export async function claimCounts(){return [];}
     export async function claimLocations(){return [];}
     export async function claimTransitions(){return [];}

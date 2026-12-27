@@ -13,6 +13,10 @@ const SVG = (d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" 
 const FALLBACK = '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6"/>';
 
 export const ROUTE_ICON = {
+  'firmar-encuentro': '<path d="M4 19l1-4L16 4a2.1 2.1 0 0 1 3 3L8 18zM14 6l3 3M12 20h8"/>',
+  simon: '<path d="M3 12h4l3-7 4 14 3-7h4"/><circle cx="12" cy="12" r="10"/>',
+  'simon-prestadores': '<circle cx="9" cy="8" r="4"/><path d="M2 20v-2a7 5 0 0 1 14 0v2M19 6v6m-3-3h6"/>',
+  'directorio-centros': '<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 8h4m-4 8h4M13 7v6m-3-3h6m-6 7h6"/>',
   // ── Familia «Pacientes y atención» (set ya diseñado) ──
   'flujo-pacientes': '<path d="M3 5h18M6 12h12M10 19h4"/>',
   pacientes: '<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>',

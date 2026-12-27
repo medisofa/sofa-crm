@@ -29,7 +29,7 @@ try {
   }
   if(role==='capturer') {await page.locator('#ag_d').waitFor();assert.equal(await page.evaluate(()=>location.hash),'#/agenda');}
   if(role==='client') {await page.getByText('Las ARS le deben').waitFor();assert.equal(await page.evaluate(()=>location.hash),'#/mi-panel');assert.equal(await page.getByText('No se pudo cargar',{exact:true}).count(),0);}
-  assert.equal(await page.locator('#nav .nav-group-btn').filter({hasText:'Mi trabajo'}).count(),1);
+  assert.equal(await page.locator('#nav .nav-group-btn').filter({hasText:'Agenda'}).count(),1);
   if(size==='movil'){await page.locator('#menuBtn').click();await page.waitForFunction(()=>document.querySelector('#sidebar').getBoundingClientRect().left>=-1);}
   assert.ok(await page.locator('#nav a[href="#/agenda"]').count());
   if(role==='capturer')assert.equal(await page.locator('#nav a[href="#/radicaciones"]').count(),0);

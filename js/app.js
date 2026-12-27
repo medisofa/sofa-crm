@@ -10,6 +10,7 @@ import { getSession, loadContext, pickMembership, rememberMembership, signOut, w
 import { resolve, parseHash, DEFAULT_ROUTE } from './router.js?v=5.30.0';
 import { readNavFavorites, toggleNavFavorite } from './utils/nav-favorites.js';
 import { recordNavVisit, topNavRoutes } from './utils/nav-frequency.js';
+import { AGENDA_WORKSPACE_ENABLED } from './utils/agenda-navigation.js';
 import { visibleNav, extraNav, ROLES, homeRoute, aplicarMenu, olvidarMenu } from './utils/permissions.js';
 import { html, render, raw, $, $$, applySidebarBadges } from './utils/dom.js';
 import { icon as routeIcon } from './utils/route-icons.js';
@@ -132,7 +133,7 @@ export async function enterViewAs(org, target = null) {
   viewAsState.active = true;
   document.documentElement.dataset.supportView = '1';   // 5.31.0 · activa el difuminado de PII vía CSS
   layout();
-  history.replaceState(null, '', `#/${homeRoute(role)}`);
+  history.replaceState(null, '', `#/${homeRoute(role, AGENDA_WORKSPACE_ENABLED)}`);
   route();
 }
 
@@ -180,7 +181,7 @@ async function exitViewAs() {
   delete document.documentElement.dataset.supportView;   // 5.31.0 · desactiva el difuminado de PII
   supportViewEnd(sessionId).catch(() => { /* la sesión se cierra sola por antigüedad si esto falla */ });
   layout();
-  history.replaceState(null, '', `#/${homeRoute(state.role)}`);
+  history.replaceState(null, '', `#/${homeRoute(state.role, AGENDA_WORKSPACE_ENABLED)}`);
   route();
 }
 /** Candado global de solo lectura mientras "Ver como" está activo: bloquea todo guardar sin tener que tocar cada pantalla. */
@@ -297,7 +298,7 @@ async function boot() {
   startInactivityTimer();
   startUsageHeartbeat();
   window.addEventListener('hashchange', route);
-  if (!location.hash || (location.hash.replace(/^#\/?/, '') === DEFAULT_ROUTE && homeRoute(state.role) !== DEFAULT_ROUTE)) history.replaceState(null, '', `#/${homeRoute(state.role)}`);
+  if (!location.hash || (location.hash.replace(/^#\/?/, '') === DEFAULT_ROUTE && homeRoute(state.role, AGENDA_WORKSPACE_ENABLED) !== DEFAULT_ROUTE)) history.replaceState(null, '', `#/${homeRoute(state.role, AGENDA_WORKSPACE_ENABLED)}`);
   route();
   registerSW();
 
@@ -450,11 +451,11 @@ let navMapOpen = false;
 let navContext = '';
 const navScope = () => ({ userId: state.session?.user?.id, organizationId: state.membership?.organization_id, role: state.role });
 const navScopeKey = (key) => `${key}.${[state.session?.user?.id || '', state.membership?.organization_id || '', state.role || '', state.viewAs ? 'support' : 'normal'].map(encodeURIComponent).join('.')}`;
-const allowedNavItems = () => [...visibleNav(state.role).flatMap((g) => g.items), ...extraNav(state.role)];
+const allowedNavItems = () => [...visibleNav(state.role, AGENDA_WORKSPACE_ENABLED).flatMap((g) => g.items), ...extraNav(state.role)];
 /** 5.42 · Paleta de comandos: rutas que el rol puede abrir, con su familia, para el salto rápido (Ctrl/⌘+K). */
 let cmdPalette = null;
 const paletteItems = () => {
-  const groups = visibleNav(state.role);
+  const groups = visibleNav(state.role, AGENDA_WORKSPACE_ENABLED);
   const inGroups = groups.flatMap((g) => g.items.map((i) => ({ route: i.route, label: i.label, group: g.group })));
   const seen = new Set(inGroups.map((i) => i.route));
   const extra = extraNav(state.role).filter((i) => !seen.has(i.route)).map((i) => ({ route: i.route, label: i.label, group: 'Otros módulos' }));
@@ -499,7 +500,7 @@ function renderFrequent() {
 }
 function navigationGroupsWithFavorites() {
   const items = favoriteItems();
-  return [...(items.length ? [{ key: 'favoritos', group: 'Favoritos', items }] : []), ...visibleNav(state.role)];
+  return [...(items.length ? [{ key: 'favoritos', group: 'Favoritos', items }] : []), ...visibleNav(state.role, AGENDA_WORKSPACE_ENABLED)];
 }
 function renderNav() {
   const context = navScopeKey('context');
@@ -510,7 +511,7 @@ function renderNav() {
   const q = norm($('#navSearch')?.value).trim();
   const closed = closedGroups();
   const link = (i) => html`<div class="nav-link-row"><a href="#/${i.route}" ${i.route === route ? raw('aria-current="page"') : ''}>${raw(routeIcon(i.route))}<span class="nav-ic-lbl">${i.label}</span>${i.ready ? '' : html`<span class="soon" title="Llega en la Iteración ${i.iteration}">It. ${i.iteration}</span>`}</a>${favoriteButton(i)}</div>`;
-  const groups = visibleNav(state.role);
+  const groups = visibleNav(state.role, AGENDA_WORKSPACE_ENABLED);
   // 5.11.0 · la pista solo vale la pena cuando hay bastante fuera del menú. Con 2 o 4 módulos
   // (Prospecto, Facturación, Secretaria) sería ruido para quien menos navega el sistema.
   const nExtra = extraNav(state.role).length;
@@ -585,7 +586,7 @@ function bindNav() {
     if (e.target.closest('#navMapToggle')) { navMapOpen = !navMapOpen; renderNav(); $('#navMapToggle')?.focus(); return; }
     if (e.target.closest('#navToggleAll')) {
       const { route } = parseHash();
-      const groups = visibleNav(state.role);
+      const groups = visibleNav(state.role, AGENDA_WORKSPACE_ENABLED);
       const activeGroup = groups.find((g) => g.items.some((i) => i.route === route))?.group;
       const anyClosed = groups.some((g) => closedGroups().has(g.group) && g.group !== activeGroup);
       saveClosed(anyClosed ? new Set() : new Set(groups.map((g) => g.group).filter((g) => g !== activeGroup)));
@@ -667,7 +668,7 @@ async function route() {
   }
   if (my !== routeSeq) return;
   const setTitle = (t) => { title.textContent = t; document.title = `${t} · SOFA`; };
-  const home = homeRoute(state.role);
+  const home = homeRoute(state.role, AGENDA_WORKSPACE_ENABLED);
   if (r.kind === 'forbidden' && r.def.route === DEFAULT_ROUTE && home !== DEFAULT_ROUTE) { location.replace(`#/${home}`); return; }
   if (r.kind === 'sinmodulo') {
     setTitle(r.def.label);
@@ -717,7 +718,7 @@ async function route() {
 function updateTopbarCrumb(def) {
   const crumb = $('#topbarCrumb'); if (!crumb) return;
   if (getMenuLayout() !== 'lateral') { crumb.textContent = ''; return; }
-  const groups = visibleNav(state.role);
+  const groups = visibleNav(state.role, AGENDA_WORKSPACE_ENABLED);
   const family = groups.find((g) => g.items.some((i) => i.route === def?.route));
   crumb.textContent = family ? family.group : '';
 }

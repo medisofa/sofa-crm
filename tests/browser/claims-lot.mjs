@@ -8,7 +8,7 @@ try {
   const page = await browser.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const services = `
-    const row = (id) => ({ id, folio: 'REC-' + id, patient_name: 'Paciente ' + id, service_name: 'Consulta', claim_status: 'capturada', submission_id: id === 'C' ? 's2' : 's1', service_date: '2026-10-01', claimed: 750, member_number: id });
+    const row = (id) => ({ id, folio: 'REC-' + id, patient_name: 'Paciente ' + id, service_name: 'Consulta', claim_status: 'capturada', submission_id: id === 'C' ? 's2' : 's1', submission_folio: id === 'C' ? 'RAD-2026-0013' : 'RAD-2026-0012', service_date: '2026-10-01', claimed: 750, member_number: id });
     export async function listClaims(a) { window.calls.push({ ...a }); const data = [row('A'), row('B'), row('C')].filter((r) => !a.submissionId || r.submission_id === a.submissionId); return { data, count: data.length }; }
     export async function getClaim() { return null; }
     export async function claimCounts() { return []; }
