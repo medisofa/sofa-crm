@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261020213818  name: 226_demo_isolation_executive
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 -- 226 · Métricas ejecutivas reales (excluye organizaciones DEMO)
 begin;

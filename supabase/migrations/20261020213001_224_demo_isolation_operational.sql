@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261020213001  name: 224_demo_isolation_operational
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 -- 224 · Tiempos por etapa de clientes reales (excluye organizaciones DEMO)
 begin;

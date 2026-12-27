@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261028181629  name: v_habilitation_cases_add_subkind
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 create or replace view public.v_habilitation_cases as
  SELECT c.id,

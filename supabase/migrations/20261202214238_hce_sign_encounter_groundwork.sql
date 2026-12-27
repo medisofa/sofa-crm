@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261202214238  name: hce_sign_encounter_groundwork
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 
 -- 1) Columnas de firma e inmutabilidad en appointments.

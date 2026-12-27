@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261203183408  name: v_submissions_restore_with_legal_retention
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 -- Restablece v_submissions que mi DROP CASCADE previo tumbó al reconstruir
 -- v_submission_balance, añadiendo legal_retention y legal_retention_notes

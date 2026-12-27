@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261030052406  name: habilitacion_renewal_lineage
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 -- Conteo de renovaciones: cada caso de renovación queda enlazado al caso anterior (licencia previa)
 -- y lleva su número de secuencia (1 = apertura original, 2 = primera renovación, ...).

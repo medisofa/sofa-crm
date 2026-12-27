@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261020212545  name: 223_demo_isolation_radicaciones
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 -- 223 · Aislamiento de organizaciones DEMO en vistas operativas de radicaciones
 begin;

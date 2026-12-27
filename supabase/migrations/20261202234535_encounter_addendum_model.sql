@@ -1,5 +1,6 @@
 -- ya aplicado en produccion (pull desde supabase_migrations.schema_migrations)
 -- version: 20261202234535  name: encounter_addendum_model
+-- security_invoker: no aplica, snapshot historico pull desde prod (una migracion posterior restaura security_invoker=on)
 
 
 -- 5.59 · Modelo de addendum médico-legal sobre un encuentro firmado.
