@@ -72,11 +72,13 @@ export async function render(main, ctx) {
     const radicada = ['radicada', 'en_proceso_ars', 'devuelta', 'pago_parcial', 'glosada', 'pagada', 'cerrada'].includes(c.claim_status);
     const authorizationEditable = ['super_admin', 'admin'].includes(role) && !ctx.viewAs && !viewAsState.active;
     const canCorrectTariff = can('tariffs.correct', role) && c.contracted && !ctx.viewAs && !viewAsState.active;
-    const contentEditable = can('claims.edit', role) && S.sub
-      && ['borrador', 'recibida', 'pendiente_documentos', 'en_depuracion'].includes(S.sub.status)
-      && (role !== 'client' || S.sub.status === 'borrador')
+    const mayEdit = (line, lot) => !ctx.viewAs && !viewAsState.active && can('claims.edit', role) && lot
+      && ['borrador', 'recibida', 'pendiente_documentos', 'en_depuracion'].includes(lot.status)
+      && (role !== 'client' || lot.status === 'borrador')
       && (['client', 'capturer'].includes(role) ? ['pendiente_configuracion', 'capturada', 'pendiente_retiro']
-        : ['pendiente_configuracion', 'capturada', 'pendiente_retiro', 'retirada', 'en_validacion', 'con_inconsistencia', 'devuelta']).includes(c.claim_status);
+        : ['pendiente_configuracion', 'capturada', 'pendiente_retiro', 'retirada', 'en_validacion', 'con_inconsistencia', 'devuelta']).includes(line.claim_status);
+    const contentEditable = mayEdit(c, S.sub);
+    const dateEditable = contentEditable && S.sub.period && !S.sub.submitted_on && c.service_date;
 
     paint(box, html`
     <div class="page-head"><div class="t"><p><a href="#/reclamaciones">← Reclamaciones</a></p>
@@ -125,7 +127,8 @@ export async function render(main, ctx) {
         ${contentEditable ? html`<p class="no-print"><button type="button" class="btn" data-edit-claim>Editar datos de la reclamación</button></p>` : ''}
         ${kv([['Paciente', c.patient_name], ['NSS / afiliado', c.member_number], ['Cédula', c.patient_doc], ['Autorización', html`${c.authorization_number ? html`<span class="mono">${c.authorization_number}</span>` : html`<span class="muted">Sin registrar</span>`}${authorizationEditable ? html` <button type="button" class="btn sm" id="editAuthorization">${c.authorization_number ? 'Corregir autorización' : 'Registrar autorización'}</button> <button type="button" class="btn sm" id="authorizationHistory">Historial de autorización</button>` : ''}`],
           ['Fecha de la autorización', html`${c.authorization_date ? date(c.authorization_date) : html`<span class="muted">sin registrar</span>`}${['pendiente_configuracion', 'capturada', 'pendiente_retiro', 'retirada', 'en_validacion', 'con_inconsistencia', 'validada', 'lista_para_radicar'].includes(c.claim_status) && can('claims.capture', role) ? html` <button class="btn sm" id="authDate" type="button">${c.authorization_date ? 'Corregir' : 'Registrar'}</button>` : ''}`],
-          ['Fecha del servicio', date(c.service_date)], ['Modalidad', c.care_mode ? careMode(c.care_mode) : ''], ['Centro / clínica', c.clinic_name],
+          ['Fecha del servicio', html`${date(c.service_date)}${can('claims.edit', role) && !ctx.viewAs && !viewAsState.active
+            ? html` <button type="button" class="btn sm no-print" id="editServiceDate">${dateEditable ? 'Corregir fecha del servicio' : 'Revisar fecha bloqueada'}</button>` : ''}`], ['Modalidad', c.care_mode ? careMode(c.care_mode) : ''], ['Centro / clínica', c.clinic_name],
           ['Médico', c.provider_name], ...(staff ? [['Cliente', c.client_name]] : []), ['ARS', c.ars_name],
           ['Canal de cobro', c.billing_channel === 'via_clinica' ? html`<span class="pill" style="background:var(--info-bg,#e0f0ff);color:var(--info,#0066cc)">Vía clínica</span> — la clínica cobra a la ARS por el médico` : 'Directo — el médico cobra directamente a la ARS'],
           ['Registrada por', html`${c.created_by_name || who(c.created_by)} · ${dateTime(c.created_at)}`], ['Última modificación', html`${who(c.updated_by)} · ${dateTime(c.updated_at)}`]])}
@@ -176,12 +179,20 @@ export async function render(main, ctx) {
         <td class="n">${t.days_from_prev ?? '—'}</td><td class="n">${t.days_from_start ?? '—'}</td></tr>`)}</tbody></table></div>
       ${resubs.length ? html`<h3 class="small" style="margin-top:12px">Reenvíos</h3><div class="list">${resubs.map((r) => html`<div class="li"><div class="b"><div class="t1">De ${lnk(`#/radicaciones/${r.from?.id}`, role, r.from?.folio, 'mono')} a ${lnk(`#/radicaciones/${r.to?.id}`, role, r.to?.folio, 'mono')} · ${dateTime(r.created_at)}</div><div class="t2">${r.reason}</div></div></div>`)}</div>` : ''}
     </div>` : ''}`);
-    bind();
+    bind(mayEdit, dateEditable);
   }
 
-  function bind() {
+  function bind(mayEdit, dateEditable) {
     const { c, locs, trans } = S;
     renderDossier($('#dossier', box), c, role, refresh);
+    $('#editServiceDate', box)?.addEventListener('click', event => busy(event.currentTarget, async () => {
+      try {
+        const { serviceDateDialog } = await import('./claim-service-date.js');
+        const changed = await serviceDateDialog({ claim: c, sub: S.sub, editable: dateEditable,
+          stillAllowed: (line, lot) => box.isConnected && S.c === c && mayEdit(line, lot) });
+        if (changed) { toast('Fecha del servicio actualizada.', 'ok'); await refresh(); }
+      } catch (err) { toast(friendlyError(err), 'bad'); }
+    }));
     box.querySelectorAll('[data-edit-claim]').forEach(button => button.addEventListener('click', () => busy(button, async () => {
       try {
         const [sub, line] = await Promise.all([getSubmission(c.submission_id), getLine(id)]);
