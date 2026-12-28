@@ -12,7 +12,7 @@ const mocks={
  '/js/utils/diag-log.js':'export function logDiag(){}',
  '/js/supabase.js':`
   const item={id:'it1',area:'1. Área QA',requirement:'Requisito QA',is_critical:true,status:'amarillo',notes:null,due_on:'2026-12-01',document_id:null,client_submitted_at:'2026-11-01T10:00:00Z',client_note:'nota QA',client_storage_path:'clients/o/i/a.pdf',client_file_name:'a.pdf',habilitation_requirements:{code:'QA-1',evidence_hint:'foto'}};
-  const tables={
+  const tables=window.qaTables={
    ars:[{id:'ars1',code:'QA',name:'ARS QA'}],
    v_glosa_pareto:[{reason_name:'Motivo QA',ars_id:'ars1',ars_name:'ARS QA',amount:500}],
    v_ars_reconciliation:[{ars_id:'ars1',ars:'ARS QA',radicado:10000,pagado:0,glosa_aceptada:0,saldo:10000}],
@@ -51,6 +51,20 @@ try{
   await page.locator('#rate').getByText(/Tasa por ARS no disponible/).waitFor({timeout:5000});
   assert.match(await page.locator('#par').innerText(),/Motivo QA/);
   assert.ok(await page.locator('#k .kpi').count());
+  await page.evaluate(()=>window.missingView=null);
+  await page.click('#rate button');
+  await page.locator('#rate b').getByText(/5%/).waitFor({timeout:3000});
+  assert.deepEqual(errors,[]);await page.close();
+ });
+ await check('Glosas evita una tasa parcial si falta un importe de la misma ARS',async()=>{
+  const {page,errors}=await open('/js/modules/glosas.js',{role:'super_admin'},'v_ars_reconciliation');
+  await page.locator('#rate button').waitFor({timeout:3000});
+  await page.evaluate(()=>{
+   window.qaTables.v_ars_reconciliation.unshift({ars_id:'ars1',radicado:null});
+   window.missingView=null;
+  });
+  await page.click('#rate button');
+  await page.locator('#rate b').getByText(/Sin base/).waitFor({timeout:3000});
   assert.deepEqual(errors,[]);await page.close();
  });
  for(const missing of [true,false]) await check('Pipeline distingue fallo y lista vacía '+missing,async()=>{

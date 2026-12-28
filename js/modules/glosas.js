@@ -81,18 +81,24 @@ export async function render(main, ctx) {
   drawTabs();
   listArs().then((a) => paint($('#ars', main), html`<option value="">Todas las ARS</option>${a.map((x) => opt(x.id, x.name))}`)).catch(() => { toast('No se pudieron cargar las ARS', 'warn'); });
 
-  // 5.48.3 · Skeleton de los KPIs mientras las 3 RPCs cargan (1-3 s con base real).
-  // Antes el panel quedaba en blanco y el usuario pensaba que la pantalla se congeló.
-  paint($('#k', main), loadingView(4));
-  paint($('#par', main), loadingView(3));
-  paint($('#rate', main), loadingView(3));
-
-  Promise.all([glosaSummary({ realOnly: staff }), glosaPareto({ realOnly: staff }), arsReconciliation({ realOnly: staff }).catch(() => null)]).then(([k, par, rec]) => {
+  // Un fallo de conciliación no debe bloquear el resumen ni los motivos.
+  const options = { realOnly: staff };
+  let pareto;
+  function getReasons() {
+    return pareto ??= glosaPareto(options).then((rows) => {
+      if (rows.some((r) => !hasAmount(r.amount))) throw new Error('Hay glosas sin importe confirmado.');
+      return rows;
+    }).catch((error) => { pareto = null; throw error; });
+  }
+  function hasAmount(value) {
+    return (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value));
+  }
+  loadInto($('#k', main), () => glosaSummary(options), (k) => {
     const recov = Number(k.total_recovered), acc = Number(k.total_accepted);
     const resolved = recov + acc;
-    const valid = k.total_recovered != null && k.total_accepted != null && Number.isFinite(resolved) && recov >= 0 && acc >= 0;
+    const valid = hasAmount(k.total_recovered) && hasAmount(k.total_accepted) && Number.isFinite(resolved) && recov >= 0 && acc >= 0;
     const rate = valid && resolved > 0 ? pct(recov, resolved) : null;
-    paint($('#k', main), html`
+    return html`
       <div class="gl-metrics">
         <div class="gl-pair"><div><small>En disputa</small><strong>${money(k.total_in_dispute)}</strong></div>
           <div><small>Recuperado</small><strong>${money(k.total_recovered)}</strong></div></div>
@@ -109,19 +115,36 @@ export async function render(main, ctx) {
       <div class="kpi gl-desktop-kpi"><div class="l">En disputa</div><div class="v">${money(k.total_in_dispute)}</div></div>
       <div class="kpi gl-desktop-kpi"><div class="l">Recuperado</div><div class="v" style="color:var(--ok)">${money(k.total_recovered)}</div><div class="h">${rate === null ? 'Sin tasa disponible' : `${rate}% de lo resuelto`}</div></div>
       <div class="kpi gl-desktop-kpi"><div class="l">Vencen en 7 días o menos</div><div class="v" style="${k.soon_count ? 'color:var(--bad)' : ''}">${num(k.soon_count)}</div><div class="h">Incluye las vencidas</div></div>
-      <div class="kpi gl-desktop-kpi" title="Glosas abiertas que deben responderse en los próximos 15 días (SLA interno SOFA)"><div class="l">SLA ≤ 15 días</div><div class="v" style="${k.sla15_count > 5 ? 'color:var(--warn)' : ''}">${num(k.sla15_count)}</div><div class="h">${money(k.sla15_amount)}</div></div>`);
+      <div class="kpi gl-desktop-kpi" title="Glosas abiertas que deben responderse en los próximos 15 días (SLA interno SOFA)"><div class="l">SLA ≤ 15 días</div><div class="v" style="${k.sla15_count > 5 ? 'color:var(--warn)' : ''}">${num(k.sla15_count)}</div><div class="h">${money(k.sla15_amount)}</div></div>`;
+  });
+  loadInto($('#par', main), getReasons, (par) => {
     const byReason = {}; par.forEach((p) => { byReason[p.reason_name] = (byReason[p.reason_name] || 0) + Number(p.amount); });
     const reasons = Object.entries(byReason).sort((a, b) => b[1] - a[1]).slice(0, 8); const maxR = reasons[0]?.[1] || 0;
-    paint($('#par', main), reasons.length ? html`${reasons.map(([n, v]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${money(v)}</b></div>${bar(v, maxR, 'var(--red)')}</div>`)}` : html`<p class="small muted">Aún no hay glosas.</p>`);
-    if (rec === null) {
-      paint($('#rate', main), html`<p class="note" role="status">Tasa por ARS no disponible. No se pudo consultar la conciliación.</p>`);
-      return;
+    return reasons.length ? html`${reasons.map(([n, v]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${money(v)}</b></div>${bar(v, maxR, 'var(--red)')}</div>`)}` : html`<p class="small muted">Aún no hay glosas.</p>`;
+  }, { isEmpty: () => false });
+
+  const rateBox = $('#rate', main);
+  async function loadRates() {
+    paint(rateBox, loadingView(3));
+    try {
+      const [par, rec] = await Promise.all([getReasons(), arsReconciliation(options)]);
+      paint(rateBox, rateView(par, rec));
+    } catch {
+      paint(rateBox, html`<div class="note" role="status">Tasa por ARS no disponible. No se pudieron verificar los importes. <button type="button" class="btn sm">Reintentar</button></div>`);
+      $('button', rateBox).addEventListener('click', loadRates);
     }
+  }
+  loadRates();
+  function rateView(par, rec) {
     const byArs = {}; par.forEach((p) => { byArs[p.ars_id] = byArs[p.ars_id] || { name: p.ars_name, g: 0 }; byArs[p.ars_id].g += Number(p.amount); });
-    const radByArs = {}; rec.forEach((r) => { radByArs[r.ars_id] = (radByArs[r.ars_id] || 0) + Number(r.radicado || 0); });
+    const radByArs = {};
+    for (const r of rec) {
+      // Un importe ausente invalida la base completa de esa ARS.
+      radByArs[r.ars_id] = hasAmount(r.radicado) ? (radByArs[r.ars_id] ?? 0) + Number(r.radicado) : NaN;
+    }
     const rates = Object.entries(byArs).map(([id, x]) => [x.name, radByArs[id] > 0 ? pct(x.g, radByArs[id]) : null, x.g]).sort((a, b) => b[1] - a[1]);
-    paint($('#rate', main), rates.length ? html`${rates.map(([n, r, g]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${r == null ? 'Sin base' : `${r}%`} · ${money(g)}</b></div>${r == null ? '' : bar(r, Math.max(...rates.map((x) => x[1])), r > 5 ? 'var(--red)' : 'var(--navy-2)')}</div>`)}<p class="small muted">Meta de SOFA: menos de 5%.</p>` : html`<p class="small muted">Sin datos.</p>`);
-  }).catch((e) => paint($('#k', main), errorView(e)));
+    return rates.length ? html`${rates.map(([n, r, g]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${r == null ? 'Sin base' : `${r}%`} · ${money(g)}</b></div>${r == null ? '' : bar(r, Math.max(...rates.map((x) => x[1])), r > 5 ? 'var(--red)' : 'var(--navy-2)')}</div>`)}<p class="small muted">Meta de SOFA: menos de 5%.</p>` : html`<p class="small muted">Sin datos.</p>`;
+  }
 
   const list = $('#l', main);
   const order = $('#gl-order', main);
