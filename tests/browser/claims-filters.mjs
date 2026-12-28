@@ -4,16 +4,17 @@ const { chromium } = await import(process.env.SOFA_PLAYWRIGHT_MODULE || 'playwri
 const root = new URL('../../', import.meta.url);
 const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
 try {
- const page = await browser.newPage(); const errors = [];
+ const page = await browser.newPage({locale:'es-DO'}); const errors = [];
  page.on('pageerror', e => errors.push(e.message));
  await page.route('**/*', async route => {
   const path = new URL(route.request().url()).pathname;
   const mocks = {
-   '/': '<main></main>',
+   '/': '<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="style-src \'self\'"><link rel="stylesheet" href="/css/variables.css"><link rel="stylesheet" href="/css/components.css"><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/iter18.css"><main class="page"></main></html>',
    '/js/modules/opening-history.js': 'export const OPENING_ROLES=[]; export function mountOpeningHistoryPicker() {}',
    '/js/modules/clients.js': 'export const pager=()=>"";',
    '/js/utils/diag-log.js': 'export function logDiag() {}',
    '/js/supabase.js': 'export const sb=()=>({});',
+   '/js/services/submissions.js': 'export const listPendingLots=async()=>[{id:"qa",folio:"Lote QA"}],mergeSubmissions=()=>{};',
    '/js/services/claims.js': `
     export async function listClaims(args) { window.calls.push({...args}); return {data:args.size===1000?[{id:'a'}]:[],count:0}; }
     export async function getClaim(id) {
@@ -25,7 +26,7 @@ try {
     export async function claimAuthorizationReview() {
       return [{line_id:'a',other_line_id:'b',folio:'REC-A',other_folio:'REC-B',different_patient:true}];
     }
-    export async function claimCounts() { return [{claim_status:'en_captura'},{claim_status:'en_validacion'}]; }
+    export async function claimCounts() { return [{claim_status:'capturada',cnt:4},{claim_status:'pendiente_configuracion',cnt:17},{claim_status:'lista_para_radicar',cnt:9},{claim_status:'radicada',cnt:9},{claim_status:'pagada',cnt:21}]; }
     export async function claimLocations() {return [];}
     export async function claimTransitions() {return [];}
     export async function captureProviders() {return [{id:'doctor',full_name:'Médico ficticio'}];}
@@ -39,11 +40,19 @@ try {
     export async function reviewClaimDuplicate(a,b,decision,reason) {if(window.saveFailure)throw new Error('No se pudo guardar');window.savedReview={a,b,decision,reason};window.reviewDecision=decision;return 1;}`
   };
   if (path in mocks) return route.fulfill({ contentType: path === '/' ? 'text/html' : 'text/javascript', body: mocks[path] });
-  return route.fulfill({ contentType:'text/javascript',body:await readFile(new URL(path.slice(1),root)) });
+  return route.fulfill({ contentType:path.endsWith('.css')?'text/css':'text/javascript',body:await readFile(new URL(path.slice(1),root)) });
  });
  await page.goto('http://127.0.0.1:8881/');
  await page.evaluate(async()=>{window.calls=[]; const {render}=await import('/js/modules/claims.js');await render(document.querySelector('main'),{role:'admin'});});
  await page.locator('#k button[data-g="captura"]').waitFor();
+ for (const [width,columns] of [[320,1],[360,2],[768,2],[1200,4]]) {
+  await page.setViewportSize({width,height:1500});
+  const panel=page.locator('.claims-overview');
+  assert.equal(await panel.locator('.claims-field label:visible').count(),8);
+  assert.equal(await panel.locator('.claims-filters').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),columns);
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Sin desbordamiento '+width);
+  if(process.env.SOFA_SHOTS) await panel.screenshot({path:process.env.SOFA_SHOTS+'/claims-'+width+'.png'});
+ }
  await page.locator('#fp').selectOption('doctor');
  await page.locator('#fa').selectOption('ars');
  await page.locator('#ff').fill('2026-09-01');
@@ -97,7 +106,6 @@ try {
  assert.equal(await page.locator('dialog thead a').count(),2);
  await page.getByRole('button',{name:'Cerrar',exact:true}).click();
  await page.getByRole('dialog').waitFor({state:'detached'});
- await page.addStyleTag({content:await readFile(new URL('css/iter18.css',root),'utf8')});
  assert.equal(await page.locator('#coreDup .dup-comparison').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
  await page.evaluate(async()=>{window.duplicateFailure=true; const {render}=await import('/js/modules/claims.js');await render(document.querySelector('main'),{role:'admin'});});
  await page.locator('[data-retry-duplicates]').waitFor();

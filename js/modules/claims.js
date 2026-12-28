@@ -49,39 +49,29 @@ export async function render(main, ctx) {
         ${can('claims.capture', role) ? html`<a class="btn primary" href="#/captura">+ Captura rápida</a>` : ''}
         <button type="button" class="btn" id="manage-duplicates" aria-controls="coreDup authorizationReview">Gestionar duplicados</button>
         <button class="btn" id="csv">Exportar CSV</button></div></div>
+    <div class="claims-overview">
     <div class="grid kpis" id="k"></div>
     <div id="funnel"></div>
-    <div class="tabs" id="tabs" role="group" aria-label="Grupo" style="margin-top:14px"></div>
-    <!-- 5.70.0 · Filtros reorganizados: buscador en línea propia (ancho completo),
-         los 6–8 filtros discretos en un grid responsive (2–6 columnas según ancho),
-         y chips arriba con los filtros activos para quitarlos de un clic. -->
-    <style>
-      .claims-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 10px 0 10px; }
-      .claims-filters .input { width: 100%; max-width: 100%; }
-      .claims-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
-      .claims-active-filters:empty { display: none; }
-      .claims-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; color: var(--ink-2); }
-      .claims-chip > b { color: var(--ink-1); font-weight: 600; }
-      .claims-chip .x { background: none; border: 0; cursor: pointer; padding: 0 0 0 2px; color: var(--ink-3); font-size: 16px; line-height: 1; }
-      .claims-chip .x:hover { color: var(--bad); }
-      .claims-chip-clear { padding: 4px 10px; border-radius: 999px; background: transparent; border: 1px dashed var(--line); font-size: 12.5px; cursor: pointer; color: var(--ink-2); }
-      .claims-chip-clear:hover { color: var(--bad); border-color: var(--bad); }
-    </style>
-    <div class="toolbar" style="margin-bottom:0">
-      <label class="sr-only" for="q">Buscar</label>
-      <input class="input grow" id="q" type="search" placeholder="Folio, paciente, NSS, autorización o radicación">
-    </div>
+    <div class="tabs" id="tabs" role="group" aria-label="Grupo"></div>
+    <section class="claims-panel" aria-label="Buscar y filtrar reclamaciones">
+      <div class="claims-search">
+        <label for="q" class="sr-only">Buscar</label>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input class="input" id="q" type="search" placeholder="Buscar por folio, paciente o NSS" title="Buscar por folio, paciente, NSS, autorización o radicación">
+      </div>
     <div class="claims-filters" role="group" aria-label="Filtros">
-      <label class="sr-only" for="fs">Estado</label><select class="input" id="fs"><option value="">Todos los estados</option>${Object.entries(CLAIM_STATUS).map(([k, [l]]) => opt(k, l))}</select>
-      <label class="sr-only" for="fl">Ubicación</label><select class="input" id="fl"><option value="">Todas las ubicaciones</option></select>
-      <label class="sr-only" for="fp">Médico</label><select class="input" id="fp"><option value="">Todos los médicos</option></select>
-      <label class="sr-only" for="fa">ARS</label><select class="input" id="fa"><option value="">Todas las ARS</option></select>
-      ${staff ? html`<label class="sr-only" for="fr">Lote</label><select class="input" id="fr"><option value="">Lote: todos</option></select>` : ''}
-      <label class="sr-only" for="fx">Expediente</label><select class="input" id="fx"><option value="">Expediente: todos</option><option value="incompleto">Expediente incompleto</option><option value="completo">Expediente completo o con excepción</option></select>
-      <label class="sr-only" for="ff">Desde</label><input class="input" id="ff" type="date" max="${todayISO()}" title="Servicio desde">
-      <label class="sr-only" for="ft">Hasta</label><input class="input" id="ft" type="date" max="${todayISO()}" title="Servicio hasta">
+      <div class="claims-field"><label for="fs">Estado</label><select class="input" id="fs"><option value="">Todos</option>${Object.entries(CLAIM_STATUS).map(([k, [l]]) => opt(k, l))}</select></div>
+      <div class="claims-field"><label for="fl">Ubicación</label><select class="input" id="fl"><option value="">Todas</option></select></div>
+      <div class="claims-field"><label for="fp">Médico</label><select class="input" id="fp"><option value="">Todos</option></select></div>
+      <div class="claims-field"><label for="fa">ARS</label><select class="input" id="fa"><option value="">Todas</option></select></div>
+      ${staff ? html`<div class="claims-field"><label for="fr">Lote</label><select class="input" id="fr"><option value="">Todos</option></select></div>` : ''}
+      <div class="claims-field"><label for="fx">Expediente</label><select class="input" id="fx"><option value="">Todos</option><option value="incompleto">Expediente incompleto</option><option value="completo">Expediente completo o con excepción</option></select></div>
+      <div class="claims-field"><label for="ff">Servicio desde</label><input class="input" id="ff" type="date" max="${todayISO()}" title="Servicio desde"></div>
+      <div class="claims-field"><label for="ft">Servicio hasta</label><input class="input" id="ft" type="date" max="${todayISO()}" title="Servicio hasta"></div>
     </div>
     <div id="activeFilters" class="claims-active-filters no-print" role="status" aria-live="polite" aria-label="Filtros activos"></div>
+    </section>
+    </div>
     <div id="lote" class="no-print" role="status"></div>
     <div id="bulk" class="no-print"></div>
     <div id="coreDup" role="region" aria-label="Gestión de reclamaciones duplicadas" tabindex="-1"></div>
@@ -105,9 +95,9 @@ export async function render(main, ctx) {
   Promise.all([claimLocations(), claimTransitions(), captureProviders({ realOnly: staff }), activeArs()]).then(([locs, trans, provs, ars]) => {
     locations = locs; transitions = trans;
     if (!$('#fl', main)) return;   // el usuario ya salió de la pantalla
-    paint($('#fl', main), html`<option value="">Todas las ubicaciones</option>${locs.map((l) => opt(l.code, l.name))}`);
-    paint($('#fp', main), html`<option value="">Todos los médicos</option>${provs.map((p) => opt(p.id, p.full_name))}`);
-    paint($('#fa', main), html`<option value="">Todas las ARS</option>${ars.map((a) => opt(a.id, a.name))}`);
+    paint($('#fl', main), html`<option value="">Todas</option>${locs.map((l) => opt(l.code, l.name))}`);
+    paint($('#fp', main), html`<option value="">Todos</option>${provs.map((p) => opt(p.id, p.full_name))}`);
+    paint($('#fa', main), html`<option value="">Todas</option>${ars.map((a) => opt(a.id, a.name))}`);
     drawBulk();
   }).catch((e) => toast(friendlyError(e), 'bad'));
 
@@ -166,7 +156,7 @@ export async function render(main, ctx) {
   if (staff) listPendingLots({ realOnly: true }).then((list_) => {
     lots = list_;
     if (!$('#fr', main)) return;
-    paint($('#fr', main), html`<option value="">${lots.length ? 'Lote: todos' : 'No hay lotes por radicar'}</option>${lots.map((l) => opt(l.id, `${l.folio} · ${l.provider_name || l.client_name || ''} · ${l.period || ''}`))}`);
+    paint($('#fr', main), html`<option value="">${lots.length ? 'Todos' : 'Sin lotes'}</option>${lots.map((l) => opt(l.id, `${l.folio} · ${l.provider_name || l.client_name || ''} · ${l.period || ''}`))}`);
     drawBulk();
   }).catch((e) => toast(friendlyError(e), 'bad'));
 
@@ -196,24 +186,24 @@ export async function render(main, ctx) {
     const listaPR = c(['lista_para_radicar']);
     const inconsist = c(['con_inconsistencia']);
     const devueltas = c(['devuelta']);
-    const hasNote = listaPR || inconsist || devueltas;
+
     paint(funnel, html`
-      <ul class="stepper" aria-label="Flujo de reclamaciones" style="margin-bottom:${hasNote ? '8px' : '14px'}">
+      <ul class="stepper" aria-label="Flujo de reclamaciones">
         ${STEPS.map((s, i) => {
           const n = c(s.ss); const done = cur > -1 && i < cur; const now = i === cur;
-          return html`<li class="${done ? 'done' : now ? 'now' : ''}" title="${s.label}: ${num(n)} reclamaciones"><button type="button" class="claim-step-filter" data-g="${s.group}" aria-pressed="${now && !st.status}">${s.label} · <b>${num(n)}</b></button></li>`;
+          return html`<li class="${done ? 'done' : now ? 'now' : ''}" title="${s.label}: ${num(n)} reclamaciones"><button type="button" class="claim-step-filter" data-g="${s.group}" aria-pressed="${now && !st.status}">${s.label} <b>${num(n)}</b></button></li>`;
         })}
       </ul>
-      ${listaPR && can('submissions.send', role) ? html`<div class="note ok" style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
-        <div style="flex:1"><b>${num(listaPR)} lista${listaPR > 1 ? 's' : ''} para radicar</b> — cada una ya está en un lote: selecciónalas para abrirlo, registrar la factura fiscal y radicar.</div>
+      ${listaPR && can('submissions.send', role) ? html`<div class="note ok">
+        <div><b>${num(listaPR)} lista${listaPR > 1 ? 's' : ''} para radicar</b><span>Abre el lote y registra la factura fiscal para radicar.</span></div>
         <a class="btn" href="#/radicaciones">Ir a radicaciones →</a>
       </div>` : false}
-      ${inconsist ? html`<div class="note warn" style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
-        <div style="flex:1"><b>${num(inconsist)} con inconsistencia</b> — revisar y corregir antes de radicar.</div>
+      ${inconsist ? html`<div class="note warn">
+        <div><b>${num(inconsist)} con inconsistencia</b> — revisar y corregir antes de radicar.</div>
         <button class="btn" id="filter-inc">Ver inconsistencias</button>
       </div>` : false}
-      ${devueltas && !listaPR ? html`<div class="note bad" style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
-        <div style="flex:1"><b>${num(devueltas)} devuelta${devueltas > 1 ? 's' : ''} por la ARS</b> — verificar motivo y reenviar.</div>
+      ${devueltas && !listaPR ? html`<div class="note bad">
+        <div><b>${num(devueltas)} devuelta${devueltas > 1 ? 's' : ''} por la ARS</b> — verificar motivo y reenviar.</div>
         <button class="btn" id="filter-dev">Ver devueltas</button>
       </div>` : false}
     `);
