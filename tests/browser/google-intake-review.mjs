@@ -153,6 +153,20 @@ try{
  assert.equal(await page.locator('#duplicates').getAttribute('data-action-state'),'warning');
  assert.match(await page.locator('#gi-action-status').textContent(),/0 fila\(s\) comprobadas.*1 sin comprobar/);
  assert.equal(await page.locator('#duplicates').isEnabled(),true);
+ const sheet=["Marca temporal","Prestador (Centro)","RNC / Cédula del prestador","Código de prestador en la ARS","Nombre del afiliado","Fecha del servicio","Cédula del afiliado","No. de afiliado / NSS","ARS","Tipo de servicio","No. de autorización","Monto reclamado a la ARS (RD$)"].join(',')+'\n';
+ const entry=',Médico Prueba,000111222,00125,Afiliado QA,10/01/2026,,000123,ARS Prueba,Consulta,,900\n';
+ await upload(sheet+entry);
+ const first=page.locator('tr').filter({hasText:'Afiliado QA'}).first();
+ assert.match(await first.innerText(),/Completa la autorización/);
+ assert.doesNotMatch(await first.innerText(),/Falta autorización|Falta el código|Indique el monto/);
+ await page.locator('[data-edit-row="2"]').click();
+ assert.equal(await page.locator('[name=provider_code]').inputValue(),'00125');
+ assert.equal(await page.locator('[name=provider_doc]').inputValue(),'000111222');
+ assert.equal(await page.locator('[name=member]').inputValue(),'000123');
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await upload(sheet+entry.replace('00125','').replace('900',''));
+ await page.getByText(/Falta el código de prestador/).first().waitFor();
+ await page.getByText(/Indique el monto reclamado/).first().waitFor();
  assert.deepEqual(errors,[]);
  console.log('PASS: feedback en proceso/finalización/hora, repetición, errores y filas no comprobables; revisión obligatoria, edición con motivo, exclusión, duplicadas del archivo/SoFa, aprobación, monto real, bitácora fallida, recuperación de respuesta perdida, eliminación protegida, nueva vigencia autorizada y móvil.');
 }finally{await browser.close();}

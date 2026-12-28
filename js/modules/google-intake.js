@@ -14,9 +14,29 @@ import { rpc } from '../services/iter18.js';
 import { can } from '../utils/permissions.js';
 import { contractDialog } from './contracts.js?v=5.30.0';
 
-const TEMPLATE_URL = 'https://docs.google.com/spreadsheets/d/1VeUb9RQ_jGBN9chr6QCiV-8Gp-2b2JKaj159qo6a-ps/edit';
+const TEMPLATE_URL = 'https://docs.google.com/spreadsheets/d/1VeUb9RQ_jGBN9chr6QCiV-8Gp-2b2JKaj159qo6a-ps/edit#gid=843125017';
 const REQUIRED = ['Médico / Prestador *','ARS *','Fecha del servicio *','Paciente *','NSS / No. afiliado *','Servicio / Procedimiento *'];
+const CODE = 'Código de prestador en la ARS';
+const RNC = 'RNC / Cédula del prestador';
+const COLUMNS = [
+  "Marca temporal",
+  "Prestador (Centro)",
+  "RNC / Cédula del prestador",
+  "Código de prestador en la ARS",
+  "Nombre del afiliado",
+  "Fecha del servicio",
+  "Cédula del afiliado",
+  "No. de afiliado / NSS",
+  "ARS",
+  "Tipo de servicio",
+  "No. de autorización",
+  "Monto reclamado a la ARS (RD$)"
+];
+const TARGETS = ['Marca temporal', REQUIRED[0], RNC, CODE, REQUIRED[3], REQUIRED[2],
+  'Cédula paciente', REQUIRED[4], REQUIRED[1], REQUIRED[5], 'No. autorización', 'Monto a reclamar'];
+const mandatory = [1,3,4,5,7,8,9,11];
 const EDITABLE = [
+  'Marca temporal', RNC, CODE,
   'Médico / Prestador *','ARS *','Fecha del servicio *','Modalidad','Paciente *','NSS / No. afiliado *',
   'No. autorización','Fecha autorización','Cédula paciente','Diagnóstico CIE-10','Centro / clínica',
   'Servicio / Procedimiento *','Cantidad','Monto a reclamar','Motivo ajuste','Observaciones'
@@ -58,8 +78,19 @@ function parseCsv(text){
 }
 function toObjects(rows){
   if(!rows.length) return [];
-  const headers=rows[0].map((h)=>String(h).trim());
-  return rows.slice(1).map((r,i)=>({...Object.fromEntries(headers.map((h,j)=>[h,r[j]??''])),__row:r.sourceRow||i+2}));
+  const headers = rows[0].map(h=>String(h).trim());
+  const key = h => norm(h).replace(/\s*\*+$/, '');
+  const indexes = headers.map(h => COLUMNS.findIndex(c => key(c) === key(h)));
+  const current = !headers.includes(REQUIRED[0]) && indexes.some(i=>[1,3,4,7,9,11].includes(i));
+  const missing = current ? mandatory.filter(i=>!indexes.includes(i)).map(i=>COLUMNS[i])
+    : REQUIRED.filter(h=>!headers.includes(h));
+  if(missing.length) throw Error('Faltan columnas obligatorias: '+missing.join(', '));
+  if(current && indexes.some((i,j)=>i>=0 && indexes.indexOf(i)!==j)) throw Error('Hay columnas repetidas en Reclamaciones.');
+  return rows.slice(1).map((r,i)=>{
+    const pairs = current ? indexes.flatMap((col,j)=>col<0?[]:[[TARGETS[col],r[j]??'']])
+      : headers.map((h,j)=>[h,r[j]??'']);
+    return {...Object.fromEntries(pairs),__template:current?'reclamaciones':'',__row:r.sourceRow||i+2};
+  });
 }
 function exact(items, value, fields){
   const n=norm(value); if(!n) return null;
@@ -92,8 +123,8 @@ export async function render(main, ctx){
       <div class="card">
         <h2>1 · Obtener las respuestas</h2>
         <ol class="small">
-          <li>La secretaria completa el Google Form vinculado a la hoja.</li>
-          <li>En Google Sheets abre la pestaña <b>Capturas</b>.</li>
+          <li>Completa una fila por reclamación. Los campos en negrita son obligatorios.</li>
+          <li>En Google Sheets abre <b>Reclamaciones</b> o usa <b>Capturas</b> para el formato anterior.</li>
           <li>Archivo → Descargar → <b>Valores separados por comas (.csv)</b>.</li>
           <li>Selecciona ese CSV aquí.</li>
         </ol>
@@ -107,7 +138,7 @@ export async function render(main, ctx){
           <li>Cada corrección se registra en la bitácora con el usuario autenticado.</li>
           <li>El médico y la ARS deben coincidir con registros visibles en SOFA.</li>
           <li>El servicio debe estar contratado para médico + ARS + fecha.</li>
-          <li>Si el monto viene vacío, SOFA usa la tarifa contractual.</li>
+          <li>En Reclamaciones se requieren código de prestador y monto. La autorización puede completarse en la revisión y se exige para registrar servicios que no sean emergencias.</li>
           <li>El monto puede ajustarse para esta reclamación con motivo. Cambiar el tarifario requiere una nueva vigencia autorizada.</li>
           <li>Los duplicados siguen siendo bloqueados por el backend de SOFA.</li>
         </ul>
@@ -123,6 +154,9 @@ export async function render(main, ctx){
 
   async function validateRow(r, previous={}){
     const errors=[]; const warnings=[];
+    const current = r.__template === 'reclamaciones';
+    if(current && !String(r[CODE]||'').trim()) errors.push('Falta el código de prestador en la ARS');
+    if(current && !String(r[REQUIRED[5]]||'').trim()) errors.push('Falta el tipo de servicio');
     const provider=exact(S.providers,r['Médico / Prestador *'],['full_name']);
     if(!provider) errors.push('Médico no encontrado o nombre ambiguo');
     const ars=exact(S.ars,r['ARS *'],['name','code']);
@@ -132,7 +166,9 @@ export async function render(main, ctx){
     const member=String(r['NSS / No. afiliado *']||'').trim(); if(member.length<3) errors.push('NSS / afiliado inválido');
     const careMode=norm(r['Modalidad'])||'ambulatorio';
     const authorization=String(r['No. autorización']||'').trim();
-    if(careMode!=='emergencia' && authorization.length<2) errors.push('Falta autorización');
+    if(careMode!=='emergencia' && authorization.length<2) {
+      errors.push(current ? 'Completa la autorización antes de registrar el servicio. Solo las emergencias están exentas.' : 'Falta autorización');
+    }
     let service=null, tariff=null;
     if(provider&&ars&&serviceDate){
       try{
@@ -147,6 +183,7 @@ export async function render(main, ctx){
       }catch(e){errors.push('No se pudo validar el tarifario');}
     }
     const providedAmount=num(r['Monto a reclamar']);
+    if(current && (providedAmount==null || !/^(?:RD\s*\$|\$)?\s*[0-9.,]+$/i.test(String(r['Monto a reclamar']||'').trim()))) errors.push('Indique el monto reclamado a la ARS');
     if(providedAmount!=null && !(providedAmount>0))errors.push('El monto debe ser mayor que cero');
     if(providedAmount!=null&&Math.abs(Math.round(providedAmount*100)/100-providedAmount)>0.0000001)errors.push('El monto debe tener como máximo dos decimales');
     if(tariff!=null && providedAmount!=null && Math.abs(providedAmount-tariff)>=0.005 && String(r['Motivo ajuste']||'').trim().length<10) errors.push(`Monto ${money(providedAmount)} difiere de tarifa ${money(tariff)}; indique el motivo del ajuste (mínimo 10 caracteres)`);
@@ -201,10 +238,10 @@ export async function render(main, ctx){
       ${visible.map((v)=>html`<tr>
         <td data-l="Fila">${v.row}</td>
         <td data-l="Paciente">${v.patient||'—'}</td>
-        <td data-l="Médico">${v.provider?.full_name||v.raw['Médico / Prestador *']||'—'}</td>
+        <td data-l="Médico">${v.provider?.full_name||v.raw['Médico / Prestador *']||'—'}${v.raw[CODE]?html`<div class="small">Código ARS: ${v.raw[CODE]}</div>`:''}</td>
         <td data-l="ARS">${v.ars?.name||v.raw['ARS *']||'—'}</td>
         <td data-l="Servicio">${v.service?.name||v.raw['Servicio / Procedimiento *']||'—'}</td>
-        <td data-l="Tarifa / monto">Tarifa: ${v.tariff!=null?money(v.tariff):'—'}<div class="small">A reclamar: ${v.amount!=null?money(v.amount):v.tariff!=null?money(v.tariff):'—'}</div><div class="small">Cantidad: ${v.quantity} · Total: ${money((v.amount??v.tariff??0)*v.quantity)}</div>${v.raw['Motivo ajuste']?html`<div class="small">Motivo: ${v.raw['Motivo ajuste']}</div>`:''}${can('contracts.edit',ctx.role)&&v.service&&!['imported','removed','excluded'].includes(v.status)?html`<button class="btn sm" data-tariff-row="${v.row}">Nueva vigencia tarifario</button>`:''}</td>
+        <td data-l="Tarifa / monto">Tarifa: ${v.tariff!=null?money(v.tariff):'—'}<div class="small">A reclamar: ${v.amount!=null?money(v.amount):v.raw.__template==='reclamaciones'?'Pendiente':v.tariff!=null?money(v.tariff):'—'}</div><div class="small">Cantidad: ${v.quantity} · Total: ${v.raw.__template==='reclamaciones'&&v.amount==null?'—':money((v.amount??v.tariff??0)*v.quantity)}</div>${v.raw['Motivo ajuste']?html`<div class="small">Motivo: ${v.raw['Motivo ajuste']}</div>`:''}${can('contracts.edit',ctx.role)&&v.service&&!['imported','removed','excluded'].includes(v.status)?html`<button class="btn sm" data-tariff-row="${v.row}">Nueva vigencia tarifario</button>`:''}</td>
         <td data-l="Estado">
           ${v.status==='imported'
             ? html`<span class="pill ok">Importada</span> <span class="mono">${v.folio||''}</span>`
@@ -227,6 +264,7 @@ export async function render(main, ctx){
     if(['excluded','imported','removed'].includes(v.status)){toast('Restaure la fila o revise la reclamación confirmada antes de editarla.','bad');return false;}
     const pendingEditor=S.editor?.values||null;
     const r=v.raw;
+    const current = r.__template === 'reclamaciones';
     const currentProvider=v.provider||exact(S.providers,r['Médico / Prestador *'],['full_name']);
     const currentArs=v.ars||exact(S.ars,r['ARS *'],['name','code']);
     const result=await formDialog({
@@ -235,6 +273,8 @@ export async function render(main, ctx){
         <details><summary>Ver valores originales del archivo</summary><dl>${EDITABLE.map(key=>html`<dt>${key}</dt><dd>${v.original?.[key]||'(vacío)'}</dd>`)}</dl></details><div class="note warn"><b>Bitácora:</b> se registrarán los campos modificados, los valores anteriores y nuevos, tu usuario y la fecha.</div>
         <div class="form-grid">
           <div class="field"><label>Médico / Prestador *</label><select name="provider" required><option value="">Seleccione…</option>${S.providers.map((p)=>opt(p.id,p.full_name,currentProvider?.id))}</select></div>
+          ${current?html`<div class="field"><label>${CODE} *</label><input name="provider_code" required value="${r[CODE]||''}"></div>
+          <div class="field"><label>${RNC}</label><input name="provider_doc" value="${r[RNC]||''}"></div>`:''}
           <div class="field"><label>ARS *</label><select name="ars" required><option value="">Seleccione…</option>${S.ars.map((a)=>opt(a.id,a.name,currentArs?.id))}</select></div>
           <div class="field"><label>Fecha del servicio *</label><input name="service_date" type="date" required value="${parseDate(r['Fecha del servicio *'])}"></div>
           <div class="field"><label>Modalidad</label><select name="care_mode">${['ambulatorio','emergencia','internamiento'].map((x)=>opt(x,x,norm(r['Modalidad'])||'ambulatorio'))}</select></div>
@@ -246,8 +286,8 @@ export async function render(main, ctx){
           <div class="field"><label>Diagnóstico CIE-10</label><input name="diagnosis" value="${r['Diagnóstico CIE-10']||''}" placeholder="Escribe o selecciona una sugerencia"><div class="hint">SOFA sugiere según servicio, SIMON y CUPS; puedes cambiarlo.</div><div id="gie_dx_sugs" class="small" style="margin-top:6px"></div></div>
           <div class="field"><label>Centro / clínica</label><input name="clinic" value="${r['Centro / clínica']||''}"></div>
           <div class="field" style="grid-column:1/-1"><label>Servicio / Procedimiento *</label><select name="service" required><option value="">Seleccione médico, ARS y fecha</option></select><div class="hint">Solo se muestran servicios contratados para la combinación seleccionada.</div></div>
-          <div class="field"><label>Cantidad</label><input name="quantity" type="number" min="1" step="1" value="${num(r['Cantidad'])||1}"></div>
-          <div class="field"><label>Monto unitario a reclamar</label><input name="amount" type="number" min="0" step="0.01" value="${num(r['Monto a reclamar'])??''}"><div class="hint">Déjalo vacío para usar la tarifa contractual.</div></div>
+          ${current?html`<input name="quantity" type="hidden" value="1">`:html`<div class="field"><label>Cantidad</label><input name="quantity" type="number" min="1" step="1" value="${num(r['Cantidad'])||1}"></div>`}
+          <div class="field"><label>${current?'Monto reclamado a la ARS (RD$) *':'Monto unitario a reclamar'}</label><input name="amount" type="number" min="0" step="0.01" value="${num(r['Monto a reclamar'])??''}"><div class="hint">${current?'Obligatorio. Indica el monto reclamado a la ARS.':'Déjalo vacío para usar la tarifa contractual.'}</div></div>
           <div class="field" style="grid-column:1/-1"><button type="button" class="btn" data-editor-copy hidden>Conservar esta edición como copia</button></div>
           <div class="field" style="grid-column:1/-1"><label for="gie_reason">Motivo del ajuste de monto</label><textarea id="gie_reason" name="discrepancy_reason" minlength="10">${r['Motivo ajuste']||''}</textarea><div class="hint">Obligatorio si el monto unitario difiere de la tarifa. Solo afecta esta reclamación.</div><button type="button" class="btn sm" data-use-tariff>Usar tarifa contractual</button></div><div class="field" style="grid-column:1/-1"><label>Observaciones</label><textarea name="notes" rows="2">${r['Observaciones']||''}</textarea></div>
         </div>`,
@@ -259,7 +299,7 @@ export async function render(main, ctx){
         form.addEventListener('input',captureEditor);form.addEventListener('change',captureEditor);
         if(pendingEditor)for(const [name,value] of Object.entries(pendingEditor)){if(name!=='service'&&form.elements[name])form.elements[name].value=value;}
 
-        form.querySelector('[data-use-tariff]').addEventListener('click',()=>{form.elements.amount.value='';form.elements.discrepancy_reason.value='';captureEditor();});
+        form.querySelector('[data-use-tariff]').addEventListener('click',()=>{form.elements.amount.value=current?(form.elements.service.selectedOptions[0]?.dataset.tariff||''):'';form.elements.discrepancy_reason.value='';captureEditor();});
         const globalBox=form.querySelector('#gie_global');
         let gseq=0;
         const checkGlobal=async()=>{
@@ -305,7 +345,7 @@ export async function render(main, ctx){
           try{
             const rows=await contractedServices(p,a,d);
             const current=norm(r['Servicio / Procedimiento *']);
-            paint(s,html`<option value="">Seleccione…</option>${rows.map((x)=>html`<option value="${x.procedure_id}" data-name="${x.name}" ${[x.name,x.cups,x.simon,x.internal_code,x.ars_service_code].some((y)=>norm(y)===current)?'selected':''}>${x.name}${x.cups?` · CUPS ${x.cups}`:''}${x.simon?` · SIMON ${x.simon}`:''} · ${money(x.amount)}</option>`) }`);
+            paint(s,html`<option value="">Seleccione…</option>${rows.map((x)=>html`<option value="${x.procedure_id}" data-name="${x.name}" data-tariff="${x.amount}" ${[x.name,x.cups,x.simon,x.internal_code,x.ars_service_code].some((y)=>norm(y)===current)?'selected':''}>${x.name}${x.cups?` · CUPS ${x.cups}`:''}${x.simon?` · SIMON ${x.simon}`:''} · ${money(x.amount)}</option>`) }`);
           }catch(e){paint(s,html`<option value="">No se pudieron cargar los servicios</option>`);}
           await loadDx();captureEditor();
         };
@@ -319,6 +359,7 @@ export async function render(main, ctx){
         const ars=S.ars.find((a)=>a.id===d.ars);
         const serviceName=form.elements.service.selectedOptions[0]?.dataset.name||'';
         const after={...r,
+          ...(current?{[CODE]:String(d.provider_code||'').trim(),[RNC]:String(d.provider_doc||'').trim()}:{}),
           'Médico / Prestador *':provider?.full_name||'',
           'ARS *':ars?.name||'',
           'Fecha del servicio *':d.service_date,
@@ -469,7 +510,7 @@ export async function render(main, ctx){
   const draftSelect=$('#gi-draft-list',main),legacySelect=$('#gi-legacy-list',main);
   const draftCall=(action,id=null,extra={})=>rpc('google_intake_drafts_v1',{p_action:action,p_id:id,p_owner:owner,...extra});
   const serializeFeedback=()=>({actions:[...actionFeedback.values()].map(({id,label,state,message,at})=>({id,label,state,message,at})),last:lastAction?.id||null});
-  const autosave=createIntakeAutosave({rpc,owner,id:()=>S.draftId||S.batchId,serialize:()=>intakeSnapshot(S,EDITABLE,serializeFeedback()),
+  const autosave=createIntakeAutosave({rpc,owner,id:()=>S.draftId||S.batchId,serialize:()=>intakeSnapshot(S,[...EDITABLE,'__template'],serializeFeedback()),
     onStatus:(state,text)=>{progressStatus.dataset.state=state;progressStatus.textContent=text;const conflict=state==='error'&&/otra pestaña|otra ventana|sobrescrib/i.test(text);progressPanel.querySelector('#gi-fork-progress').hidden=!conflict;if(S.editorForm?.isConnected)S.editorForm.querySelector('[data-editor-copy]').hidden=!conflict;}});
   const snapshotChanged=()=>{if(owner&&(S.rows.length||S.validated.length||S.editor))autosave.mark();};
   registerProgressGuard(progressPanel,{pending:()=>autosave.pending()||S.busy,
@@ -541,8 +582,6 @@ export async function render(main, ctx){
   }
   function parsedFile(table){
     if(table.length<2)throw Error('El archivo no contiene filas para importar.');
-    const headers=table[0].map(value=>String(value).trim());const missing=REQUIRED.filter(key=>!headers.includes(key));
-    if(missing.length)throw Error(`Faltan columnas obligatorias: ${missing.join(', ')}`);
     const rows=toObjects(table);if(rows.length>1000)throw Error('El máximo por carga es de 1,000 filas.');return rows;
   }
   $('#gi-save-progress',main).addEventListener('click',async()=>{try{snapshotChanged();await autosave.flush();await refreshDraftOptions();}catch(error){toast(error.message,'bad');}});
@@ -598,9 +637,7 @@ export async function render(main, ctx){
     const f=file.files?.[0];if(!f&&!S.rows.length&&!S.validated.length)return;
     if(!S.validated.length){
       const rows=f?parseCsv(await f.text()):null;if(f)S.sourceName=f.name;if(rows&&rows.length<2){throw Error('El archivo no contiene filas para importar');}
-      const headers=rows?rows[0].map(x=>String(x).trim()):REQUIRED;const missing=REQUIRED.filter(h=>!headers.includes(h));
-      if(missing.length)throw Error(`Faltan columnas obligatorias: ${missing.join(', ')}. Use la plantilla oficial.`);
-      if(rows)S.rows=toObjects(rows);if(S.rows.length>1000)throw Error('El máximo por carga es de 1,000 filas. Divida el archivo.');
+      if(rows)S.rows=parsedFile(rows);
       snapshotChanged();await autosave.flush();
       svcCache.clear();S.validated=[];for(const r of S.rows)S.validated.push(await validateRow(r));
     }
