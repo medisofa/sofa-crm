@@ -314,6 +314,20 @@ export async function render(main, ctx) {
   }
 
   function bind(editable) {
+    const card = $('#approved-paid', box);
+    card?.addEventListener('click', event => {
+      const toggle = event.target.closest('[data-claim-detail]');
+      if (toggle) {
+        const expanded = toggle.closest('tr').classList.toggle('claim-expanded');
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.textContent = expanded ? 'Ocultar' : 'Detalle';
+      }
+      const filter = event.target.closest('[data-claim-filter]');
+      if (!filter) return;
+      card.classList.toggle('due-only', filter.dataset.claimFilter === 'due');
+      card.querySelectorAll('[data-claim-filter]').forEach(button =>
+        button.setAttribute('aria-pressed', String(button === filter)));
+    });
     box.querySelectorAll('[data-quality-refresh]').forEach((button) => button.addEventListener('click', () => busy(button, async () => {
       const forms = ['ff', 'fiscForm', 'fu'].map((formId) => document.getElementById(formId)).filter(Boolean);
       try {
@@ -670,6 +684,11 @@ function approvedPaidCard(rows, sub) {
   // La retención se registra por lote. Solo atribuirla si los importes por
   // reclamación cuadran con la retención registrada, al centavo.
   const cents = value => Math.round(Number(value || 0) * 100);
+  const missing = value => value == null || String(value).trim() === '' || !Number.isFinite(Number(value));
+  if (rows.some(row => missing(row.recognized) || missing(row.paid))) {
+    return html`<div id="approved-paid" class="card"><h2>Aprobado vs. pagado por reclamación</h2>
+      <p class="note warn">Faltan importes aprobados o pagados. No se puede verificar el saldo por reclamación.</p></div>`;
+  }
   const registered = cents(sub.legal_retention);
   const items = rows.map(row => {
     const approved = cents(row.recognized);
@@ -685,6 +704,8 @@ function approvedPaidCard(rows, sub) {
   const retention = item => matched ? item.isr : 0;
   const difference = item => item.gap - retention(item);
   const count = items.filter(item => difference(item) > 0).length;
+  const approvedTotal = sum(i => i.approved);
+  const paidTotal = sum(i => i.paid);
   const due = sum(item => Math.max(0, difference(item)));
   const excess = sum(item => Math.max(0, -difference(item)));
   const amount = value => money(value / 100);
@@ -696,20 +717,38 @@ function approvedPaidCard(rows, sub) {
       Aprobado = reclamado menos glosa aceptada.</p>
     ${matched ? html`<p class="note info">Retención de ley (15 %): ${amount(registered)}. La diferencia descuenta el pago y la retención registrada.</p>` : ''}
     ${!registered && candidate ? html`<p class="note warn">${amount(candidate)} coinciden con el 15 % del importe aprobado en las reclamaciones correspondientes. Confirme la retención con el comprobante de la ARS antes de registrarla.</p>` : ''}
+    <div class="claim-mobile">
+      <div class="claim-balance">
+        <span>Por cobrar en el lote</span><strong>${unresolved ? 'Por verificar' : amount(due)}</strong>
+        <div>Aprobado <b>${amount(approvedTotal)}</b></div>
+        ${matched && approvedTotal > 0 && paidTotal >= 0 && paidTotal + registered === approvedTotal && !excess
+          ? html`<progress max="${approvedTotal}" value="${paidTotal}" aria-label="Proporción pagada del aprobado"></progress>` : ''}
+        <div>Pagado <b>${amount(paidTotal)}</b></div>
+        <div>Retención registrada <b>${amount(registered)}</b></div>
+      </div>
+      ${unresolved ? '' : html`<div class="claim-filters" role="group" aria-label="Filtrar reclamaciones">
+        <button type="button" data-claim-filter="all" aria-pressed="true">Todas (${num(items.length)})</button>
+        <button type="button" data-claim-filter="due" aria-pressed="false">Por cobrar (${num(count)})</button>
+      </div>
+      ${count ? '' : html`<p class="claim-empty" role="status">No hay reclamaciones pendientes de cobro.</p>`}`}
+    </div>
     <div class="table-wrap"><table class="t cards"><thead><tr><th>Reclamación</th><th>Paciente</th><th>Estado</th><th class="n">Reclamado</th><th class="n">Glosado</th><th class="n">Aprobado</th><th class="n">Pagado</th><th class="n">Retención</th><th class="n">Diferencia</th><th>Último pago</th></tr></thead><tbody>
-    ${items.map(item => {
+    ${items.map((item, index) => {
       const r = item.row;
       const d = difference(item);
       const [label, color] = retention(item) && r.claim_status === 'pago_parcial'
         ? ['Pagada con retención', 'ok'] : claimStatus(r.claim_status);
-      return html`<tr><td data-l="Reclamación"><a class="mono" href="#/reclamaciones/${r.id}">${r.folio}</a></td><td data-l="Paciente">${r.patient_name}</td>
+      return html`<tr data-due="${d > 0 ? 'yes' : 'no'}" class="${index === 0 ? 'claim-expanded' : ''}">
+      <td data-l="Reclamación"><a class="mono" href="#/reclamaciones/${r.id}">${r.folio}</a>
+        <button type="button" class="btn sm" data-claim-detail aria-expanded="${index === 0 ? 'true' : 'false'}"
+          aria-label="Detalle de ${r.folio}">${index === 0 ? 'Ocultar' : 'Detalle'}</button></td><td data-l="Paciente">${r.patient_name}</td>
       <td data-l="Estado"><span class="pill ${color}">${label}</span></td><td data-l="Reclamado" class="n">${money(r.claimed)}</td><td data-l="Glosado" class="n">${money(r.glosado)}</td>
       <td data-l="Aprobado" class="n">${amount(item.approved)}</td><td data-l="Pagado" class="n">${amount(item.paid)}</td>
       <td data-l="Retención" class="n">${unresolved ? '—' : amount(retention(item))}</td>
       <td data-l="Diferencia" class="n" style="${d > 0 ? 'color:var(--bad);font-weight:600' : ''}">${amount(d)}</td>
       <td data-l="Último pago">${r.last_paid_on ? date(r.last_paid_on) : '—'}</td></tr>`; })}
-    <tr style="font-weight:600"><td colspan="3">Total</td>
+    <tr class="claim-total" style="font-weight:600"><td colspan="3">Total del lote</td>
       <td class="n">${amount(sum(i => cents(i.row.claimed)))}</td><td class="n">${amount(sum(i => cents(i.row.glosado)))}</td>
-      <td class="n">${amount(sum(i => i.approved))}</td><td class="n">${amount(sum(i => i.paid))}</td>
+      <td class="n">${amount(approvedTotal)}</td><td class="n">${amount(paidTotal)}</td>
       <td class="n">${unresolved ? '—' : amount(sum(retention))}</td><td class="n">${amount(sum(difference))}</td><td></td></tr></tbody></table></div></div>`;
 }

@@ -42,13 +42,24 @@ export async function render(root, ctx = {}) {
   const to = h('input', { id: 'bk-to', type: 'date', value: todayISO() });
   const query = h('input', { id: 'bk-query', type: 'search', placeholder: 'Referencia, folio o ARS', autocomplete: 'off' });
   const status = h('select', { id: 'bk-status' }, h('option', { value: '' }, 'Todos los estados'), Object.entries(ST).map(([v, [name]]) => h('option', { value: v }, name)));
-  top.replaceChildren(h('section', { class: 'rw-filters', 'aria-label': 'Filtros de conciliación' },
+  const filterContext = h('span');
+  const filterButton = h('button', { class: 'rw-mobile rw-filter-button', type: 'button', 'aria-controls': 'bk-filters', 'aria-expanded': 'false',
+    onclick: () => {
+      const expanded = wrap.classList.toggle('rw-show-filters');
+      filterButton.setAttribute('aria-expanded', String(expanded));
+    } }, filterContext, h('b', {}, 'Filtros'));
+  const syncFilters = () => {
+    const scope = [fmtDate(from.value), fmtDate(to.value)].join(' – ');
+    filterContext.replaceChildren(org.selectedOptions[0]?.textContent || '', h('small', {}, scope + (query.value || status.value ? ' · Filtrado' : '')));
+  };
+  top.replaceChildren(filterButton, h('section', { id: 'bk-filters', class: 'rw-filters', 'aria-label': 'Filtros de conciliación' },
     h('label', { for: 'bk-org' }, 'Cliente', org), h('label', { for: 'bk-from' }, 'Desde', from), h('label', { for: 'bk-to' }, 'Hasta', to), h('label', { for: 'bk-query' }, 'Buscar en los depósitos del período', query), h('label', { for: 'bk-status' }, 'Estado', status)));
   [org, from, to].forEach((x) => x.addEventListener('change', () => { selectedId = ''; selectedPayment = ''; draw(); }));
   [query, status].forEach((x) => x.addEventListener(x === query ? 'input' : 'change', () => renderWorkspace()));
   await draw();
 
   async function draw() {
+    syncFilters();
     const request = ++sequence; const orgId = org.value; claimsRequest += 1; claimsCache.clear(); data = null;
     message.replaceChildren();
     if (from.value && to.value && from.value > to.value) { body.replaceChildren(note('La fecha Desde debe ser anterior o igual a Hasta.', 'error')); return; }
@@ -67,6 +78,7 @@ export async function render(root, ctx = {}) {
     return (data?.movements || []).filter((m) => (!status.value || m.status === status.value) && (!q || norm([m.reference, m.description, m.ars, m.payment?.folio, m.payment?.reference, ...(m.candidates || []).flatMap((c) => [c.folio, c.ars, c.reference])].join(' ')).includes(q)));
   }
   function renderWorkspace() {
+    syncFilters();
     if (!data) return;
     const d = data; const s = d.summary; const list = filteredMovements();
     if (!list.some((m) => m.id === selectedId)) { selectedId = list[0]?.id || ''; selectedPayment = ''; }
@@ -83,10 +95,26 @@ export async function render(root, ctx = {}) {
 
     if (!current) claimsHost.replaceChildren(note('Busca una autorización o selecciona un depósito con pago asociado.'));
     const upload = canWrite() ? h('details', { class: 'rw-upload' }, h('summary', {}, 'Cargar estado de cuenta · Excel o CSV'), uploadCard()) : null;
+    const stageButton = (label, claims) => h('button', { type: 'button',
+      'aria-pressed': String(wrap.classList.contains('rw-show-claims') === claims),
+      onclick: () => {
+        wrap.classList.toggle('rw-show-claims', claims);
+        compare.setAttribute('aria-pressed', String(!claims));
+        applications.setAttribute('aria-pressed', String(claims));
+      } }, label);
+    const compare = stageButton('1 · Depósito y pago', false);
+    const applications = stageButton('2 · Reclamaciones', true);
+    const picker = h('select', { id: 'bk-deposit', onchange: event => {
+      selectedId = event.target.value; selectedPayment = ''; renderWorkspace();
+      body.querySelector('#bk-deposit')?.focus({ preventScroll: true });
+    } }, list.map(m => h('option', { value: m.id, selected: m.id === selectedId },
+      [money(m.amount), m.reference || m.description || 'Sin referencia', fmtDate(m.date)].join(' · '))));
     body.replaceChildren(
       h('div', { class: 'rw-kpis' }, [['Depósitos', `${s.deposits}`, money(s.deposits_amount)], ['Conciliados', `${s.matched}`, money(s.matched_amount)], ['Sin conciliar', `${s.pending}`, money(s.pending_amount)], ['Diferencias anotadas', money(s.differences), 'Del período seleccionado']].map(([l, v, help]) => h('div', { class: 'rw-kpi' }, h('span', {}, l), h('strong', {}, v), h('small', {}, help)))),
       !canWrite() ? note(ctx.viewAs || viewAsState.active ? 'Modo soporte: consulta de solo lectura.' : 'Consulta de conciliación. Las acciones dependen de los permisos de tu perfil.') : '',
       upload,
+      h('div', { class: 'rw-mobile rw-switch', role: 'group', 'aria-label': 'Etapas de conciliación' }, compare, applications),
+      current ? h('label', { class: 'rw-mobile rw-picker', for: 'bk-deposit' }, `Depósito ${list.indexOf(current) + 1} de ${list.length} · ${ST[current.status]?.[0] || current.status}`, picker) : '',
       h('div', { class: 'rw-stages' }, h('span', { class: 'rw-stage-current' }, '1 · Depósito ↔ Pago ARS'), h('span', {}, '2 · Pago ↔ Radicaciones y reclamaciones')),
       h('div', { class: 'rw-desk' }, h('section', { class: 'rw-panel rw-inbox', 'aria-label': 'Depósitos del período' }, h('header', {}, h('h3', {}, 'Depósitos del período'), h('span', { class: 'rw-count' }, String(list.length))),
         list.length ? h('div', { class: 'rw-movements' }, list.map((m) => h('button', { type: 'button', class: `rw-movement ${m.id === selectedId ? 'is-selected' : ''}`, 'data-movement': m.id, 'aria-pressed': String(m.id === selectedId), onclick: () => { selectedId = m.id; selectedPayment = ''; renderWorkspace(); } },
@@ -127,11 +155,31 @@ export async function render(root, ctx = {}) {
     return h('div', { class: 'i18-table-wrap' }, h('table', { class: 'i18-table' }, h('thead', {}, h('tr', {}, cols.map((c) => h('th', {}, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c)))))));
   }
   function dataCard(title, items) { return h('section', { class: 'rw-data-card' }, h('h4', {}, title), h('dl', {}, items.flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value || '—')]))); }
+  function mobileComparison(m, p) {
+    const row = (label, value) => h('div', { class: 'rw-net-row' }, label, h('b', {}, value));
+    const hasAmount = v => v != null && String(v).trim() !== '' && Number.isFinite(Number(v));
+    const delta = hasAmount(m.amount) && hasAmount(p.amount) ? difference(m.amount, p.amount) : null;
+    const state = delta === null ? '' : delta === 0 ? 'is-equal' : 'is-different';
+    const result = delta === null ? 'Falta un monto para comparar.' : delta === 0 ? 'Los montos coinciden.'
+      : delta < 0 ? 'El depósito es menor que el pago.' : 'El depósito es mayor que el pago.';
+    return h('div', { class: 'rw-mobile rw-net' },
+      row('Depósito bancario', money(m.amount)),
+      row(p.ars || 'Pago ARS', money(p.amount)),
+      h('div', { class: 'rw-net-result ' + state, role: 'status' },
+        row('Depósito − pago', money(delta)),
+        h('p', {}, result + (m.status === 'sin_conciliar' ? ' Revisa la fecha y la referencia antes de asociar.' : ''))),
+      h('details', {}, h('summary', {}, 'Comparar fechas y referencias'),
+        h('dl', {}, h('dt', {}, m.description || 'Depósito bancario'),
+          h('dd', {}, [fmtDate(m.date), m.reference || 'Sin referencia', m.ars || 'ARS por confirmar'].join(' · ')),
+          h('dt', {}, p.folio || 'Pago ARS'),
+          h('dd', {}, [fmtDate(p.paid_on), p.reference || 'Sin referencia', p.ars || 'ARS por confirmar'].join(' · ')))));
+  }
   function movementDetails(m, pane) {
     const detail = h('div', { class: 'rw-panel-body' });
     const deposit = dataCard('Depósito bancario', [['Monto', money(m.amount)], ['Fecha', fmtDate(m.date)], ['Referencia', m.reference || 'Sin referencia'], ['Descripción', m.description || '—'], ['ARS probable', m.ars || 'Por confirmar']]);
     if (m.status !== 'sin_conciliar') {
       const p = m.payment;
+      if (m.status === 'conciliado' && p) detail.append(mobileComparison(m, p));
       detail.append(h('div', { class: 'rw-comparison' }, deposit, m.status === 'conciliado' && p ? dataCard('Pago ARS asociado', [['Pago', p.folio || 'Pago'], ['Monto', money(p.amount)], ['Fecha', fmtDate(p.paid_on)], ['ARS', p.ars || '—']]) : dataCard('Clasificación', [['Estado', 'No es de ARS'], ['Motivo', m.note || 'Sin motivo disponible']])));
       if (m.status === 'conciliado') { const paymentId = p?.id || p?.payment_id || m.payment_id; if (paymentId) loadClaimApplications(paymentId); else claimsHost.replaceChildren(note('El pago asociado no aporta un identificador para consultar sus reclamaciones.')); } else claimsHost.replaceChildren(note('Este depósito está clasificado como no ARS. Puedes buscar una reclamación por separado.'));
       if (m.status === 'conciliado') detail.append(h('p', { class: 'rw-difference' }, `Diferencia anotada: ${money(m.difference || 0)}${m.note ? ` · ${m.note}` : ''}`));
@@ -154,14 +202,21 @@ export async function render(root, ctx = {}) {
     }) }, 'Revisar y confirmar asociación');
     const update = () => {
       selectedPayment = select.value; const payment = candidates.find((c) => c.payment_id === select.value); go.disabled = !payment || !canWrite();
-      if (!payment) { claimsRequest += 1; claimsHost.replaceChildren(note('Selecciona un pago para consultar las reclamaciones que ya tiene asociadas, o busca una autorización.')); candidateBox.replaceChildren(h('p', { class: 'rw-empty' }, 'Selecciona un candidato para comparar sus datos. No se ha asociado ningún pago.')); return; }
+      if (!payment) {
+        claimsRequest += 1;
+        claimsHost.replaceChildren(note('Selecciona un pago para consultar las reclamaciones que ya tiene asociadas, o busca una autorización.'));
+        candidateBox.replaceChildren(
+          h('p', { class: 'rw-empty' }, 'Selecciona un candidato para comparar sus datos. No se ha asociado ningún pago.'),
+          h('details', { class: 'rw-mobile' }, h('summary', {}, 'Revisar datos del depósito'), deposit.cloneNode(true)));
+        return;
+      }
       loadClaimApplications(payment.payment_id);
       const delta = difference(m.amount, payment.amount); const sameAmount = Math.abs(delta) <= 0.01;
       const days = Math.abs(Math.round((new Date(`${m.date}T12:00:00`) - new Date(`${payment.paid_on}T12:00:00`)) / 864e5));
-      candidateBox.replaceChildren(dataCard('Pago ARS candidato', [['Pago', payment.folio || '—'], ['Monto', money(payment.amount)], ['Fecha', fmtDate(payment.paid_on)], ['Referencia', payment.reference || 'No disponible en el candidato'], ['ARS', payment.ars || '—']]), h('p', { class: `rw-difference ${sameAmount ? '' : 'has-difference'}` }, `Depósito − pago: ${money(delta)}`), h('p', { class: 'i18-sub' }, `${sameAmount ? 'Mismo monto' : 'Monto distinto'}${Number.isFinite(days) ? ` · ${days} día(s) entre fechas` : ''}. La coincidencia propuesta requiere revisión antes de confirmar.`));
+      candidateBox.replaceChildren(mobileComparison(m, payment), dataCard('Pago ARS candidato', [['Pago', payment.folio || '—'], ['Monto', money(payment.amount)], ['Fecha', fmtDate(payment.paid_on)], ['Referencia', payment.reference || 'No disponible en el candidato'], ['ARS', payment.ars || '—']]), h('p', { class: `rw-difference ${sameAmount ? '' : 'has-difference'}` }, `Depósito − pago: ${money(delta)}`), h('p', { class: 'i18-sub' }, `${sameAmount ? 'Mismo monto' : 'Monto distinto'}${Number.isFinite(days) ? ` · ${days} día(s) entre fechas` : ''}. La coincidencia propuesta requiere revisión antes de confirmar.`));
     };
     select.addEventListener('change', update); update();
-    detail.append(h('div', { class: 'rw-comparison' }, deposit, h('div', { class: 'rw-candidate' }, h('label', { for: 'bk-payment' }, 'Pago para comparar', select), candidateBox)), h('div', { class: 'rw-actions' }, canWrite() ? go : ''));
+    detail.append(h('div', { class: 'rw-comparison rw-compact' }, deposit, h('div', { class: 'rw-candidate' }, h('label', { for: 'bk-payment' }, 'Pago para comparar', select), candidateBox)), h('div', { class: 'rw-actions' }, canWrite() ? go : ''));
     if (canWrite()) detail.append(h('div', { class: 'rw-secondary-actions' },
       canAdmin() ? h('button', { type: 'button', class: 'i18-btn i18-sec', onclick: (event) => runButton(event.currentTarget, () => registerForm(m, pane)) }, 'Registrar el pago de la ARS') : '',
       h('button', { type: 'button', class: 'i18-btn i18-sec', onclick: (event) => runButton(event.currentTarget, async () => {

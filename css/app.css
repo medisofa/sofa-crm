@@ -476,3 +476,63 @@ main.page:focus { outline: none; }
   #sidebar .af-item{min-height:44px}
   #sidebar :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:-3px}
 }
+
+/* Radicación · el filtro móvil conserva los totales del lote completo. */
+#approved-paid :is(.claim-mobile,[data-claim-detail],.claim-empty){display:none}
+@media screen and (max-width:680px){
+  #approved-paid{padding:14px;overflow-wrap:anywhere}
+  #approved-paid .claim-mobile,#approved-paid.due-only .claim-empty{display:block}
+  #approved-paid .claim-balance{padding:14px;background:var(--surface-2);border-radius:12px;margin:12px 0}
+  #approved-paid .claim-balance strong{display:block;font-size:1.6rem;margin:4px 0 12px}
+  #approved-paid progress{display:block;width:100%;height:9px;border:0;border-radius:8px;overflow:hidden;background:var(--warn);accent-color:var(--ok);margin:10px 0}
+  #approved-paid progress::-webkit-progress-bar{background:var(--warn)}
+  #approved-paid progress::-webkit-progress-value{background:var(--ok)}
+  #approved-paid .claim-balance div{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;margin-top:8px}
+  #approved-paid .claim-filters{display:flex;gap:4px;background:var(--surface-2);padding:4px;border-radius:12px}
+  #approved-paid .claim-filters button{flex:1;border:none;background:none;min-height:44px;color:inherit;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+  #approved-paid .claim-filters [aria-pressed=true]{background:var(--navy);color:#fff}
+  #approved-paid .table-wrap{border:0}
+  #approved-paid tr[data-due]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;padding:8px;margin:10px 0}
+  #approved-paid tr[data-due] td{padding:5px;overflow-wrap:anywhere}
+  #approved-paid td:is(:first-child,:nth-child(2),:nth-child(3)){grid-column:1/-1}
+  #approved-paid td:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #approved-paid td:first-child a{white-space:normal;min-width:0}
+  #approved-paid td:is(:first-child,:nth-child(3))::before{display:none}
+  #approved-paid [data-claim-detail]{display:inline-flex;min-height:44px}
+  #approved-paid tr:not(.claim-expanded) td:not(:first-child,:nth-child(3)),
+  #approved-paid.due-only tr[data-due=no],#approved-paid .claim-total{display:none}
+}
+/* Glosas en móvil. Los controles de plazo y monto actúan solo sobre la página cargada. */
+.gl-metrics,.gl-mobile-title,.gl-local,.gl-cards{display:none}
+@media screen and (max-width:700px){
+  .gl-board{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .gl-board > *{min-width:0}
+  .gl-board .page-head{margin:0;padding:16px;border-radius:14px;background:#19375d;color:#fff}
+  .gl-board .page-head .t{border:0;padding:0}
+  .gl-board .page-head h2{color:inherit;font-size:21px}
+  .gl-board .page-head p,.gl-board .gl-table,.gl-board .kpi.gl-desktop-kpi{display:none}
+  .gl-mobile-title{display:inline}
+  .gl-board .gl-analysis{order:1}
+  .gl-board #k{display:block}
+  .gl-board .gl-metrics,.gl-cards details{display:block;background:var(--surface);padding:14px;border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow);overflow-wrap:anywhere}
+  .gl-pair,.gl-local,.gl-cards .gl-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .gl-pair strong{display:block;font-size:18px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .gl-metrics progress{display:block;width:100%;height:10px;margin:10px 0 5px;accent-color:#13816a}
+  .gl-metrics small,.gl-cards small,.gl-local label{color:var(--ink-2);font-size:12px}
+  .gl-metrics summary{cursor:pointer;min-height:44px;line-height:44px;font-size:13px}
+  .gl-board .tabs,.gl-board .toolbar{margin:0;gap:6px}
+  .gl-board .tabs button{min-height:44px;flex:auto;padding:6px}
+  .gl-board .toolbar .input{flex:1 1 42%;min-width:0;max-width:100%;min-height:44px}
+  .gl-local select,.gl-local button{min-height:44px;font-size:13px;width:auto;padding:6px}
+  .gl-local button[aria-pressed=true]{background:var(--navy);color:var(--on-navy)}
+  .gl-cards{display:grid;gap:10px}
+  .gl-cards summary{cursor:pointer;list-style:none}
+  .gl-cards summary::-webkit-details-marker{display:none}
+  .gl-cards .gl-reason{margin:7px 0;font-weight:600}
+  .gl-cards .gl-line b{font-size:16px}
+  .gl-cards .gl-more{color:var(--ok);font-weight:600;font-size:13px}
+  .gl-cards .gl-more::after{content:" ▾"}
+  .gl-cards details[open] .gl-more::after{content:" ▴"}
+  .gl-cards .gl-extra{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:13px}
+  .gl-extra .btn{min-height:44px;margin-top:10px;width:100%}
+}

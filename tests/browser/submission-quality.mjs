@@ -83,11 +83,31 @@ export async function claimDuplicateCandidates(){if(window.fail.duplicates)throw
  if(process.env.SOFA_SHOTS) await page.waitForFunction(()=>!document.querySelector('.toast'));
  if(process.env.SOFA_SHOTS) await card.screenshot({path:process.env.SOFA_SHOTS+'/retencion.png'});
  for(const width of [1440,768,390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Sin overflow '+width);}
+ await page.setViewportSize({width:390,height:844});
+ const filter=card.locator('[data-claim-filter="due"]');
+ const first=card.locator('[data-claim-detail]').first();
+ assert.match(await card.locator('.claim-balance').innerText(),/1,237.50/);
+ if(process.env.SOFA_SHOTS){
+  await card.evaluate(el=>el.scrollIntoView({block:'start'}));
+  await page.screenshot({path:process.env.SOFA_SHOTS+'/radicaciones.png'});
+ }
+ await first.press('Enter');
+ assert.equal(await first.getAttribute('aria-expanded'),'false');
+ assert.equal(await card.locator('[data-l="Paciente"]').first().isVisible(),false);
+ await first.click();
+ assert.equal(await card.locator('[data-l="Paciente"]').first().isVisible(),true);
+ await filter.click();
+ assert.equal(await card.locator('tr[data-due]:visible').count(),0);
+ assert.ok(await card.locator('.claim-empty').isVisible());
+ await card.locator('[data-claim-filter="all"]').click();
+ assert.equal(await card.locator('tr[data-due]:visible').count(),11);
  await page.evaluate(async()=>{sub.legal_retention=0;sub.balance=1237.50;await show();});
  assert.match(await card.innerText(),/Confirme la retención/);
  assert.equal(await card.getByText('Pago parcial').count(),11);
  await page.evaluate(async()=>{sub.legal_retention=100;await show();});
  assert.match(await card.innerText(),/sin distribuir/);
+ assert.equal(await filter.count(),0);
+ assert.match(await card.locator('.claim-balance').innerText(),/Por verificar/);
  await page.evaluate(async()=>{
   sub.legal_retention=112.50;
   claimMoney.splice(3);
@@ -99,5 +119,14 @@ export async function claimDuplicateCandidates(){if(window.fail.duplicates)throw
  assert.equal(await card.getByText('Pagada con retención').count(),1);
  assert.match(await card.innerText(),/1 reclamación con diferencia por cobrar: RD.+150.00/);
  assert.match(await card.innerText(),/Pagos en exceso: RD.+30.00/);
+ await filter.click();
+ assert.equal(await card.locator('tr[data-due]:visible').count(),1);
+ assert.match(await card.locator('tr[data-due]:visible').innerText(),/REC-DEMO-2/);
+ await page.setViewportSize({width:1440,height:1000});
+ assert.equal(await card.locator('tr[data-due]:visible').count(),3);
+ assert.ok(await card.locator('.claim-total').isVisible());
+ await page.evaluate(async()=>{claimMoney[1].paid=null;await show();});
+ assert.match(await card.innerText(),/No se puede verificar el saldo/);
+ assert.equal(await card.locator('.claim-balance').count(),0);
  assert.deepEqual(errors,[]);console.log('PASS control de calidad: alcance por caso/par/lote, fuentes no comprobadas, fiscal nulo, pagos sin falso cero, bloqueo seguro, reconsulta y formularios conservados, móvil.');
 }finally{await browser.close();}
