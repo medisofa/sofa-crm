@@ -22,7 +22,7 @@ try{
    export const sb=()=>({from:q,rpc:async(name,args)=>{window.calls.push({name,args});
      if(name==='contracted_services')return {data:[{procedure_id:'proc',name:'Consulta QA',amount:1000,valid_from:'2026-01-01'}],error:null};
      if(name==='capture_claim_dx')return {data:{id:'linea',submission_id:'lote',folio:'REC-QA',status:'capturada'},error:null};
-     if(name==='dq_check_claim')return {data:{issues:args.p_doc==='00100000008'?[{codigo:'cedula_digito',mensaje:'Revise '+args.p_doc,campo:'cedula',efectivo:window.dqLevel||'advertir'}]:[]},error:null};
+     if(name==='dq_check_claim')return {data:{issues:args.p_doc==='00100000009998'?[{campo:'cedula',efectivo:'bloquear',mensaje:'11 números'}]:args.p_doc==='00100000008'?[{codigo:'cedula_digito',mensaje:'Revise '+args.p_doc,campo:'cedula',efectivo:window.dqLevel||'advertir'}]:[]},error:null};
      if(name==='patient_lookup')return {data:[],error:null};
      return {data:null,error:null};}});`
  };
@@ -43,6 +43,9 @@ try{
  await doc.fill('001-0000000-9999');await doc.blur();
  await page.waitForFunction(()=>calls.some(c=>c.name==='dq_check_claim' && c.args.p_doc==='00100000009999'));
  assert.equal(await page.locator('#c_doc-dq').count(),0);
+ await doc.fill('001-0000000-9998');await doc.blur();
+ await page.locator('#c_doc-dq').getByText(/14 dígitos sin recortarlos/).waitFor();
+ assert.equal(await doc.inputValue(),'001-0000000-9998');
  await doc.fill('00100000008');await doc.blur();
  await page.locator('#c_doc-dq').waitFor();
  assert.doesNotMatch(await page.locator('#c_doc-dq').innerText(),/00100000008/);

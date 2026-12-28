@@ -172,11 +172,13 @@ export function templateCsv() {
 }
 /** Devuelve el resultado de la importación o null si se canceló */
 export async function importDialog(sub) {
-  let parsed = [];
+  let parsed = [], invalidDocuments = [];
   return formDialog({
     title: `Carga masiva · ${sub.folio}`, submitLabel: 'Importar servicios', wide: true,
     body: html`<p class="small" style="margin-top:0">Copia las filas desde Excel y pégalas aquí, o elige un archivo CSV. Columnas en este orden:</p>
-      <p class="mono small" style="background:var(--surface-2);padding:8px;border-radius:6px">Fecha · Afiliado · Cédula · NSS · Autorización · Código · Cantidad · Monto</p>
+      <p class="mono small" style="background:var(--surface-2);padding:8px;border-radius:6px">Fecha · Afiliado · Documento · NSS · Autorización · Código · Cantidad · Monto</p>
+      <p class="small muted">${documentHint} En Excel, usa formato de texto para Documento y NSS para conservar los ceros iniciales.</p>
+      <p id="doc-review" role="status"></p>
       <p class="small muted">El código puede ser CUPS, SIMON, el de la ARS o el interno (SOFA-P02). Si dejas el monto vacío se usa la tarifa vigente. Los duplicados se omiten y se informan.</p>
       <div class="field"><label for="f_file">Archivo CSV (opcional)</label><input id="f_file" type="file" accept=".csv,text/csv,text/plain"></div>
       <div class="field"><label for="f_paste">Filas</label><textarea id="f_paste" name="paste" rows="7" class="input" placeholder="05/09/2026	María Rodríguez	03100000001	00458213	AUT-778124	S11306	1	"></textarea></div>
@@ -184,7 +186,20 @@ export async function importDialog(sub) {
     onOpen: (form) => {
       const ta = form.querySelector('#f_paste'), cnt = form.querySelector('#cnt'), prev = form.querySelector('#prev');
       const update = () => {
+        fieldError(ta, '');
         parsed = parseRows(ta.value);
+        invalidDocuments = [];
+        const foreignRows = [];
+        parsed.forEach(({ cedula }, index) => {
+          if (isForeignDocument(cedula)) foreignRows.push(index + 1);
+          else if (cedula && !/^\d{11}$/.test(documentDigits(cedula))) invalidDocuments.push(index + 1);
+        });
+        const review = form.querySelector('#doc-review');
+        review.className = invalidDocuments.length ? 'note warn' : 'small muted';
+        review.textContent = [
+          foreignRows.length ? `Documentos extranjeros de 14 dígitos: ${foreignRows.length}.` : '',
+          invalidDocuments.length ? `Revisa el documento en las filas: ${invalidDocuments.slice(0, 20).join(', ')}${invalidDocuments.length > 20 ? '…' : ''}.` : ''
+        ].join(' ').trim();
         cnt.textContent = `${parsed.length} filas detectadas`;
         paint(prev, parsed.length ? html`<div class="table-wrap" style="max-height:220px;overflow:auto"><table class="t"><thead><tr><th>#</th>${COLS.map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>${parsed.slice(0, 30).map((r, i) => html`<tr><td>${i + 1}</td>${COLS.map((c) => html`<td class="small">${r[c]}</td>`)}</tr>`)}</tbody></table></div>${parsed.length > 30 ? html`<p class="small muted">…y ${parsed.length - 30} más</p>` : ''}` : html``);
       };
@@ -199,7 +214,18 @@ export async function importDialog(sub) {
     onSubmit: async (d, form) => {
       if (!parsed.length) { fieldError(form.querySelector('#f_paste'), 'Pega al menos una fila.'); return false; }
       if (parsed.length > 500) { fieldError(form.querySelector('#f_paste'), 'Máximo 500 filas por carga.'); return false; }
-      return importLines(sub.id, parsed, true);
+      if (invalidDocuments.length) {
+        fieldError(form.querySelector('#f_paste'), documentHint);
+        return false;
+      }
+      const rows = parsed.map(row => ({ ...row, cedula: documentDigits(row.cedula) }));
+      try {
+        return await importLines(sub.id, rows, true);
+      } catch (error) {
+        if (!error?.message?.includes('service_lines_patient_doc_check') || !rows.some(row => isForeignDocument(row.cedula))) throw error;
+        fieldError(form.querySelector('#f_paste'), 'El servidor rechazó el documento extranjero. Conserva los 14 dígitos y comprueba el lote antes de reintentar.');
+        return false;
+      }
     }
   });
 }

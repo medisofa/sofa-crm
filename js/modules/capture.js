@@ -1,4 +1,4 @@
-import { documentDigits, isForeignDocument, documentHint } from '../utils/patient-document.js';
+import { documentDigits, isForeignDocument, documentHint, foreignUnavailable } from '../utils/patient-document.js';
 /**
  * SOFA · Captura rápida de reclamaciones (Iteración 12, §8, §9, §10 y §18).
  * Flujo: Médico → ARS → fecha → paciente / NSS / autorización → servicio contratado
@@ -451,7 +451,9 @@ export async function render(main, ctx) {
       for (const [id, lista] of Object.entries(vistos)) {
         const message = lista.map(issueText).join(' ');
         const level = lista.some(i => i.efectivo === 'bloquear') ? 'bloquea' : 'advierte';
-        if (id === 'c_doc') docHint(message, level);
+        if (id === 'c_doc' && isForeignDocument(doc) && level === 'bloquea') {
+          docHint('El servidor rechazó el documento extranjero. Verifica los 14 dígitos sin recortarlos.', level);
+        } else if (id === 'c_doc') docHint(message, level);
         else mostrarAviso(el(id), message, level);
       }
     } catch { /* la revisión en vivo es una ayuda: el servidor vuelve a revisar al guardar */ }
@@ -616,6 +618,11 @@ export async function render(main, ctx) {
       summaries(); focusField(kept ? el('c_auth') : el('c_pat'));
       loadRecent();
     } catch (err) {
+      if (isForeignDocument(v.patientDoc) && err?.message?.includes('service_lines_patient_doc_check')) {
+        docHint(foreignUnavailable, 'bloquea');
+        focusField(docInput);
+        return;
+      }
       if (err?.code === '23505' && /duplicad/i.test(err.message || '')) {
         paint(el('dupBox'), html`<div class="dup-box" role="alert"><b>${err.message}</b><br>Revise que no esté registrando dos veces el mismo servicio.
           ${can('claims.duplicate', role) ? html`<div style="margin-top:6px"><button type="button" class="btn" id="dupOk">Es un servicio distinto: registrar de todos modos</button></div>` : html`<div class="small">Si es un servicio distinto, pida a Facturación que lo registre.</div>`}</div>`);

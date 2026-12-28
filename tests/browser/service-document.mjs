@@ -12,13 +12,18 @@ try{
   if(u.pathname==='/js/services/catalog.js')return stub('export const listArs=async()=>[];');
   if(u.pathname==='/js/services/submissions.js')return stub(`
    export const procedureOptions=async()=>({procs:[{id:'qa',description:'Consulta'}],tariffs:[]});
-   export const newSubmission=0,activeProviders=0,providerCodes=0,importLines=0,setLineCheck=0;
+   export const newSubmission=0,activeProviders=0,providerCodes=0,setLineCheck=0;
    export const checkDuplicate=async()=>[],lookupTariff=async()=>null;
    export async function updateLine(id,d){
      if(window.rejectDoc)throw Error('service_lines_patient_doc_check');
      window.saved.push(d);
    }
-   export const addLine=updateLine;`);
+   export const addLine=updateLine;
+   export async function importLines(id,rows){
+     if(window.rejectDoc)throw Error('service_lines_patient_doc_check');
+     window.imported=rows;
+     return {ok:true};
+   }`);
   if(u.pathname==='/js/utils/diag-log.js')return route.fulfill({contentType:'text/javascript',body:'export const logDiag=()=>{};'});
   try{return route.fulfill({body:await readFile(new URL(u.pathname.slice(1),root)),contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript'});}catch{return route.fulfill({status:404,body:'Missing '+u.pathname});}
  });
@@ -61,5 +66,24 @@ try{
    await doc.waitFor({state:'hidden'});
  }
  assert.deepEqual(await page.evaluate(()=>saved.map(d=>d.patient_doc)),['00100000009999','00100000009999','00100000009']);
+ await page.evaluate(async()=>{
+   const {importDialog}=await import('/js/modules/submission-dialogs.js');
+   importDialog({id:'qa',folio:'QA'});
+ });
+ const paste=page.locator('#f_paste');
+ const csv='Fecha;Afiliado;Documento;NSS;Autorización;Código;Cantidad;Monto\n02/01/2025;QA;001-0000000-9999;0001;QA;A;1;50';
+ await paste.fill(csv+'\n02/01/2025;QA;000123456789;0002;QB;A;1;50');
+ await submit();
+ await page.locator('#doc-review').getByText(/filas: 2/).waitFor();
+ assert.equal(await page.evaluate(()=>window.imported),undefined);
+ await page.evaluate(()=>window.rejectDoc=true);
+ await paste.fill(csv);
+ await submit();
+ await page.getByText(/comprueba el lote/).waitFor();
+ assert.equal(await paste.inputValue(),csv);
+ await page.evaluate(()=>window.rejectDoc=false);
+ await submit();
+ await paste.waitFor({state:'hidden'});
+ assert.deepEqual(await page.evaluate(()=>imported.map(r=>[r.cedula,r.nss])),[['00100000009999','0001']]);
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}
