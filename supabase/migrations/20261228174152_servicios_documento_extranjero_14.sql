@@ -1,4 +1,4 @@
--- Propuesta pendiente de revisión. Ejecutar completa y una sola vez.
+-- Ya aplicado en producción (Supabase apply_migration 2026-12-28).
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL search_path = pg_catalog, public;
