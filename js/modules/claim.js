@@ -95,6 +95,8 @@ export async function render(main, ctx) {
         <button class="btn" id="print">Imprimir</button>
       </div></div>
 
+    ${can('claims.edit', role) && !ctx.viewAs && !viewAsState.active
+      ? html`<details id="claimCorrections" class="card no-print"></details>` : ''}
     <div id="preaudit-agent-result" aria-live="polite"></div>
     ${c.claim_status === 'pendiente_configuracion' ? html`<div class="note bad">Este servicio no está contratado para ${c.provider_name} con ${c.ars_name} en la fecha del servicio. Configure la tarifa en ${lnk('#/contratos', role, 'Tarifario contractual')} y pulse “Volver a buscar contrato”, o autorice la excepción.</div>` : ''}
     ${pendingDisc ? html`<div class="note warn">Diferencia tarifaria pendiente de autorizar: registrado ${money(pendingDisc.registered_amount)} vs. contrato ${money(pendingDisc.tariff_amount)} (${money(pendingDisc.diff_amount)}).
@@ -126,7 +128,7 @@ export async function render(main, ctx) {
       <div class="card"><h2>Paciente y registro</h2>
         ${contentEditable ? html`<p class="no-print"><button type="button" class="btn" data-edit-claim>Editar datos de la reclamación</button></p>` : ''}
         ${kv([['Paciente', c.patient_name], ['NSS / afiliado', c.member_number], ['Cédula', c.patient_doc], ['Autorización', html`${c.authorization_number ? html`<span class="mono">${c.authorization_number}</span>` : html`<span class="muted">Sin registrar</span>`}${authorizationEditable ? html` <button type="button" class="btn sm" id="editAuthorization">${c.authorization_number ? 'Corregir autorización' : 'Registrar autorización'}</button> <button type="button" class="btn sm" id="authorizationHistory">Historial de autorización</button>` : ''}`],
-          ['Fecha de la autorización', html`${c.authorization_date ? date(c.authorization_date) : html`<span class="muted">sin registrar</span>`}${['pendiente_configuracion', 'capturada', 'pendiente_retiro', 'retirada', 'en_validacion', 'con_inconsistencia', 'validada', 'lista_para_radicar'].includes(c.claim_status) && can('claims.capture', role) ? html` <button class="btn sm" id="authDate" type="button">${c.authorization_date ? 'Corregir' : 'Registrar'}</button>` : ''}`],
+          ['Fecha de la autorización', html`${c.authorization_date ? date(c.authorization_date) : html`<span class="muted">sin registrar</span>`}${['pendiente_configuracion', 'capturada', 'pendiente_retiro', 'retirada', 'en_validacion', 'con_inconsistencia', 'validada', 'lista_para_radicar'].includes(c.claim_status) && can('claims.capture', role) && !ctx.viewAs && !viewAsState.active ? html` <button class="btn sm" id="authDate" type="button">${c.authorization_date ? 'Corregir' : 'Registrar'}</button>` : ''}`],
           ['Fecha del servicio', html`${date(c.service_date)}${can('claims.edit', role) && !ctx.viewAs && !viewAsState.active
             ? html` <button type="button" class="btn sm no-print" id="editServiceDate">${dateEditable ? 'Corregir fecha del servicio' : 'Revisar fecha bloqueada'}</button>` : ''}`], ['Modalidad', c.care_mode ? careMode(c.care_mode) : ''], ['Centro / clínica', c.clinic_name],
           ['Médico', c.provider_name], ...(staff ? [['Cliente', c.client_name]] : []), ['ARS', c.ars_name],
@@ -182,7 +184,78 @@ export async function render(main, ctx) {
     bind(mayEdit, dateEditable);
   }
 
+  // El centro usa únicamente acciones habilitadas en la ficha. Los borradores
+  // nunca incluyen los valores del campo ni se envían o persisten.
+  function bindCorrections(c, dateEditable) {
+    const center = $('#claimCorrections', box);
+    if (!center) return;
+    const active = () => box.isConnected && S.c === c && ctx.role === role
+      && !ctx.viewAs && !viewAsState.active && can('claims.edit', role);
+    const fields = [
+      ['date', 'Fecha del servicio', '#editServiceDate', dateEditable ? 'Editar' : 'Revisar'],
+      ['authorization', 'Número de autorización', '#editAuthorization'],
+      ['authorization-date', 'Fecha de autorización', '#authDate'],
+      ['service', 'Servicio, cantidad y monto', '[data-edit-claim]'],
+      ['member', 'Paciente y afiliación', '[data-edit-claim]'],
+      ['provider', 'Médico o ARS'],
+      ['center', 'Centro o modalidad']
+    ];
+    const actions = fields.map(([key, label, selector, action = 'Editar']) => ({
+      key, label, action, target: selector && $(selector, box)
+    }));
+    paint(center, html`<summary>Centro de correcciones</summary>
+      <div class="cc-body">
+        <p class="small muted">Elige el dato que necesitas corregir. Si no puedes editarlo aquí, prepara un borrador para Facturación.</p>
+        <div class="cc-fields">${actions.map(({key, label, action, target}) => html`
+          <button class="btn" type="button" data-correction="${key}">
+            <span>${label}</span><span class="pill ${target ? 'ok' : 'info'}">${target ? action : 'Borrador'}</span>
+          </button>`)}</div>
+        <div class="cc-draft" hidden>
+          <label for="correctionDraft"><b>Solicitud de revisión</b></label>
+          <textarea class="input" id="correctionDraft" rows="5" readonly></textarea>
+          <button type="button" class="btn" id="copyCorrection">Copiar borrador</button>
+          <p role="status" class="small muted"></p>
+        </div>
+      </div>`);
+    const draftBox = $('.cc-draft', center);
+    const draft = $('#correctionDraft', center);
+    const status = $('[role="status"]', draftBox);
+    const buttons = [...center.querySelectorAll('[data-correction]')];
+    buttons.forEach((button, index) => {
+      const {target, label} = actions[index];
+      button.addEventListener('click', () => {
+        if (!active()) return;
+        buttons.forEach(b => b.removeAttribute('aria-pressed'));
+        draftBox.hidden = true;
+        draft.value = '';
+        if (target) {
+          if (target.isConnected && !target.disabled) target.click();
+          return;
+        }
+        button.setAttribute('aria-pressed', 'true');
+        draft.value = `Solicito revisar la reclamación ${c.folio}. Campo: ${label}. Verificar el soporte en el expediente autorizado antes de efectuar cualquier cambio.`;
+        status.textContent = 'Borrador local. No se ha enviado ni modificado la reclamación.';
+        draftBox.hidden = false;
+        draft.focus();
+      });
+    });
+    $('#copyCorrection', center).addEventListener('click', async () => {
+      const text = draft.value;
+      if (!active() || !text || draftBox.hidden) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (active() && draft.value === text) status.textContent = 'Copiado. Compártelo solo por el canal interno autorizado.';
+      } catch {
+        if (!active() || draft.value !== text) return;
+        draft.focus();
+        draft.select();
+        status.textContent = 'Copia manualmente el texto seleccionado.';
+      }
+    });
+  }
+
   function bind(mayEdit, dateEditable) {
+    bindCorrections(S.c, dateEditable);
     const { c, locs, trans } = S;
     renderDossier($('#dossier', box), c, role, refresh);
     $('#editServiceDate', box)?.addEventListener('click', event => busy(event.currentTarget, async () => {
@@ -196,7 +269,7 @@ export async function render(main, ctx) {
     box.querySelectorAll('[data-edit-claim]').forEach(button => button.addEventListener('click', () => busy(button, async () => {
       try {
         const [sub, line] = await Promise.all([getSubmission(c.submission_id), getLine(id)]);
-        if (!sub || !line || line.submission_id !== sub.id) throw new Error('La reclamación cambió o ya no está disponible. Actualiza la ficha.');
+        if (!box.isConnected || S.c !== c || !sub || !line || line.id !== id || sub.id !== c.submission_id || line.submission_id !== sub.id || !mayEdit(line, sub)) throw new Error('La reclamación cambió o ya no está disponible. Actualiza la ficha.');
         const { lineDialog } = await import('./submission-dialogs.js');
         if (await lineDialog(sub, line)) { toast('Reclamación actualizada; cambio registrado en bitácora.', 'ok'); await refresh(); }
       } catch (err) { toast(friendlyError(err), 'bad'); }

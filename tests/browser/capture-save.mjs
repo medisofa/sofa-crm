@@ -22,6 +22,7 @@ try{
    export const sb=()=>({from:q,rpc:async(name,args)=>{window.calls.push({name,args});
      if(name==='contracted_services')return {data:[{procedure_id:'proc',name:'Consulta QA',amount:1000,valid_from:'2026-01-01'}],error:null};
      if(name==='capture_claim_dx')return {data:{id:'linea',submission_id:'lote',folio:'REC-QA',status:'capturada'},error:null};
+     if(name==='dq_check_claim')return {data:{issues:args.p_doc==='00100000008'?[{codigo:'cedula_digito',mensaje:'Revise '+args.p_doc,campo:'cedula',efectivo:window.dqLevel||'advertir'}]:[]},error:null};
      if(name==='patient_lookup')return {data:[],error:null};
      return {data:null,error:null};}});`
  };
@@ -38,6 +39,24 @@ try{
  assert.equal(await page.locator('#arsPortalBtn').count(),1);              // se conserva el botón del portal
  await page.locator('#c_pat').fill('Paciente QA');await page.locator('#c_nss').fill('123456789');await page.locator('#c_auth').fill('AUT-1');
  await page.locator('#c_dx').fill('I10');await page.locator('#c_amt').fill('1200');await page.locator('#d_reason').fill('Ajuste autorizado QA');
+ const doc=page.locator('#c_doc');
+ await doc.fill('00100000008');await doc.blur();
+ await page.locator('#c_doc-dq').waitFor();
+ assert.doesNotMatch(await page.locator('#c_doc-dq').innerText(),/00100000008/);
+ if(process.env.SOFA_SHOTS) await doc.locator('..').screenshot({path:process.env.SOFA_SHOTS+'/cedula.png'});
+ await page.locator('#reviewDoc').click();
+ assert.equal(await doc.evaluate(d=>d.selectionEnd-d.selectionStart),11);
+ await page.locator('#save').click();
+ await page.getByRole('button',{name:'Cancelar'}).click();
+ assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='capture_claim_dx')),false);
+ await page.evaluate(()=>window.dqLevel='bloquear');
+ await doc.dispatchEvent('change');
+ await page.locator('#c_doc[data-dq=bloquea]').waitFor();
+ await page.locator('#save').click();
+ assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='capture_claim_dx')),false);
+ await doc.fill('001-0000000-9');await doc.blur();
+ assert.equal(await page.locator('#c_doc-dq').count(),0);
+ assert.equal(await page.locator('#reviewDoc').isVisible(),false);
  await page.locator('#save').click();
  await page.waitForFunction(()=>window.log.includes('limpiar'));
  const a=await page.evaluate(()=>calls.find(c=>c.name==='capture_claim_dx').args);

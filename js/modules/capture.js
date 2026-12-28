@@ -72,7 +72,8 @@ export async function render(main, ctx) {
           <div id="arsPortalBridge" style="grid-column:1/-1" aria-live="polite"></div>
           <div class="field"><label for="c_auth">No. de autorización <span id="authReq">*</span></label><input id="c_auth" name="authorization" maxlength="60"></div>
           <div class="field"><label for="c_authdate">Fecha de la autorización</label><input id="c_authdate" name="authdate" type="date" max="${todayISO()}"><span class="hint">Avisa a los 150 días si no se ha radicado</span></div>
-          <div class="field"><label for="c_doc">Cédula del paciente</label><input id="c_doc" name="patient_doc" maxlength="20" inputmode="numeric"></div><div id="globalPatientMatch" style="grid-column:1/-1"></div>
+          <div class="field"><label for="c_doc">Cédula del paciente</label><input id="c_doc" name="patient_doc" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="000-0000000-0">
+            <button type="button" id="reviewDoc" class="btn sm" hidden>Revisar los 11 dígitos</button></div><div id="globalPatientMatch" style="grid-column:1/-1"></div>
           <div class="field"><label for="c_dx">Diagnóstico (CIE-10)</label><input id="c_dx" name="diagnosis" maxlength="60" autocomplete="off" placeholder="Ej.: I10, E11.9"><span class="hint">SOFA sugiere códigos según servicio, SIMON y CUPS. Confirma el diagnóstico documentado; puedes escribir otro código.</span><div id="dxSuggest" class="small" style="margin-top:6px"></div></div>
           <div class="field"><label for="c_clinic">Centro / clínica</label><input id="c_clinic" name="clinic" maxlength="120"></div>
           </div>
@@ -381,14 +382,15 @@ export async function render(main, ctx) {
   el('c_pat').addEventListener('input', (e) => {
     lookup(e.target.value);
     const hit = patients.find((p) => p.patient_name === e.target.value);
-    if (hit) { if (!el('c_nss').value) el('c_nss').value = hit.member_number || ''; if (!el('c_doc').value) el('c_doc').value = hit.patient_doc || ''; }
+    if (hit) { if (!el('c_nss').value) el('c_nss').value = hit.member_number || ''; if (!el('c_doc').value) { el('c_doc').value = hit.patient_doc || ''; localDocHint(); } }
   });
   el('c_nss').addEventListener('change', (e) => {
     if (el('c_pat').value || String(e.target.value).trim().length < 3) return;
-    patientLookup(el('c_prov').value, e.target.value).then((rows) => {
-      if (!alive()) return;
+    const member = e.target.value, provider = el('c_prov').value, doc = el('c_doc').value;
+    patientLookup(provider, member).then((rows) => {
+      if (!alive() || e.target.value !== member || el('c_prov').value !== provider || el('c_doc').value !== doc) return;
       const hit = rows.find((p) => p.member_number === e.target.value.trim());
-      if (hit && !el('c_pat').value) { el('c_pat').value = hit.patient_name; if (!el('c_doc').value) el('c_doc').value = hit.patient_doc || ''; summaries(); toast(`Paciente encontrado: ${hit.patient_name}`); }
+      if (hit && !el('c_pat').value) { el('c_pat').value = hit.patient_name; if (!el('c_doc').value) { el('c_doc').value = hit.patient_doc || ''; localDocHint(); } summaries(); toast(`Paciente encontrado: ${hit.patient_name}`); }
     }).catch(() => {});
   });
 
@@ -405,21 +407,46 @@ export async function render(main, ctx) {
   // ------------------------------------------------------------ I61 · calidad del dato (avisos en la misma casilla)
   const dqCampos = { cedula: 'c_doc', nss: 'c_nss', diagnostico: 'c_dx' };
   let dqSeq = 0;
+  const docInput = el('c_doc');
+  const reviewDoc = el('reviewDoc');
+  const checkMessage = 'El dígito verificador no coincide. Compara los 11 números con el documento, incluido el cero inicial si lo tiene. El error puede estar en cualquier posición.';
+  function docHint(message, level) {
+    mostrarAviso(docInput, message, level);
+    reviewDoc.hidden = !message;
+    if (message) docInput.setAttribute('aria-describedby', 'c_doc-dq');
+    else docInput.removeAttribute('aria-describedby');
+  }
+  function localDocHint() {
+    const hint = pistaCedula(docInput.value);
+    docHint(hint?.nivel === 'advierte' ? checkMessage : hint?.mensaje, hint?.nivel);
+  }
+  reviewDoc.addEventListener('click', () => { docInput.focus(); docInput.select(); });
+  docInput.addEventListener('input', () => {
+    dqSeq++;
+    if (docInput.value.replace(/[\s-]/g, '').length >= 11) localDocHint();
+    else docHint();
+  });
+  const issueText = issue => issue.codigo === 'cedula_digito' ? checkMessage : issue.mensaje;
   async function revisarDato() {
     const seq = ++dqSeq;
     const doc = el('c_doc').value.trim(); const nss = el('c_nss').value.trim(); const dx = el('c_dx').value.trim();
     limpiarAvisos(el('c_doc'), el('c_nss'), el('c_dx'));
-    const pista = pistaCedula(doc);
-    if (pista) mostrarAviso(el('c_doc'), pista.mensaje, pista.nivel);   // se adelanta sin red; el servidor confirma abajo
+    localDocHint();
     const org = S.providers.find((p) => p.id === el('c_prov').value)?.organization_id;
     if (!org || (!doc && !nss && !dx)) return;
     try {
       const r = await revisarCaptura({ org, ars: el('c_ars').value, procedure: S.service?.procedure_id || S.catalogPick?.id || '', diagnosis: dx, doc, member: nss });
-      if (!alive() || seq !== dqSeq) return;
+      if (!alive() || seq !== dqSeq || doc !== docInput.value.trim() || nss !== el('c_nss').value.trim() || dx !== el('c_dx').value.trim()) return;
       limpiarAvisos(el('c_doc'), el('c_nss'), el('c_dx'));
       const vistos = {};
       (r.issues || []).forEach((i) => { const id = dqCampos[i.campo]; if (!id) return; vistos[id] = [...(vistos[id] || []), i]; });
-      Object.entries(vistos).forEach(([id, lista]) => mostrarAviso(el(id), lista.map((i) => i.mensaje).join(' '), lista.some((i) => i.efectivo === 'bloquear') ? 'bloquea' : 'advierte'));
+      if (!vistos.c_doc) localDocHint();
+      for (const [id, lista] of Object.entries(vistos)) {
+        const message = lista.map(issueText).join(' ');
+        const level = lista.some(i => i.efectivo === 'bloquear') ? 'bloquea' : 'advierte';
+        if (id === 'c_doc') docHint(message, level);
+        else mostrarAviso(el(id), message, level);
+      }
     } catch { /* la revisión en vivo es una ayuda: el servidor vuelve a revisar al guardar */ }
   }
   ['c_doc', 'c_nss', 'c_dx'].forEach((i) => el(i).addEventListener('change', revisarDato));
@@ -427,24 +454,31 @@ export async function render(main, ctx) {
 
   // ------------------------------------------------------------ Registro Universal de Pacientes
   let globalSeq = 0;
+  function invalidatePatientMatch() {
+    globalSeq++;
+    el('globalPatientMatch').replaceChildren();
+  }
+  for (const id of ['c_doc', 'c_nss', 'c_pat']) el(id).addEventListener('input', invalidatePatientMatch);
   async function checkUniversalPatient() {
+    invalidatePatientMatch();
     const box = el('globalPatientMatch'); if (!box) return;
     const cedula = el('c_doc').value.trim(), nss = el('c_nss').value.trim();
-    if (!cedula && !nss) { paint(box, html``); return; }
+    if (pistaCedula(cedula) || (!cedula && !nss)) { paint(box, html``); return; }
     const my = ++globalSeq;
     try {
       const r = await import('../services/iter18.js').then((m) => m.rpc('global_patient_lookup', {
         p_cedula: cedula || null, p_nss: nss || null, p_name: el('c_pat').value.trim() || null, p_birth: null, p_phone: null
       }));
-      if (my !== globalSeq || !alive()) return;
+      if (my !== globalSeq || !alive() || cedula !== docInput.value.trim() || nss !== el('c_nss').value.trim()) return;
       if (r?.match === 'exact' && r.patient) {
         paint(box, html`<div class="note info"><b>Paciente encontrado</b> · ${r.patient.full_name}. SOFA puede reutilizar solo sus datos administrativos; no traerá consultas, diagnósticos ni notas anteriores.
           <div class="toolbar" style="margin-top:6px"><button type="button" class="btn sm" id="useGlobalPatient">Usar datos del paciente</button></div></div>`);
         el('useGlobalPatient')?.addEventListener('click', async () => {
+          if (my !== globalSeq || !alive()) return;
           el('c_pat').value = r.patient.full_name || el('c_pat').value;
           el('c_doc').value = r.patient.cedula || el('c_doc').value;
           el('c_nss').value = r.patient.nss || r.patient.member_number || el('c_nss').value;
-          summaries();
+          summaries(); revisarDato();
           if (r.patient.ars_id && S.ars.some((a) => a.id === r.patient.ars_id)) { el('c_ars').value = r.patient.ars_id; await onArs(); }
           const orgId = S.providers.find((p) => p.id === el('c_prov').value)?.organization_id;
           if (orgId) {
@@ -455,13 +489,14 @@ export async function render(main, ctx) {
       } else if (r?.match === 'conflict') {
         paint(box, html`<div class="note bad">La cédula y el NSS apuntan a registros diferentes. Revise los identificadores antes de continuar.</div>`);
       } else paint(box, html``);
-    } catch (_) { paint(box, html``); }
+    } catch (_) { if (my === globalSeq && alive()) paint(box, html``); }
   }
   el('c_doc').addEventListener('change', checkUniversalPatient);
   el('c_nss').addEventListener('change', checkUniversalPatient);
 
   // ------------------------------------------------------------ guardar
   const clearPatient = () => {
+    dqSeq++; invalidatePatientMatch(); docHint();
     ['c_pat', 'c_nss', 'c_auth', 'c_authdate', 'c_doc', 'c_dx', 'c_notes'].forEach((i) => { el(i).value = ''; fieldError(el(i), ''); });
     limpiarAvisos(el('c_doc'), el('c_nss'), el('c_dx'));
     el('c_qty').value = '1'; updateTotal(); summaries(); paint(el('dupBox'), html``); cam.limpiar();
@@ -490,6 +525,19 @@ export async function render(main, ctx) {
     if (viewAsState.active) { toast('Modo soporte, solo lectura. Salga del modo soporte para registrar una reclamación.', 'warn'); return; }
     const v = values();
     if (!validate(v)) return;
+    const issue = pistaCedula(v.patientDoc);
+    if (issue?.nivel === 'bloquea' || docInput.dataset.dq === 'bloquea') {
+      if (issue?.nivel === 'bloquea') localDocHint();
+      focusField(docInput);
+      return;
+    }
+    if (issue) {
+      const checked = await confirmDialog('Verificar cédula', checkMessage + ' Continúa solo si coincide con el documento original.', 'Verificada contra el documento');
+      if (!checked || !alive() || docInput.value.trim() !== v.patientDoc || docInput.dataset.dq === 'bloquea' || viewAsState.active) {
+        if (alive()) focusField(docInput);
+        return;
+      }
+    }
     const amt = el('c_amt').value === '' ? null : Number(el('c_amt').value);
     if (S.service) {
       if (amt != null && Math.abs(amt - Number(S.service.amount)) >= 0.005) {
@@ -529,7 +577,7 @@ export async function render(main, ctx) {
     v.allowDuplicate = allowDuplicate;
     try {
       const r = await capturarConDiagnostico(v);   // I61: igual que captureClaim, con diagnóstico y avisos de calidad
-      if (r.advertencias?.length) toast(`${r.folio} registrada con avisos: ${r.advertencias.map((a) => a.mensaje).join(' · ')}`);
+      if (r.advertencias?.length) toast(`${r.folio} registrada con avisos: ${r.advertencias.map(issueText).join(' · ')}`);
       memory.clinic = v.clinic;
       if (cam.hayPendientes()) {
         const orgId = S.providers.find((p) => p.id === v.provider)?.organization_id;
@@ -554,7 +602,7 @@ export async function render(main, ctx) {
       const keep = el('c_keep').checked;
       const kept = keep ? { p: el('c_pat').value, n: el('c_nss').value, d: el('c_doc').value } : null;
       clearPatient();
-      if (kept) { el('c_pat').value = kept.p; el('c_nss').value = kept.n; el('c_doc').value = kept.d; }
+      if (kept) { el('c_pat').value = kept.p; el('c_nss').value = kept.n; el('c_doc').value = kept.d; localDocHint(); }
       el('c_srv').value = ''; S.service = null; S.catalogPick = null; paint(el('srvInfo'), html``); paint(el('notContracted'), html``); el('c_amt').value = ''; drawDiff();
       if (S.services.length === 1) { el('c_srv').value = S.services[0].procedure_id; pickService(); }
       summaries(); focusField(kept ? el('c_auth') : el('c_pat'));
@@ -604,7 +652,7 @@ export async function render(main, ctx) {
 
   if (memory.provider && memory.ars) loadServices();
   if (cita) {
-    el('c_pat').value = cita.patient_name || ''; el('c_nss').value = cita.member_number || ''; el('c_auth').value = cita.authorization_number || ''; el('c_doc').value = cita.patient_doc || '';
+    el('c_pat').value = cita.patient_name || ''; el('c_nss').value = cita.member_number || ''; el('c_auth').value = cita.authorization_number || ''; el('c_doc').value = cita.patient_doc || ''; localDocHint();
     el('c_authdate').value = cita.authorization_date || '';
     form.insertAdjacentHTML('afterbegin', `<div class="note info" id="citaNote">Registrando la atención de la cita de <b>${(cita.patient_name || '').replace(/[<>&"]/g, '')}</b>. Al guardar, la cita queda como atendida y vuelves a Trabajo de hoy.</div>`);
   }

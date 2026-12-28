@@ -536,3 +536,21 @@ main.page:focus { outline: none; }
   .gl-cards .gl-extra{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:13px}
   .gl-extra .btn{min-height:44px;margin-top:10px;width:100%}
 }
+/* Correcciones de reclamaciones. Los borradores quedan solo en la ficha. */
+#claimCorrections{margin:14px 0;min-width:0;overflow-wrap:anywhere;padding:0}
+#claimCorrections summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;font-weight:700;padding:14px 16px;min-height:48px;color:var(--on-navy);background:var(--navy);border-radius:var(--r-lg)}
+#claimCorrections summary::-webkit-details-marker{display:none}
+#claimCorrections[open] summary{border-radius:var(--r-lg) var(--r-lg) 0 0}
+#claimCorrections summary:after{content:"＋";font-weight:400}
+#claimCorrections[open] summary:after{content:"−"}
+#claimCorrections .cc-body{padding:14px 16px}
+#claimCorrections .cc-body>p{margin:0 0 12px}
+#claimCorrections .cc-fields{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+#claimCorrections .cc-fields button{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:normal;text-align:left;min-height:50px;padding:10px 12px}
+#claimCorrections .cc-fields button[aria-pressed=true]{border-color:var(--navy);background:var(--surface-2)}
+#claimCorrections .cc-fields .pill{font-size:12px;flex-shrink:0}
+#claimCorrections .cc-draft{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#claimCorrections .cc-draft textarea{display:block;width:100%;margin:8px 0;min-height:112px;resize:vertical;font:inherit;line-height:1.45}
+#claimCorrections .cc-draft button{min-height:44px}
+#claimCorrections .cc-draft p{margin:6px 0}
+#cf #reviewDoc[hidden]{display:none}

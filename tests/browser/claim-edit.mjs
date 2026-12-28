@@ -9,7 +9,7 @@ try{
  await page.route('**/*',async route=>{
   const p=new URL(route.request().url()).pathname;
   const mocks={
-   '/':'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/variables.css"><link rel="stylesheet" href="/css/components.css"><link rel="stylesheet" href="/css/app.css"><main></main>',
+   '/':'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/variables.css"><link rel="stylesheet" href="/css/components.css"><link rel="stylesheet" href="/css/app.css"><main></main>',
    '/js/supabase.js':`export const sb=()=>({from(table){if(table!=='service_lines') throw Error('Tabla inesperada');return {update(data){
     const filters={};return {eq(k,v){filters[k]=v;return this},select(){return this},async maybeSingle(){
      if(Object.entries(filters).some(([k,v])=>window.line[k]!==v))return {data:null};
@@ -38,7 +38,7 @@ try{
   try{return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile(new URL(p.slice(1),root))});}catch{return route.fulfill({status:404,body:'missing'});}
  });
  await page.goto('http://127.0.0.1:8881/');
- await page.evaluate(async()=>{window.line={id:'line',submission_id:'sub',claim_status:'capturada',service_date:'2026-10-19',patient_name:'Paciente ficticio',member_number:'1234567',authorization_number:'AUT123',procedure_id:'proc',quantity:1,unit_amount:750,notes:'Notas originales'};window.sub={id:'sub',status:'borrador',period:'2026-10-01',ars_id:'ars',ars_name:'ARS ficticia',provider_id:'provider',organization_id:'org'};window.editCalls=[];const m=await import('/js/modules/claim.js');window.show=async(role='admin')=>m.render(document.querySelector('main'),{arg:'line',role,setTitle(){}});await show();});
+ await page.evaluate(async()=>{window.line={id:'line',submission_id:'sub',claim_status:'capturada',service_date:'2026-10-19',patient_name:'Paciente ficticio',member_number:'1234567',authorization_number:'AUT123',procedure_id:'proc',quantity:1,unit_amount:750,notes:'Notas originales'};window.sub={id:'sub',status:'borrador',period:'2026-10-01',ars_id:'ars',ars_name:'ARS ficticia',provider_id:'provider',organization_id:'org'};window.editCalls=[];const m=await import('/js/modules/claim.js');window.show=async(role='admin',viewAs=null)=>m.render(document.querySelector('main'),{arg:'line',role,viewAs,setTitle(){}});await show();});
  await page.getByRole('button',{name:'Editar servicio, cantidad y monto',exact:true}).click();
  await page.locator('dialog').waitFor();assert.equal(await page.locator('[name=unit_amount]').inputValue(),'750');
  await page.locator('[name=unit_amount]').fill('850');await page.getByRole('button',{name:'Cancelar',exact:true}).click();
@@ -102,5 +102,57 @@ try{
  await page.locator('[data-cancel]').click();
  assert.equal(await page.evaluate(()=>changes.length),1);
  await page.evaluate(()=>show('auditor'));assert.equal(await openDate.count(),0);
+ // El centro reutiliza las acciones existentes y no envía solicitudes por su cuenta.
+ const center=page.locator('#claimCorrections');
+ const pick=key=>center.locator('[data-correction="'+key+'"]').click();
+ assert.equal(await center.count(),0,'Un auditor no accede al centro de correcciones');
+ await page.evaluate(()=>show('admin',{orgId:'org'}));
+ assert.equal(await center.count(),0,'Soporte sin edición');
+ assert.equal(await page.locator('#authDate').count(),0);
+ await page.evaluate(()=>show('admin'));
+ await center.locator('summary').press('Enter');
+ for(const [key,inputId] of [['date','#serviceDateCorrection'],['authorization','#ca-number'],['authorization-date','#ad_d'],['service','#f_quantity'],['member','#f_patient_name']]){
+  await pick(key);
+  await page.locator(inputId).waitFor();
+  await page.locator('dialog [data-cancel]').click();
+  await page.locator('dialog').waitFor({state:'detached'});
+ }
+ const writes=()=>page.evaluate(()=>[editCalls.length,changes.length]);
+ const baseline=await writes();
+ await page.evaluate(async()=>{
+  line.claim_status='pagada';sub.status='pagada';line.patient_doc='00123456789';
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.clipboardCopy=text;}}});
+  await show('capturer');
+ });
+ await page.setViewportSize({width:390,height:844});
+ await center.locator('summary').click();
+ const request=center.locator('#correctionDraft');
+ for(const field of ['authorization','authorization-date','service','provider','center','member']){
+  await pick(field);
+  const message=await request.inputValue();
+  assert.match(message,/REC-QA/);
+  assert.doesNotMatch(message,/Paciente ficticio|1234567|AUT123|00123456789|Notas originales|850|Médico ficticio|ARS ficticia/);
+  assert.equal(await page.locator('dialog').count(),0);
+ }
+ assert.equal(await page.evaluate(()=>window.clipboardCopy),undefined);
+ await center.locator('#copyCorrection').click();
+ assert.equal(await page.evaluate(()=>window.clipboardCopy),await request.inputValue());
+ assert.deepEqual(await writes(),baseline);
+ await page.evaluate(async()=>{line.claim_status='capturada';sub.status='borrador';await show();});
+ await center.locator('summary').click();
+ await pick('provider');
+ if(process.env.SOFA_CENTER_SHOT){
+  await page.waitForFunction(()=>!document.querySelector('.toast'),null,{timeout:9000});
+  await center.screenshot({path:process.env.SOFA_CENTER_SHOT});
+ }
+ for(const width of [320,390,768,1280]){
+  await page.setViewportSize({width,height:844});
+  assert.ok(await center.evaluate(el=>el.scrollWidth<=el.clientWidth),'Centro sin desbordamiento '+width);
+ }
+ await page.evaluate(()=>line.claim_status='pagada');
+ await pick('service');
+ await page.getByText(/La reclamación cambió o ya no está disponible/).waitFor();
+ assert.equal(await page.locator('dialog').count(),0);
+ assert.deepEqual(await writes(),baseline);
  assert.deepEqual(errors,[]);console.log('PASS: edición desde ficha con formulario existente, cancelación, validación, error sin pérdida, actualización, bloqueo por estado/rol y secretaria que edita sin borrar');
 }finally{await browser.close();}
