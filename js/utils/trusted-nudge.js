@@ -143,25 +143,49 @@ export async function maybeShowTrustedNudge({ currentAal } = {}) {
     msg.style.color = '#5b6674';
     msg.textContent = 'Registrando este equipo…';
     try {
-      const [{ registerTrustedDevice }, { promoteSessionToPersistent }, { describeDevice }] = await Promise.all([
-        import('../services/auth-devices.js'),
-        import('../supabase.js'),
-        import('./user-agent.js'),
-      ]);
-      const label = describeDevice(navigator.userAgent).slice(0, 80);
-      const row = await registerTrustedDevice(label, navigator.userAgent);
-      if (row?.device_token) promoteSessionToPersistent(row.device_token);
-      resetMfaEntryCounter();
+      const error = await trustCurrentDevice();
+      if (error) {
+        msg.style.color = '#c0392b';
+        msg.textContent = error;
+        ok.disabled = false; later.disabled = false;
+        return;
+      }
       msg.style.color = '#1d6b3a';
       msg.textContent = 'Listo. Recargando…';
       setTimeout(() => location.reload(), 600);
     } catch (e) {
-      console.warn('SOFA · trusted-nudge: fallo al registrar', e);
+
       msg.style.color = '#c0392b';
-      msg.textContent = 'No se pudo registrar. Puedes reintentarlo desde Mi cuenta › Seguridad.';
+      msg.textContent = 'No se pudo registrar el equipo. Vuelve a intentarlo.';
       ok.disabled = false; later.disabled = false;
     }
   });
 
   document.body.appendChild(back);
+}
+
+// Ambos avisos deben confirmar la persistencia antes de anunciar el registro.
+export async function trustCurrentDevice() {
+  const [{ registerTrustedDevice, revokeTrustedDevice }, { promoteSessionToPersistent }, { describeDevice }] = await Promise.all([
+    import('../services/auth-devices.js'), import('../supabase.js'), import('./user-agent.js')
+  ]);
+  let row;
+  try {
+    row = await registerTrustedDevice(describeDevice(navigator.userAgent).slice(0, 80), navigator.userAgent);
+  } catch (error) {
+    if (error?.code === '23514') return 'Alcanzaste el límite de 10 equipos. Revoca uno en Mi cuenta › Seguridad.';
+    if (error?.code === '42501') return 'Para confiar en este equipo, vuelve a iniciar sesión y verifica el código.';
+    return 'No se pudo registrar el equipo. Comprueba la conexión y vuelve a intentarlo.';
+  }
+  if (!promoteSessionToPersistent(row?.device_token)) {
+    if (row?.id) {
+      try { await revokeTrustedDevice(row.id); }
+      catch { return 'No se pudo guardar la confianza. Revisa los equipos registrados en Mi cuenta › Seguridad.'; }
+    }
+    return row?.device_token
+      ? 'No se guardó la confianza. Permite el almacenamiento de este sitio y vuelve a intentarlo.'
+      : 'El servidor no confirmó el registro. Vuelve a intentarlo.';
+  }
+  resetMfaEntryCounter();
+  return null;
 }
