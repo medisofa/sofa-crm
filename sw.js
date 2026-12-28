@@ -36,7 +36,7 @@ const SHELL = [
   './js/supabase.js', './js/auth.js', './js/router.js', './js/app.js', './js/login.js', './js/portal.js',
   './js/utils/progress-guard.js', './js/utils/intake-autosave.js', './js/utils/intake-draft.js',
   './js/utils/dom.js', './js/utils/usage-heartbeat.js', './js/services/usage.js', './js/services/iter18.js', './js/utils/ui.js', './js/utils/formatters.js',
-  './js/utils/validation.js', './js/utils/permissions.js', './js/utils/constants.js',
+  './js/utils/validation.js', './js/utils/patient-document.js', './js/utils/permissions.js', './js/utils/constants.js',
   './js/modules/home.js', './js/modules/placeholder.js', './js/modules/profile.js', './js/modules/diagnostics.js',
   './assets/brand/sofa-logo.png', './assets/brand/sofa-logo-white.png', './assets/brand/sofa-symbol.png',
   './assets/icons/icon-192.png', './assets/icons/icon-512.png', './assets/icons/favicon-32.png'

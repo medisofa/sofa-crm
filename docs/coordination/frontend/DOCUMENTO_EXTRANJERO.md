@@ -2,12 +2,8 @@
 
 El formulario de servicios admite 14 dígitos para el documento extranjero y 11 para la cédula dominicana. El número se transmite como texto sin espacios ni guiones. El NSS sigue siendo independiente.
 
-## Pendiente de Claude Code
+## Estado del 28 de diciembre de 2026
 
-La restricción activa `public.service_lines.service_lines_patient_doc_check` solo permite nulos o 11 dígitos. La consulta de metadatos del 28 de diciembre de 2026 lo confirmó.
+El #428 registró la migración validada en producción para servicios, calidad del dato, importación y atención de citas. El #429 publicó los formularios en la versión 5.72.2.
 
-- Admitir también 14 dígitos en `patient_doc` sin alterar los registros actuales.
-- Revisar `dq_check_claim`, `capture_claim_dx`, importación y validaciones de escritura. Aplicar el dígito verificador dominicano únicamente a cédulas de 11 dígitos.
-- Verificar en staging alta, edición, captura y relectura con datos sintéticos. Conservar ceros iniciales y NSS. Rechazar letras y longitudes de 12, 13 y 15 dígitos.
-
-El guardado de 14 dígitos sigue bloqueado hasta actualizar el servidor. Las pruebas del navegador simulan tanto aceptación como rechazo.
+El #421 conserva el formato de 14 dígitos en la búsqueda de pacientes y la captura, incluidas las entradas con guiones y ceros iniciales. La comprobación de cédula dominicana se mantiene para 11 dígitos. Las pruebas de navegador usan registros sintéticos y respuestas simuladas.

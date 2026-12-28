@@ -472,11 +472,11 @@ export async function render(main, ctx) {
     invalidatePatientMatch();
     const box = el('globalPatientMatch'); if (!box) return;
     const cedula = el('c_doc').value.trim(), nss = el('c_nss').value.trim();
-    if (pistaCedula(cedula) || (!cedula && !nss)) { paint(box, html``); return; }
+    if (documentIssue(cedula) || (!cedula && !nss)) { paint(box, html``); return; }
     const my = ++globalSeq;
     try {
       const r = await import('../services/iter18.js').then((m) => m.rpc('global_patient_lookup', {
-        p_cedula: cedula || null, p_nss: nss || null, p_name: el('c_pat').value.trim() || null, p_birth: null, p_phone: null
+        p_cedula: isForeignDocument(cedula) ? documentDigits(cedula) : cedula || null, p_nss: nss || null, p_name: el('c_pat').value.trim() || null, p_birth: null, p_phone: null
       }));
       if (my !== globalSeq || !alive() || cedula !== docInput.value.trim() || nss !== el('c_nss').value.trim()) return;
       if (r?.match === 'exact' && r.patient) {

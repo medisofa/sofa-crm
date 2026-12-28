@@ -1,6 +1,6 @@
 # Estado del proyecto SOFA
 
-Corte del 27 de diciembre de 2026 sobre 73c66b7 (#427), con la rama original basada en #420. La base declara 5.72.1. La consolidación propone 5.73.0. La publicación de esta versión requiere autorización de Gustavo.
+Corte del 28 de diciembre de 2026 sobre 7b2a9c5 (#429). Producción está en 5.72.2. El PR #421 propone 5.73.0 y conserva la navegación de Agenda desactivada por defecto. La publicación requiere autorización de Gustavo.
 
 ## Cambios reunidos para revisión
 
