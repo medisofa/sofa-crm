@@ -15,7 +15,7 @@ try{
    '/js/services/finance.js':`export async function listGlosas(){if(window.fail.glosas)throw Error('Glosas sin respuesta');return {data:[]};}export async function submissionPayments(){if(window.fail.pays)throw Error('Pagos sin respuesta');return [];}`,
    '/js/services/dossier.js':'export const getDelivery=async()=>null,markSubmissionSent=async()=>{};',
    '/js/services/documents.js':`export async function listDocuments(){if(window.fail.docs)throw Error('Documentos sin respuesta');return [];}export const uploadDocument=async()=>{},openDocument=async()=>{},deleteDocument=async()=>{},fileProblem=()=>null,sizeLabel=()=>'',safeName=s=>s;`,
-   '/js/services/submissions.js':`export async function setLegalRetention(){throw Error('Retención fuera del escenario QA');}
+   '/js/services/submissions.js':`export async function setLegalRetention(id,amount,notes){window.taxCalls.push({id,amount,notes});window.sub.legal_retention=amount;window.sub.balance=0;}
     export const getSubmission=async()=>({...window.sub}),listLines=async()=>window.lines,requirements=async()=>[],documentTypes=async()=>[],transitionsFrom=async()=>[{to_code:'lista_para_radicar',allowed_roles:['admin'],requires_validation:true}],statusHistory=async()=>[],profileNames=async()=>({}),organizationContact=async()=>null,deleteSubmission=async()=>{},deleteLine=async()=>{};
 export async function lineChecklist(){if(window.fail.lineChecklist)throw Error('Checklist sin respuesta');return [{service_line_id:'line-a',required:0,pct:100}];}export async function lineChecks(){if(window.fail.checks)throw Error('Checks sin respuesta');return [];}
 export async function validateSubmission(){if(window.fail.validation)throw Error('Validación sin respuesta');return {items:[],passed:0,total:0,critical_ok:true};}export async function changeStatus(){window.moves++;}export const updateSubmission=async()=>{};`,
@@ -104,6 +104,28 @@ export async function claimDuplicateCandidates(){if(window.fail.duplicates)throw
  await page.evaluate(async()=>{sub.legal_retention=0;sub.balance=1237.50;await show();});
  assert.match(await card.innerText(),/Confirme la retención/);
  assert.equal(await card.getByText('Pago parcial').count(),11);
+ const tax=page.locator('#retentionBtn');
+ await page.evaluate(async()=>{window.taxCalls=[];Object.assign(sub,{status:'pago_parcial',glosa_accepted:0,paid:6800,balance:1450});await show();});
+ assert.equal(await tax.count(),0);
+ await page.evaluate(async()=>{Object.assign(sub,{paid:7012.50,balance:1237.50});await show();});
+ await tax.click();
+ const confirmTax=page.getByRole('button',{name:'Confirmar retención'});
+ await confirmTax.click();
+ assert.equal(await page.evaluate(()=>taxCalls.length),0);
+ await page.locator('#taxProof').fill('Liquidación QA 12/12/2026');
+ await page.locator('[name=verified]').check();
+ if(process.env.SOFA_SHOTS) await page.locator('dialog').screenshot({path:process.env.SOFA_SHOTS+'/isr.png'});
+ await page.evaluate(()=>sub.balance=999);
+ await confirmTax.click();
+ await page.getByText(/El lote cambió/).waitFor();
+ assert.equal(await page.evaluate(()=>taxCalls.length),0);
+ await page.locator('dialog [data-cancel]').click();
+ await page.evaluate(async()=>{sub.balance=1237.50;await show();});
+ await tax.click();await page.locator('#taxProof').fill('Liquidación QA 12/12/2026');
+ await page.locator('[name=verified]').check();
+ await confirmTax.click();
+ await page.waitForFunction(()=>taxCalls.length===1 && !document.querySelector('#retentionBtn'));
+ assert.equal(await page.evaluate(()=>taxCalls[0].amount),1237.50);
  await page.evaluate(async()=>{sub.legal_retention=100;await show();});
  assert.match(await card.innerText(),/sin distribuir/);
  assert.equal(await filter.count(),0);

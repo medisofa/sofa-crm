@@ -11,7 +11,7 @@ export async function render(root, ctx = {}) {
   const clientLbl = h('label', {}, 'Consultorio ', clientSel);   // 5.22.0: se esconde si hay uno solo
   const desde = h('input', { type: 'month', 'aria-label': 'Desde' });
   const hasta = h('input', { type: 'month', value: monthNow(), max: monthNow(), 'aria-label': 'Hasta' });
-  const grupo = h('select', { 'aria-label': 'Agrupar por' }, h('option', { value: 'ars' }, 'Por ARS'), h('option', { value: 'procedure' }, 'Por procedimiento'), h('option', { value: 'provider' }, 'Por médico'));
+  const grupo = h('select', { 'aria-label': 'Agrupar por' }, h('option', { value: 'ars' }, 'Por ARS'), h('option', { value: 'procedimiento' }, 'Por procedimiento'), h('option', { value: 'provider' }, 'Por médico'));
   const printBtn = h('button', { class: 'i18-btn i18-sec', type: 'button', disabled: true, title: 'Genera un documento imprimible con el resumen de productividad.' }, '📄 Imprimir');
   let lastD = null; let lastRango = '';
   // por defecto, últimos 3 meses
@@ -55,14 +55,14 @@ export async function render(root, ctx = {}) {
     ];
     if (rows.length) {
       blocks.push({ h: etiq });
-      blocks.push({ table: { head: [etiq, 'Reclam.', 'Reclamado', 'Ticket', 'Cobrado', 'Glosa', 'Días a pago'],
+      blocks.push({ table: { head: [etiq, 'Reclam.', 'Reclamado', 'Ticket', 'Cobrado', '% cobrado', 'Glosa', 'Días a pago'],
         rows: rows.map((r) => [
           (esArs ? r.ars : esMedico ? (r.provider || r.doctor_name) : r.procedure) || '—',
-          num(r.lines), money(r.claimed), money(r.avg_ticket),
+          num(r.lines), money(r.claimed), money(r.avg_ticket), money(r.paid),
           r.collected_pct != null ? pct(r.collected_pct) : '—',
           r.glosa_rate_pct != null ? pct(r.glosa_rate_pct) : '—',
           r.avg_days_to_pay != null ? num(r.avg_days_to_pay) : '—',
-        ]), right: [1, 2, 3] } });
+        ]), right: [1, 2, 3, 4] } });
     }
     fillPrint(w, `Mi productividad · ${lastRango}`, `Generado el ${fecha}`, blocks);
   });
@@ -105,13 +105,18 @@ function view(d, ventana) {
     glosaRisk ? h('div', { style: 'margin-bottom:12px' },
       h('span', { style: `padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;background:${glosaRisk[2]};color:${glosaRisk[1]}` }, `Riesgo de glosa ${glosaRisk[0]} (${pct(gr)})`)) : null,
     reportBars(`Servicios ${breakdown}`, rows.map((r) => ({ label: groupName(r), value: r.lines })), t.lines, num),
+    // Son pagos aplicados a las reclamaciones del período. No son ingresos de caja del mes.
+    d.group === 'procedimiento' && rows.some((r) => r.paid != null && r.paid !== '')
+      ? h('div', {}, reportBars('Cobrado por procedimiento', rows.map((r) => ({ label: groupName(r), value: r.paid })), t.paid, money),
+          note('Pagos aplicados a las reclamaciones del período. La fecha de cobro puede ser distinta.')) : null,
     h('h3', {}, `Detalle ${breakdown}`),
     table(
       [{ label: esArs ? 'ARS' : esMedico ? 'Médico' : 'Procedimiento', get: groupName },
        { label: 'Reclam.', right: true, get: (r) => num(r.lines) },
        { label: 'Reclamado', right: true, get: (r) => money(r.claimed) },
        { label: 'Ticket', right: true, get: (r) => money(r.avg_ticket) },
-       { label: 'Cobrado', right: true, get: (r) => (r.collected_pct != null ? pct(r.collected_pct) : '—') },
+       { label: 'Cobrado', right: true, get: (r) => money(r.paid) },
+       { label: '% cobrado', right: true, get: (r) => (r.collected_pct != null ? pct(r.collected_pct) : '—') },
        { label: 'Glosa', right: true, get: (r) => (r.glosa_rate_pct != null ? pct(r.glosa_rate_pct) : '—') },
        { label: 'Días a pago', right: true, get: (r) => (r.avg_days_to_pay != null ? num(r.avg_days_to_pay) : '—') }],
       rows),
