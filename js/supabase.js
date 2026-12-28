@@ -96,22 +96,39 @@ export function trustedToken() {
  *  sessionStorage a localStorage para que sobreviva al cerrar el navegador.
  *  Debe llamarse ANTES de recrear el cliente (location.reload). */
 export function promoteSessionToPersistent(token) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{96}$/.test(token)) return false;
+  const previous = new Map();
+  const sessionKeys = [];
   try {
-    window.localStorage.setItem(TRUSTED_TOKEN_KEY, token);
-    // Migrar la sesión Supabase viva (sessionStorage) a localStorage.
-    for (let i = 0; i < window.sessionStorage.length; i++) {
-      const k = window.sessionStorage.key(i);
-      if (k === AUTH_KEY || (k && k.startsWith(AUTH_KEY + '-'))) {
-        const v = window.sessionStorage.getItem(k);
-        if (v != null) window.localStorage.setItem(k, v);
+    const local = window.localStorage, session = window.sessionStorage;
+    const save = (key, value) => {
+      previous.set(key, local.getItem(key));
+      local.setItem(key, value);
+      if (local.getItem(key) !== value) throw new Error('No se confirmó el almacenamiento');
+    };
+    // La sesión puede ser persistente si se está renovando la confianza.
+    if (!session.getItem(AUTH_KEY) && !local.getItem(AUTH_KEY)) return false;
+    for (let i = 0; i < session.length; i++) {
+      const k = session.key(i);
+      if (k === AUTH_KEY || k?.startsWith(AUTH_KEY + '-')) {
+        save(k, session.getItem(k));
+        sessionKeys.push(k);
       }
     }
-    // Y limpiar el sessionStorage después de copiar (idempotente al reload).
-    for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
-      const k = window.sessionStorage.key(i);
-      if (k === AUTH_KEY || (k && k.startsWith(AUTH_KEY + '-'))) window.sessionStorage.removeItem(k);
+    save(TRUSTED_TOKEN_KEY, token);
+  } catch {
+    for (const [key, value] of previous) {
+      try {
+        if (value == null) window.localStorage.removeItem(key);
+        else window.localStorage.setItem(key, value);
+      } catch { /* El navegador bloqueó el almacenamiento. */ }
     }
-  } catch (_) { /* privacy mode: el servidor igual conoce el device, el reload lo descubrirá */ }
+    return false;
+  }
+  for (const key of sessionKeys) {
+    try { window.sessionStorage.removeItem(key); } catch { /* La copia persistente ya está verificada. */ }
+  }
+  return true;
 }
 
 /** Borra el estado local de confianza en este equipo. La fila en trusted_devices

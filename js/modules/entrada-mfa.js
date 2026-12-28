@@ -10,7 +10,7 @@
 import { supabase, h, note } from '../services/iter18.js';
 import { mfaState, verifyStep, render as seguridad } from './seguridad.js';
 import { isStaff } from '../utils/permissions.js';
-import { noteMfaEntryWithoutTrust, resetMfaEntryCounter } from '../utils/trusted-nudge.js';
+import { noteMfaEntryWithoutTrust, trustCurrentDevice } from '../utils/trusted-nudge.js';
 
 const card = (...kids) => h('div', { class: 'auth-wrap' }, h('div', { class: 'auth-card', role: 'region', 'aria-label': 'Verificación en dos pasos' }, ...kids));
 const botones = (onSalir, extra) => h('div', { class: 'i18-actions' }, extra || null, h('button', { class: 'i18-btn i18-sec', type: 'button', onclick: onSalir }, 'Cerrar sesión'));
@@ -59,9 +59,8 @@ export async function pedirCodigo(app, { onSalir }) {
  *  para que la aplicación arranque con la sesión ya aal2 (y, si aplica, con el
  *  trusted token en localStorage).
  *
- *  Falla segura: si registrar el device falla por red o por el servidor, igual
- *  recargamos — el usuario ya verificó aal2 y la app puede abrir. El dispositivo
- *  no queda marcado como de confianza, lo cual es el estado seguro por defecto. */
+ *  Si falla el registro, mantener el aviso hasta que el usuario decida
+ *  reintentar o continuar con la sesión ya verificada. */
 function mostrarPreguntaConfianza(app, { onSalir }) {
   const titulo = h('h1', {}, 'Verificación completada');
   const intro = note('¿Quieres confiar en este equipo para no volver a pedirte el código los próximos 60 días?');
@@ -87,23 +86,17 @@ function mostrarPreguntaConfianza(app, { onSalir }) {
     btnSi.disabled = true;
     btnNo.disabled = true;
     msg.textContent = 'Registrando este equipo…';
-    try {
-      const [{ registerTrustedDevice }, { promoteSessionToPersistent }, { describeDevice }] = await Promise.all([
-        import('../services/auth-devices.js'),
-        import('../supabase.js'),
-        import('../utils/user-agent.js'),
-      ]);
-      const label = describeDevice(navigator.userAgent).slice(0, 80);
-      const row = await registerTrustedDevice(label, navigator.userAgent);
-      if (row?.device_token) promoteSessionToPersistent(row.device_token);
-      resetMfaEntryCounter();
-      msg.textContent = 'Listo. Entrando a SOFA…';
-    } catch (e) {
-      console.warn('SOFA · no se pudo registrar equipo de confianza', e);
-      msg.textContent = 'No se pudo marcar el equipo como de confianza, pero ya entraste. Puedes reintentar desde Mi cuenta › Seguridad.';
-    } finally {
-      setTimeout(() => location.reload(), 500);
+    const error = await trustCurrentDevice().catch(() => 'No se pudo registrar el equipo. Vuelve a intentarlo.');
+    if (error) {
+      msg.textContent = error;
+      btnSi.textContent = 'Reintentar';
+      btnNo.textContent = 'Continuar sin confiar en este equipo';
+      btnSi.disabled = false;
+      btnNo.disabled = false;
+      return;
     }
+    msg.textContent = 'Listo. Entrando a SOFA…';
+    setTimeout(() => location.reload(), 500);
   }
 
   function noConfiar() {
