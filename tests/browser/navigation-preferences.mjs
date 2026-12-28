@@ -13,9 +13,10 @@ try {
   try {
    let body=await readFile(new URL(u.pathname.slice(1),root));
    if(u.pathname==='/js/app.js'){
-    const favoritesImport=body.toString().split('\n').filter(line=>/^import .*nav-favorites/.test(line)).join('\n');
+    const navigationImports=body.toString().split('\n').filter(line=>/^import .*(nav-favorites|nav-frequency|route-icons|command-palette)/.test(line)).join('\n');
     body=body.toString().replace(/^import .*;\n/gm,'').replace(/\nboot\(\);\s*$/,'');
-    body=favoritesImport+'\n'+`import {html,render,raw,$,$$,applySidebarBadges} from '/js/utils/dom.js';
+    body=navigationImports+'\n'+`import {html,render,raw,$,$$,applySidebarBadges} from '/js/utils/dom.js';
+import {AGENDA_WORKSPACE_ENABLED} from '/js/utils/agenda-navigation.js';
 import {visibleNav,extraNav,ROLES,homeRoute} from '/js/utils/permissions.js';
 import {initials} from '/js/utils/formatters.js';
 const APP_VERSION='5.24.0', DEFAULT_ROUTE='inicio';
@@ -28,6 +29,7 @@ const resolve=async()=>({kind:'ok',def:{route:parseHash().route,label:'Vista de 
   }catch{return route.fulfill({status:404,body:'Missing'});}
  });
  await page.goto('http://127.0.0.1:8881/preview.html#/mi-dashboard');
+ assert.deepEqual(errors, []);
  await page.locator('#userBtn').waitFor();
  assert.equal(await page.locator('.app').getAttribute('data-menu'),'lateral');
  assert.equal(await page.locator('#nav .nav-group-btn').filter({hasText:'Historia clínica'}).count(),1);

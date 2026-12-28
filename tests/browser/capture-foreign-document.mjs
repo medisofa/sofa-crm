@@ -34,6 +34,7 @@ try{
  await page.locator('#c_dx').fill('I10');await page.locator('#c_amt').fill('1200');await page.locator('#d_reason').fill('Ajuste autorizado QA');
  const doc=page.locator('#c_doc');
  await doc.fill('001-0000000-9999');await doc.blur();
+ await page.waitForFunction(()=>calls.some(c=>c.name==='global_patient_lookup' && c.args.p_cedula==='00100000009999'),null,{timeout:5000});
  await page.waitForFunction(()=>calls.some(c=>c.name==='dq_check_claim' && c.args.p_doc==='00100000009999'));
  assert.equal(await page.locator('#c_doc-dq').count(),0);
  await page.locator('#save').click();

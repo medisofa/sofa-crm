@@ -20,7 +20,14 @@ try {
     window.calls = []; window.failValidation = false;
     window.mockDB = { async rpc(name, args) {
       calls.push({ name, args: structuredClone(args) });
-      if (name === 'client_ars_matrix') return { data: { providers: [{ id: 'doctor', name: 'Dra. Prueba' }], ars: [{ id: 'ars', name: 'ARS Prueba' }] } };
+      if (name === 'ars_identifier_context') {
+        const registered = args.p_ars === 'locked';
+        return { data: {
+          contract_registered: registered, contract_ref: registered ? 'Contrato QA' : null,
+          can_edit_contract: args.p_provider === 'doctor' && args.p_ars === 'ars'
+        } };
+      }
+      if (name === 'client_ars_matrix') return { data: { providers: [{ id: 'doctor', name: 'Dra. Prueba' }], ars: [{ id: 'ars', name: 'ARS Prueba' }, { id: 'locked', name: 'ARS con contrato' }] } };
       if (name === 'ars_catalog' || name === 'tariff_import_history') return { data: [] };
       if (name !== 'import_contract_tariffs_v2') throw Error('Unexpected ' + name);
       if (failValidation && !args.p_commit) return { error: { message: 'Fallo de validación de prueba' } };
@@ -40,7 +47,17 @@ try {
     const { mountTariffImport } = await import('/js/modules/tarifario-import.js');
     await mountTariffImport(document.querySelector('main'), { orgId: 'org', canEdit: true });
   });
+  const contract = page.locator('#ti-ct');
+  assert.equal(await contract.isEditable(), false);
+  await page.locator('#ti-ars').selectOption('locked');
+  await page.getByText(/Referencia registrada. Solo Administrador/).waitFor({ timeout: 5000 });
+  assert.equal(await contract.inputValue(), 'Contrato QA');
+  assert.equal(await contract.isEditable(), false);
   await page.locator('#ti-ars').selectOption('ars');
+  await page.locator('#ti-ct:read-write').waitFor({ timeout: 5000 });
+  assert.equal(await contract.inputValue(), '');
+  assert.deepEqual(await page.evaluate(() => calls.filter(c => c.name === 'ars_identifier_context').at(-1).args),
+    { p_provider: 'doctor', p_ars: 'ars', p_plan: null });
   const header = 'Descripción;Servicio;SIMON;CUPS;Tarifa;Desde;Hasta\r\n';
   const file = (name, text) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
   await page.locator('#ti-file').setInputFiles([

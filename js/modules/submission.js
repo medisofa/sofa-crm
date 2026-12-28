@@ -1,4 +1,5 @@
 /** SOFA · Ficha de una radicación: factura, validación, servicios, expediente digital e historial */
+import { viewAsState } from '../utils/view-as-state.js';
 import { html, render as paint, raw, $ } from '../utils/dom.js';
 import { loadingView, emptyView, errorView, toast, friendlyError, confirmDialog, busy, fieldError, opt } from '../utils/ui.js';
 import {
@@ -24,6 +25,20 @@ const DUP_REVIEW_LABELS = { ambas_validas: 'Ambas válidas', duplicado_confirmad
 const EDITABLE = ['borrador', 'recibida', 'pendiente_documentos', 'en_depuracion'];
 const daysTo = (iso) => (iso ? Math.round((new Date(`${iso}T00:00:00`) - new Date(`${todayISO()}T00:00:00`)) / 86400000) : null);
 const kv = (pairs) => html`<dl class="kv">${pairs.map(([k, v]) => html`<dt>${k}</dt><dd>${v || '—'}</dd>`)}</dl>`;
+
+// Solo el 15 % del aprobado puede proponerse como ISR. La coincidencia
+// aritmética no identifica la obligación fiscal, que requiere constancia.
+function retentionQuote(sub, ctx) {
+  if (!sub?.submitted_on || ctx.viewAs || viewAsState.active ||
+      !['super_admin', 'admin', 'billing'].includes(ctx.role)) return null;
+  const values = [sub.claimed, sub.glosa_accepted, sub.paid, sub.balance, sub.legal_retention];
+  if (values.some(v => v == null || String(v).trim() === '' || !Number.isFinite(Number(v)) || Number(v) < 0)) return null;
+  const [claimed, accepted, paid, balance, retained] = values.map(v => Math.round(Number(v) * 100));
+  const approved = claimed - accepted;
+  const tax = Math.round(approved * 15 / 100);
+  if (retained || !paid || tax <= 0 || balance !== tax || approved - paid !== tax) return null;
+  return { approved: approved / 100, paid: paid / 100, tax: tax / 100 };
+}
 
 export async function render(main, ctx) {
   if(ctx.arg?.endsWith('/constancia')) { const report=await import('./delivery-report.js'); return report.render(main,ctx); }
@@ -209,14 +224,14 @@ export async function render(main, ctx) {
         ? html`<div class="kpi"><div class="l">Retención de ley</div><div class="v">${money(sub.legal_retention)}</div><div class="h">ISR 15 % · DGII · no es saldo del cliente</div></div>`
         : ''}
       <div class="kpi"><div class="l">Saldo</div><div class="v">${money(sub.balance)}</div><div class="h">${sub.age_days} días desde la radicación</div></div></div>
-    ${Number(sub.legal_retention) > 0 ? html`<p class="note info" style="margin-top:10px"><b>Retención de ley registrada.</b> La ARS liquidó el 85 % al prestador y el 15 % restante (${money(sub.legal_retention)}) fue retenido por ley para la DGII. No corresponde a saldo pendiente del cliente, por lo que esta radicación figura como <b>Pagada</b>.${sub.legal_retention_notes ? html` <span class="small muted">· ${sub.legal_retention_notes}</span>` : ''}</p>` : ''}
-    ${['super_admin','admin','billing'].includes(role) && Number(sub.balance) > 0 && Number(sub.paid) > 0 ? html`<div style="margin-top:8px"><button class="btn sm" id="retentionBtn" title="Marcar el saldo pendiente como retención de ley (ISR) de la ARS gubernamental">Registrar retención de ley</button></div>` : ''}
+    ${Number(sub.legal_retention) > 0 ? html`<p class="note info" style="margin-top:10px"><b>Retención de ley registrada.</b> La retención de ${money(sub.legal_retention)} ya está descontada del saldo de esta radicación.${sub.legal_retention_notes ? html` <span class="small muted">· ${sub.legal_retention_notes}</span>` : ''}</p>` : ''}
+    ${retentionQuote(sub, ctx) ? html`<div style="margin-top:8px"><button class="btn sm" id="retentionBtn" title="Marcar el saldo pendiente como retención de ley (ISR) de la ARS gubernamental">Registrar retención de ley</button></div>` : ''}
     <div class="grid two" style="margin-top:14px">
       <div class="card"><h2>Glosas · ${S.qualitySources?.glosas?.state === 'unavailable' ? 'No comprobadas' : num(glosas.length)}</h2>${S.qualitySources?.glosas?.state === 'unavailable' ? html`<p class="note warn">No comprobado: no se pudieron consultar las glosas.</p>` : glosas.length ? html`<div class="list">${glosas.map((g) => { const [gl, gc] = glosaStatus(g.status); return html`<div class="li"><div class="b"><div class="t1"><a href="#/glosas/${g.id}">${money(g.amount)} · ${g.main_reason || 'Glosa'}</a></div><div class="t2">Notificada ${date(g.notified_on)} · ${num(g.items)} servicios${g.in_dispute > 0 ? ` · ${money(g.in_dispute)} en disputa` : ''}</div></div><span class="pill ${gc}">${gl}</span></div>`; })}</div>` : html`<p class="small muted">Sin glosas.</p>`}</div>
       <div class="card"><h2>Pagos aplicados · ${S.qualitySources?.pays?.state === 'unavailable' ? 'No comprobados' : num(pays.length)}</h2>${S.qualitySources?.pays?.state === 'unavailable' ? html`<p class="note warn">No comprobado: no se pudieron consultar los pagos aplicados. No equivale a saldo sin pagos.</p>` : pays.length ? html`<div class="list">${pays.map((a) => html`<div class="li"><div class="b"><div class="t1">${money(a.amount)}</div><div class="t2">${date(a.payments?.paid_on)} · <span class="mono">${a.payments?.reference}</span></div></div></div>`)}</div>` : html`<p class="small muted">Sin pagos todavía.</p>`}</div>
     </div>
     ${S.qualitySources?.distribution?.state === 'unavailable' ? html`<div class="card"><h2>Reparto del pago · No comprobado</h2><p class="note warn">No se pudo consultar la distribución por reclamación.</p></div>` : dist?.length ? distributionCard(dist, lines, role) : ''}
-    ${S.qualitySources?.claimMoney?.state === 'unavailable' ? html`<div class="card"><h2>Aprobado y pagado · No comprobado</h2><p class="note warn">No se pudieron consultar los importes por reclamación.</p></div>` : money_?.length ? approvedPaidCard(money_) : ''}` : ''}
+    ${S.qualitySources?.claimMoney?.state === 'unavailable' ? html`<div class="card"><h2>Aprobado y pagado · No comprobado</h2><p class="note warn">No se pudieron consultar los importes por reclamación.</p></div>` : money_?.length ? approvedPaidCard(money_, sub) : ''}` : ''}
 
     <div class="card" id="submission-lines" style="margin-top:14px"><h2>Servicios del período · ${num(lines.length)} · ${money(total)}</h2>
       ${editable ? html`<div class="toolbar"><button class="btn primary" id="addLine">+ Agregar servicio</button><button class="btn" id="import">Carga masiva</button></div>` : ''}
@@ -314,6 +329,20 @@ export async function render(main, ctx) {
   }
 
   function bind(editable) {
+    const card = $('#approved-paid', box);
+    card?.addEventListener('click', event => {
+      const toggle = event.target.closest('[data-claim-detail]');
+      if (toggle) {
+        const expanded = toggle.closest('tr').classList.toggle('claim-expanded');
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.textContent = expanded ? 'Ocultar' : 'Detalle';
+      }
+      const filter = event.target.closest('[data-claim-filter]');
+      if (!filter) return;
+      card.classList.toggle('due-only', filter.dataset.claimFilter === 'due');
+      card.querySelectorAll('[data-claim-filter]').forEach(button =>
+        button.setAttribute('aria-pressed', String(button === filter)));
+    });
     box.querySelectorAll('[data-quality-refresh]').forEach((button) => button.addEventListener('click', () => busy(button, async () => {
       const forms = ['ff', 'fiscForm', 'fu'].map((formId) => document.getElementById(formId)).filter(Boolean);
       try {
@@ -520,22 +549,39 @@ export async function render(main, ctx) {
       try { const { glosaDialog } = await import('./finance-dialogs.js'); const gid = await glosaDialog(S.sub, S.lines); if (gid) { toast('Glosa registrada', 'ok'); location.hash = `#/glosas/${gid}`; } }
       catch (err) { toast(friendlyError(err), 'bad'); }
     });
-    $('#retentionBtn', box)?.addEventListener('click', async () => {
-      const balance = Number(S.sub.balance) || 0;
-      const suggested = balance > 0 ? balance.toFixed(2) : '';
-      const notes = window.prompt(
-        `Marcar RD$ ${suggested} como retención de ley (ISR 15% de ARS gubernamental).\n` +
-        `No es saldo pendiente del cliente: el lote quedará marcado como "Pagada".\n\n` +
-        `Escriba una constancia (ARS/régimen, reglamento DGII, fecha). Deje vacío para anular.`,
-        'Retención ISR 15% ley PSS'
-      );
-      if (notes == null || notes.trim() === '') return;
-      try {
-        await setLegalRetention(id, balance, notes.trim());
-        toast('Retención de ley registrada. El lote queda marcado como pagado.', 'ok');
-        await refresh();
-      } catch (err) { toast(friendlyError(err), 'bad'); }
-    });
+    $('#retentionBtn', box)?.addEventListener('click', event => busy(event.currentTarget, async () => {
+      const quote = retentionQuote(S.sub, ctx);
+      if (!quote) return;
+      const { formDialog } = await import('../utils/ui.js');
+      const saved = await formDialog({
+        title: 'Registrar retención de ley',
+        body: html`<p>${S.sub.folio} · ${S.sub.ars_name}</p>
+          <p>Aprobado: ${money(quote.approved)} · Pagado: ${money(quote.paid)}</p>
+          <p><b>ISR del 15 %: ${money(quote.tax)}</b></p>
+          <p>Confirma que la liquidación de la ARS identifica este importe como retención. El saldo quedará en cero.</p>
+          <div class="field"><label for="taxProof">Constancia de la ARS (referencia y fecha)</label>
+          <textarea id="taxProof" name="proof" required maxlength="500" rows="3"></textarea></div>
+          <label><input type="checkbox" name="verified"> Verifiqué la retención en la liquidación</label>`,
+        submitLabel: 'Confirmar retención',
+        onSubmit: async ({proof, verified}, form) => {
+          if (!proof.trim() || !verified) {
+            fieldError(form.elements.proof, 'Indica la constancia y confirma la verificación.');
+            return false;
+          }
+          const latest = await getSubmission(id);
+          const current = retentionQuote(latest, ctx);
+          if (!current || latest.id !== id || latest.ars_id !== S.sub.ars_id ||
+              latest.status !== S.sub.status || current.approved !== quote.approved ||
+              current.paid !== quote.paid || current.tax !== quote.tax) {
+            throw new Error('El lote cambió o la retención ya no corresponde. Actualiza la ficha.');
+          }
+          if (!box.isConnected || !form.isConnected) return false;
+          await setLegalRetention(id, current.tax, proof.trim());
+          return true;
+        }
+      });
+      if (saved) { toast('Retención de ley registrada.', 'ok'); await refresh(); }
+    }));
     $('#del', box)?.addEventListener('click', async () => {
       if (!(await confirmDialog('Eliminar radicación', `Se eliminará ${S.sub.folio} con sus ${S.lines.length} servicios. Esta acción no se puede deshacer.`, 'Eliminar', true))) return;
       try { await deleteSubmission(id); toast('Radicación eliminada', 'ok'); location.hash = '#/radicaciones'; } catch (err) { toast(friendlyError(err), 'bad'); }
@@ -666,16 +712,75 @@ function distributionCard(dist, lines, role) {
 }
 
 /** Iteración 14 · Aprobado vs. pagado por reclamación (aprobado = reclamado − glosa aceptada) */
-function approvedPaidCard(rows) {
-  const t = rows.reduce((a, r) => ({ c: a.c + Number(r.claimed || 0), r: a.r + Number(r.recognized || 0), p: a.p + Number(r.paid || 0), g: a.g + Number(r.glosado || 0) }), { c: 0, r: 0, p: 0, g: 0 });
-  const diff = (r) => Math.round((Number(r.recognized || 0) - Number(r.paid || 0)) * 100) / 100;
-  const pend = rows.filter((r) => diff(r) > 0.009);
-  return html`<div class="card" style="margin-top:14px"><h2>Aprobado vs. pagado por reclamación</h2>
-    <p class="sub">${pend.length ? html`<b style="color:var(--bad)">${num(pend.length)} reclamación${pend.length === 1 ? '' : 'es'} con diferencia por cobrar: ${money(t.r - t.p)}</b>` : 'Todo lo aprobado está pagado.'} Aprobado = reclamado menos glosa aceptada.</p>
-    <div class="table-wrap"><table class="t cards"><thead><tr><th>Reclamación</th><th>Paciente</th><th>Estado</th><th class="n">Reclamado</th><th class="n">Glosado</th><th class="n">Aprobado</th><th class="n">Pagado</th><th class="n">Diferencia</th><th>Último pago</th></tr></thead><tbody>
-    ${rows.map((r) => { const d = diff(r); return html`<tr><td data-l="Reclamación"><a class="mono" href="#/reclamaciones/${r.id}">${r.folio}</a></td><td data-l="Paciente">${r.patient_name}</td>
-      <td data-l="Estado"><span class="pill ${claimStatus(r.claim_status)[1]}">${claimStatus(r.claim_status)[0]}</span></td><td data-l="Reclamado" class="n">${money(r.claimed)}</td><td data-l="Glosado" class="n">${money(r.glosado)}</td>
-      <td data-l="Aprobado" class="n">${money(r.recognized)}</td><td data-l="Pagado" class="n">${money(r.paid)}</td><td data-l="Diferencia" class="n" style="${d > 0.009 ? 'color:var(--bad);font-weight:600' : ''}">${money(d)}</td>
+function approvedPaidCard(rows, sub) {
+  // La retención se registra por lote. Solo atribuirla si los importes por
+  // reclamación cuadran con la retención registrada, al centavo.
+  const cents = value => Math.round(Number(value || 0) * 100);
+  const missing = value => value == null || String(value).trim() === '' || !Number.isFinite(Number(value));
+  if (rows.some(row => missing(row.recognized) || missing(row.paid))) {
+    return html`<div id="approved-paid" class="card"><h2>Aprobado vs. pagado por reclamación</h2>
+      <p class="note warn">Faltan importes aprobados o pagados. No se puede verificar el saldo por reclamación.</p></div>`;
+  }
+  const registered = cents(sub.legal_retention);
+  const items = rows.map(row => {
+    const approved = cents(row.recognized);
+    const paid = cents(row.paid);
+    const gap = approved - paid;
+    const isr = paid > 0 && gap > 0 && gap === Math.round(approved * 15 / 100) ? gap : 0;
+    return { row, approved, paid, gap, isr };
+  });
+  const sum = fn => items.reduce((total, item) => total + fn(item), 0);
+  const candidate = sum(item => item.isr);
+  const matched = registered > 0 && registered === candidate;
+  const unresolved = registered > 0 && !matched;
+  const retention = item => matched ? item.isr : 0;
+  const difference = item => item.gap - retention(item);
+  const count = items.filter(item => difference(item) > 0).length;
+  const approvedTotal = sum(i => i.approved);
+  const paidTotal = sum(i => i.paid);
+  const due = sum(item => Math.max(0, difference(item)));
+  const excess = sum(item => Math.max(0, -difference(item)));
+  const amount = value => money(value / 100);
+  return html`<div class="card" id="approved-paid" style="margin-top:14px"><h2>Aprobado vs. pagado por reclamación</h2>
+    <p class="sub">${unresolved ? html`<b>Retención de ${amount(registered)} sin distribuir.</b> Las diferencias se muestran antes de retención. Revise la distribución del pago.`
+      : count ? html`<b style="color:var(--bad)">${num(count)} ${count === 1 ? 'reclamación' : 'reclamaciones'} con diferencia por cobrar: ${amount(due)}</b>`
+      : 'Sin saldo pendiente por cobrar.'}
+      ${excess ? html` Pagos en exceso: ${amount(excess)}.` : ''}
+      Aprobado = reclamado menos glosa aceptada.</p>
+    ${matched ? html`<p class="note info">Retención de ley (15 %): ${amount(registered)}. La diferencia descuenta el pago y la retención registrada.</p>` : ''}
+    ${!registered && candidate ? html`<p class="note warn">${amount(candidate)} coinciden con el 15 % del importe aprobado en las reclamaciones correspondientes. Confirme la retención con el comprobante de la ARS antes de registrarla.</p>` : ''}
+    <div class="claim-mobile">
+      <div class="claim-balance">
+        <span>Por cobrar en el lote</span><strong>${unresolved ? 'Por verificar' : amount(due)}</strong>
+        <div>Aprobado <b>${amount(approvedTotal)}</b></div>
+        ${matched && approvedTotal > 0 && paidTotal >= 0 && paidTotal + registered === approvedTotal && !excess
+          ? html`<progress max="${approvedTotal}" value="${paidTotal}" aria-label="Proporción pagada del aprobado"></progress>` : ''}
+        <div>Pagado <b>${amount(paidTotal)}</b></div>
+        <div>Retención registrada <b>${amount(registered)}</b></div>
+      </div>
+      ${unresolved ? '' : html`<div class="claim-filters" role="group" aria-label="Filtrar reclamaciones">
+        <button type="button" data-claim-filter="all" aria-pressed="true">Todas (${num(items.length)})</button>
+        <button type="button" data-claim-filter="due" aria-pressed="false">Por cobrar (${num(count)})</button>
+      </div>
+      ${count ? '' : html`<p class="claim-empty" role="status">No hay reclamaciones pendientes de cobro.</p>`}`}
+    </div>
+    <div class="table-wrap"><table class="t cards"><thead><tr><th>Reclamación</th><th>Paciente</th><th>Estado</th><th class="n">Reclamado</th><th class="n">Glosado</th><th class="n">Aprobado</th><th class="n">Pagado</th><th class="n">Retención</th><th class="n">Diferencia</th><th>Último pago</th></tr></thead><tbody>
+    ${items.map((item, index) => {
+      const r = item.row;
+      const d = difference(item);
+      const [label, color] = retention(item) && r.claim_status === 'pago_parcial'
+        ? ['Pagada con retención', 'ok'] : claimStatus(r.claim_status);
+      return html`<tr data-due="${d > 0 ? 'yes' : 'no'}" class="${index === 0 ? 'claim-expanded' : ''}">
+      <td data-l="Reclamación"><a class="mono" href="#/reclamaciones/${r.id}">${r.folio}</a>
+        <button type="button" class="btn sm" data-claim-detail aria-expanded="${index === 0 ? 'true' : 'false'}"
+          aria-label="Detalle de ${r.folio}">${index === 0 ? 'Ocultar' : 'Detalle'}</button></td><td data-l="Paciente">${r.patient_name}</td>
+      <td data-l="Estado"><span class="pill ${color}">${label}</span></td><td data-l="Reclamado" class="n">${money(r.claimed)}</td><td data-l="Glosado" class="n">${money(r.glosado)}</td>
+      <td data-l="Aprobado" class="n">${amount(item.approved)}</td><td data-l="Pagado" class="n">${amount(item.paid)}</td>
+      <td data-l="Retención" class="n">${unresolved ? '—' : amount(retention(item))}</td>
+      <td data-l="Diferencia" class="n" style="${d > 0 ? 'color:var(--bad);font-weight:600' : ''}">${amount(d)}</td>
       <td data-l="Último pago">${r.last_paid_on ? date(r.last_paid_on) : '—'}</td></tr>`; })}
-    <tr style="font-weight:600"><td colspan="3">Total</td><td class="n">${money(t.c)}</td><td class="n">${money(t.g)}</td><td class="n">${money(t.r)}</td><td class="n">${money(t.p)}</td><td class="n">${money(t.r - t.p)}</td><td></td></tr></tbody></table></div></div>`;
+    <tr class="claim-total" style="font-weight:600"><td colspan="3">Total del lote</td>
+      <td class="n">${amount(sum(i => cents(i.row.claimed)))}</td><td class="n">${amount(sum(i => cents(i.row.glosado)))}</td>
+      <td class="n">${amount(approvedTotal)}</td><td class="n">${amount(paidTotal)}</td>
+      <td class="n">${unresolved ? '—' : amount(sum(retention))}</td><td class="n">${amount(sum(difference))}</td><td></td></tr></tbody></table></div></div>`;
 }

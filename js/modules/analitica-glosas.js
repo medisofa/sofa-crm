@@ -20,20 +20,22 @@ export async function render(root) {
   async function load() {
     const d = await guarded(out, () => rpc('glosa_analytics', { p_org: org.value || null, p_from: from.value, p_to: to.value }));
     if (!d) return;
+    // glosa_analytics expresa ambas tasas en puntos porcentuales (099, CT-02/03).
     const t = d.totals, r = d.rates;
-    const glosaRisk = r.glosa_pct == null ? null : r.glosa_pct > 0.25 ? ['alto', '#861D18', '#F6E7E6'] : r.glosa_pct > 0.15 ? ['medio', '#8A5A00', '#FBEFD5'] : ['normal', '#23703B', '#E2F2E6'];
-    const recupRisk = r.recuperacion_pct == null ? null : r.recuperacion_pct < 0.5 ? ['baja', '#861D18', '#F6E7E6'] : r.recuperacion_pct < 0.7 ? ['media', '#8A5A00', '#FBEFD5'] : ['alta', '#23703B', '#E2F2E6'];
+    const glosaRisk = r.glosa_pct == null ? null : r.glosa_pct > 25 ? ['alto', '#861D18', '#F6E7E6'] : r.glosa_pct > 15 ? ['medio', '#8A5A00', '#FBEFD5'] : ['normal', '#23703B', '#E2F2E6'];
+    const recupRisk = r.recuperacion_pct == null ? null : r.recuperacion_pct < 50 ? ['baja', '#861D18', '#F6E7E6'] : r.recuperacion_pct < 70 ? ['media', '#8A5A00', '#FBEFD5'] : ['alta', '#23703B', '#E2F2E6'];
     // Benchmarks de la industria de salud RD (referencia estática del sector)
-    const BENCH_GLOSA = { bueno: 0.05, industria_min: 0.08, industria_max: 0.12 };
-    const BENCH_RECUP = { bueno: 0.80, industria_min: 0.60, industria_max: 0.70 };
+    const BENCH_GLOSA = { bueno: 5, industria_min: 8, industria_max: 12 };
+    const BENCH_RECUP = { bueno: 80, industria_min: 60, industria_max: 70 };
     const benchBar = (val, low, high, reverse = false) => {
       if (val == null) return null;
       const ok = reverse ? val >= high : val <= low;
       const warn = reverse ? val >= low : val <= high;
       const color = ok ? 'var(--ok)' : warn ? 'var(--warn)' : 'var(--bad)';
-      const w = Math.min(100, Math.round(reverse ? val * 100 : (1 - val) * 100));
-      return h('div', { style: 'margin-top:4px' }, h('div', { style: `height:6px;background:var(--surface-2);border-radius:3px` },
-        h('div', { style: `height:100%;width:${Math.max(4, Math.round(val * 100))}%;background:${color};border-radius:3px` })));
+      return h('progress', {
+        max: 100, value: Math.min(100, Math.max(0, Number(val))),
+        'aria-hidden': 'true', style: `display:block;width:100%;height:8px;margin-top:4px;accent-color:${color}`
+      });
     };
     const benchRef = r.glosa_pct != null || r.recuperacion_pct != null ? h('div', { style: 'margin-bottom:16px;padding:12px 16px;background:var(--surface-2);border-radius:8px' },
       h('div', { style: 'font-size:13px;font-weight:600;margin-bottom:8px;color:var(--ink-2)' }, 'Referencia sector salud RD'),
@@ -42,12 +44,12 @@ export async function render(root) {
           h('div', { style: 'font-size:12px;color:var(--ink-2)' }, 'Tu tasa de glosa'),
           h('div', { style: 'font-size:16px;font-weight:700' }, r.glosa_pct != null ? pct(r.glosa_pct) : '—'),
           benchBar(r.glosa_pct, BENCH_GLOSA.bueno, BENCH_GLOSA.industria_max),
-          h('div', { style: 'font-size:11px;color:var(--ink-3);margin-top:4px' }, `Industria: ${(BENCH_GLOSA.industria_min * 100).toFixed(0)}–${(BENCH_GLOSA.industria_max * 100).toFixed(0)}% · Top <${(BENCH_GLOSA.bueno * 100).toFixed(0)}%`)),
+          h('div', { style: 'font-size:11px;color:var(--ink-3);margin-top:4px' }, `Industria: ${BENCH_GLOSA.industria_min}–${BENCH_GLOSA.industria_max}% · Top ≤${BENCH_GLOSA.bueno}%`)),
         h('div', {},
           h('div', { style: 'font-size:12px;color:var(--ink-2)' }, 'Tu tasa de recuperación'),
           h('div', { style: 'font-size:16px;font-weight:700' }, r.recuperacion_pct != null ? pct(r.recuperacion_pct) : '—'),
           benchBar(r.recuperacion_pct, BENCH_RECUP.industria_min, BENCH_RECUP.bueno, true),
-          h('div', { style: 'font-size:11px;color:var(--ink-3);margin-top:4px' }, `Industria: ${(BENCH_RECUP.industria_min * 100).toFixed(0)}–${(BENCH_RECUP.industria_max * 100).toFixed(0)}% · Top >${(BENCH_RECUP.bueno * 100).toFixed(0)}%`)))) : null;
+          h('div', { style: 'font-size:11px;color:var(--ink-3);margin-top:4px' }, `Industria: ${BENCH_RECUP.industria_min}–${BENCH_RECUP.industria_max}% · Top ≥${BENCH_RECUP.bueno}%`)))) : null;
     out.replaceChildren(
       h('div', { class: 'i18-kpis' },
         kpi('Glosado', money(t.glosado), `${num(t.glosas)} glosa(s)`),

@@ -27,13 +27,17 @@ export async function callAppointmentIn(id,room){window.writes.push({kind:'call'
    {id:'waiting',patient:'José Ramón Tavárez de la Cruz (ejemplo)',doctor:'Dra. de ejemplo A',type:'Evaluación nutricional inicial',time:'09:00',status:'en_espera',status_changed_at:'2026-11-10T13:40:00Z'},
    {id:'old-waiting',patient:'Paciente histórico de ejemplo',doctor:'Dr. de ejemplo B',type:'Consulta de seguimiento',time:'09:15',status:'en_espera',status_changed_at:'2024-01-01T13:40:00Z'},
    {id:'consulting',patient:'María Alexandra Fernández (ejemplo)',doctor:'Dr. de ejemplo B',type:'Consulta especializada',time:'09:30',status:'en_consulta',consult_started_at:'2026-11-10T13:50:00Z',room:'Sala de ejemplo 2'},
-   {id:'attended',patient:'Rosanna Bautista Lora (ejemplo)',doctor:'Dra. de ejemplo A',type:'Consulta privada',time:'08:00',status:'atendida'}
+   {id:'billed',patient:'Paciente QA facturado',doctor:'Dra. de ejemplo A',type:'Consulta privada',time:'07:30',status:'atendida',billed:true},
+   {id:'attended',billed:false,patient:'Rosanna Bautista Lora (ejemplo)',doctor:'Dra. de ejemplo A',type:'Consulta privada',time:'08:00',status:'atendida'}
   ];
   window.mod=await import('/js/modules/flujo-pacientes.js');window.ctx={role:'admin',viewAs:null};window.renderFlow=async next=>{Object.assign(ctx,next||{});await mod.render(document.querySelector('main'),ctx)};await renderFlow();
  });
  await page.locator('#fp-board .flow-card').first().waitFor();
- assert.equal(await page.locator('.flow-col').count(),5,'Cinco estados conservados');
- assert.equal(await page.locator('.flow-card').count(),6);
+ assert.deepEqual(await page.locator('.flow-col-head h3').allTextContents(),
+  ['Agendados','Confirmados','En sala','En consulta','Atendidos','Facturada']);
+ assert.deepEqual(await page.locator('.flow-atendido .flow-patient').allTextContents(),['Rosanna Bautista Lora (ejemplo)']);
+ assert.deepEqual(await page.locator('.flow-facturada .flow-patient').allTextContents(),['Paciente QA facturado']);
+ assert.equal(await page.locator('.flow-card').count(),7);
  assert.doesNotMatch(await page.locator('#fp-board').textContent(),/NaN|\d{4,}\s*min/,'Sin duraciones históricas gigantes');
  for(const id of ['fp-org','fp-date','fp-search'])assert.equal(await page.locator('label[for="'+id+'"]').count(),1,'Etiqueta visible '+id);
  const search=page.locator('#fp-search');await search.fill('Carmen');
@@ -43,7 +47,7 @@ export async function callAppointmentIn(id,room){window.writes.push({kind:'call'
  await page.waitForFunction(()=>reads.length>=2);
  assert.equal(await search.inputValue(),'Carmen','Actualización conserva búsqueda');
  assert.equal(await search.evaluate(el=>el===document.activeElement),true,'Actualización conserva foco');
- await search.fill('');await page.waitForFunction(()=>document.querySelectorAll('.flow-card').length===6);
+ await search.fill('');await page.waitForFunction(()=>document.querySelectorAll('.flow-card').length===7);
  for(const width of [1760,1440,768,390,320]){
   await page.setViewportSize({width,height:1100});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Sin desbordamiento '+width);
@@ -85,5 +89,5 @@ export async function callAppointmentIn(id,room){window.writes.push({kind:'call'
  await page.evaluate(async()=>{await renderFlow({viewAs:null,role:'client'})});await page.locator('.flow-card').first().waitFor();assert.match(await page.locator('h2').first().textContent(),/Plan del día/);
  await page.setViewportSize({width:390,height:844});
  if(process.env.SOFA_FLOW_SCREENSHOTS){await page.screenshot({path:'/workspace/artifacts/patient-flow/movil.png',fullPage:true});await page.setViewportSize({width:1760,height:1100});await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.screenshot({path:'/workspace/artifacts/patient-flow/oscuro.png',fullPage:true});}
- assert.deepEqual(errors,[]);console.log('PASS: flujo de pacientes, nombres legibles, cinco estados, acciones exactas, filtros/foco estables, espera histórica, soporte y móvil.');
+ assert.deepEqual(errors,[]);console.log('PASS: flujo de pacientes, nombres legibles, seis columnas, acciones exactas, filtros/foco estables, espera histórica, soporte y móvil.');
 }finally{await browser.close();}

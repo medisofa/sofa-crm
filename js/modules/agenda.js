@@ -6,7 +6,7 @@
 import { html, render as paint, $ } from '../utils/dom.js';
 import { toast, friendlyError, opt, formDialog, fieldError, loadingView, emptyView, confirmDialog, busy } from '../utils/ui.js';
 import { money, todayISO, date } from '../utils/formatters.js';
-import { can } from '../utils/permissions.js';
+import { can, canOpen } from '../utils/permissions.js';
 import { captureProviders, activeArs } from '../services/claims.js';
 import {
   listAppointments, saveAppointment, setAppointmentStatus, listPrivateCharges, registerPrivateCharge, collectPrivateCharge,
@@ -17,6 +17,7 @@ import {
 import { visitFields, bindVisitFields, validVisitLink, isVirtual, visitReminder } from '../utils/virtual-visit.js';
 import { APPT_STATUS } from '../utils/appointment-status.js';
 import { freeSlots } from '../utils/agenda-slots.js';
+import { agendaNavigation, AGENDA_WORKSPACE_ENABLED as unified } from '../utils/agenda-navigation.js';
 import { scopeAgendaMemory } from '../utils/agenda-context.js';
 
 const METHODS = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', cheque: 'Cheque', pendiente: 'Pendiente (paga después)' };
@@ -53,7 +54,7 @@ function openWhatsApp(a, provider) {
 }
 
 export async function render(main, ctx) {
-  paint(main, html`<div class="page-head"><div class="t"><h2>Agenda del consultorio</h2><p>Citas del día, cobros a pacientes privados y cuadre de caja.</p></div><div class="actions"><a class="btn" href="#/agenda-semana">Ver la semana</a></div></div><div id="ag"></div>`);
+  paint(main, html`<div class="page-head ag-day-head"><div class="t"><h2>Agenda del consultorio</h2><p>Citas del día, cobros a pacientes privados y cuadre de caja.</p></div>${unified ? '' : html`<div class="actions"><a class="btn" href="#/agenda-semana">Ver la semana</a></div>`}</div>${agendaNavigation(ctx.role, 'agenda')}<div id="ag"></div>`);
   return renderAgenda($('#ag', main), ctx);
 }
 
@@ -62,37 +63,71 @@ export async function renderAgenda(box, ctx) {
   const role = ctx.role;
   // 5.68 · Resetea la memoria del módulo al cambiar de identidad (login/logout o «Ver como»).
   // Evita que una secretaria/admin que miró al Dr. X vea persistido ese filtro al pasar a Dr. Y.
-  scopeAgendaMemory(mem, ctx, { provider: '', date: '' });
+  const shared = scopeAgendaMemory(mem, ctx, { provider: '', date: '' });
   paint(box, loadingView(3));
   let providers = []; let ars = [];
   try { [providers, ars] = await Promise.all([captureProviders(), activeArs()]); } catch (err) { paint(box, html`<div class="note bad">${friendlyError(err)}</div>`); return; }
   if (!document.body.contains(box)) return;
+  if (unified && shared.selectedOrg) providers = providers.filter(p => p.organization_id === shared.selectedOrg);
   if (!providers.length) { paint(box, emptyView('Sin médicos', role === 'capturer' ? 'Tu usuario todavía no tiene médicos asignados.' : 'No hay médicos visibles para tu usuario.')); return; }
+  if (unified) {
+    const selected = providers.find(p => p.id === shared.provider) || providers.find(p => p.organization_id === shared.org);
+    if (selected) mem.provider = selected.id;
+    if (shared.date) mem.date = shared.date;
+  }
   if (!providers.some((p) => p.id === mem.provider)) mem.provider = providers[0].id;
   mem.date = mem.date || todayISO();
   const canReopen = role === 'client' || can('onboarding.override', role);
 
+  const cashPanel = (id, title) => html`<div class="card ag-day-cash">
+    <h2>${title}</h2>
+    <button type="button" class="ag-day-mobile" aria-expanded="false" aria-controls="${id}">${title}<small id="${id}_brief"></small></button>
+    <div id="${id}"></div>
+  </div>`;
+
   paint(box, html`
-    <div class="toolbar" style="margin:0 0 10px">
+    <div class="toolbar ag-day-tools" style="margin:0 0 10px">
       ${providers.length > 1 ? html`<label class="sr-only" for="ag_p">Médico</label><select class="input" id="ag_p" style="width:auto">${providers.map((p) => opt(p.id, p.full_name, mem.provider))}</select>` : html`<b>${providers[0].full_name}</b>`}
-      <label class="sr-only" for="ag_d">Fecha</label><input class="input" id="ag_d" type="date" value="${mem.date}" style="width:auto">
+      <div class="ag-day-date">
+        <button type="button" class="btn ag-day-mobile" id="ag_prev" aria-label="Día anterior">‹</button>
+        <label class="sr-only" for="ag_d">Fecha</label><input class="input" id="ag_d" type="date" value="${mem.date}" style="width:auto">
+        <button type="button" class="btn ag-day-mobile" id="ag_next" aria-label="Día siguiente">›</button>
+      </div>
       <button class="btn primary" id="ag_new">+ Nueva cita</button><button class="btn" id="ag_walk">+ Paciente sin cita</button>
     </div>
     <div class="grid two" style="align-items:start">
-      <div class="card"><h2>Agenda del día</h2><div id="ag_list"></div></div>
-      <div><div class="card"><h2>Cuadre del día</h2><div id="ag_sum"></div></div>
-        <div class="card" style="margin-top:14px"><h2>Cobros privados</h2><div id="ag_chg"></div></div></div>
+      <div class="card ag-day-list"><h2>Agenda del día</h2><div id="ag_list"></div></div>
+      <div>${cashPanel('ag_sum', 'Cuadre del día')}
+        <div style="margin-top:14px">${cashPanel('ag_chg', 'Cobros privados')}</div></div>
     </div>`);
   const el = (id) => $(`#${id}`, box);
   const alive = () => document.body.contains(box);
   let appts = []; let charges = []; let summary = null;
 
+  let request = 0;
   async function load() {
+    const seq = ++request;
+    if (unified) {
+      if (shared.provider !== mem.provider) shared.center = '';
+      Object.assign(shared, { provider: mem.provider, date: mem.date, org: providers.find(p => p.id === mem.provider)?.organization_id });
+    }
+    appts = []; charges = []; summary = null;
+    el('ag_sum_brief').textContent = '';
+    el('ag_chg_brief').textContent = '';
+    paint(el('ag_sum'), loadingView(1));
+    paint(el('ag_chg'), loadingView(1));
     paint(el('ag_list'), loadingView(3));
     try {
-      [appts, charges, summary] = await Promise.all([listAppointments(mem.provider, mem.date), listPrivateCharges(mem.provider, mem.date), daySummary(mem.provider, mem.date)]);
-    } catch (err) { if (alive()) paint(el('ag_list'), html`<div class="note bad">${friendlyError(err)}</div>`); return; }
-    if (!alive()) return;
+      const result = await Promise.all([listAppointments(mem.provider, mem.date), listPrivateCharges(mem.provider, mem.date), daySummary(mem.provider, mem.date)]);
+      if (seq !== request || !alive()) return;
+      [appts, charges, summary] = result;
+    } catch (err) {
+      if (seq !== request || !alive()) return;
+      el('ag_sum').replaceChildren();
+      el('ag_chg').replaceChildren();
+      paint(el('ag_list'), html`<div class="note bad">${friendlyError(err)}</div>`);
+      return;
+    }
     drawList(); drawCharges(); drawSummary();
   }
 
@@ -102,7 +137,7 @@ export async function renderAgenda(box, ctx) {
     const ars_ = a.payer_type === 'ars';
     const copay = ars_ && !['cancelada', 'no_asistio'].includes(a.status) ? html`<button class="btn sm" type="button" data-copay="${a.id}" title="Copago o diferencia cobrada al afiliado">Copago</button>` : '';
     // 5.57 · HCE firma: la cita atendida puede firmarse o revisarse como firmada.
-    const sign = a.status === 'atendida' ? html`<a class="btn sm${a.signed_at ? '' : ' primary'}" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : '';
+    const sign = canOpen('#/firmar-encuentro', role) && a.status === 'atendida' ? html`<a class="btn sm${a.signed_at ? '' : ' primary'}" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : '';
     if (!open) return (copay || sign) ? html`<div class="ag-act">${sign}${copay}</div>` : '';
     const enter = isVirtual(a) && validVisitLink(a.virtual_link);
     const main = a.status === 'programada' ? 'confirm' : a.status === 'confirmada' ? 'arrive' : 'attend';
@@ -125,7 +160,7 @@ export async function renderAgenda(box, ctx) {
         <button class="btn sm" type="button" data-edit="${a.id}">Editar</button>
         ${ars_ && a.eligibility_status === 'verificada' ? elig : ''}
         ${copay}
-        ${['en_consulta', 'atendida'].includes(a.status) ? html`<a class="btn sm" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : ''}
+        ${canOpen('#/firmar-encuentro', role) && ['en_consulta', 'atendida'].includes(a.status) ? html`<a class="btn sm" href="#/firmar-encuentro/${a.id}">${a.signed_at ? 'Ver encuentro firmado' : 'Firmar encuentro'}</a>` : ''}
         <button class="btn sm" type="button" data-st="no_asistio" data-id="${a.id}">No vino</button>
         <button class="btn sm danger" type="button" data-st="cancelada" data-id="${a.id}">Cancelar cita</button></div></details>
     </div>`;
@@ -143,13 +178,24 @@ export async function renderAgenda(box, ctx) {
     const pendingBanner = pendCount > 0
       ? html`<div class="note warn small" style="margin:0 0 10px"><b>${pendCount}</b> ${pendCount === 1 ? 'cita ARS de este día sin elegibilidad verificada' : 'citas ARS de este día sin elegibilidad verificada'}. <a href="#/verificacion">Verificar ahora</a></div>`
       : '';
-    paint(el('ag_list'), appts.length ? html`${pendingBanner}<div>${appts.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
-      <div class="ag-row" data-appt="${a.id}">
+    const active = appts.filter(a => a.status === 'en_consulta');
+    const attended = appts.filter(a => a.status === 'atendida').length;
+    const counts = html`<div class="ag-day-mobile ag-day-counts">
+      <span>${appts.length} ${appts.length === 1 ? 'cita' : 'citas'}</span>
+      <span>${active.length} en consulta</span><span>${attended} ${attended === 1 ? 'atendida' : 'atendidas'}</span>
+    </div>`;
+    // Se conserva la secuencia original del servicio para escritorio y las acciones por ID.
+    const rows = active.length && window.matchMedia('(max-width:700px)').matches
+      ? [...active, ...appts.filter(a => a.status !== 'en_consulta')] : appts;
+    paint(el('ag_list'), appts.length ? html`${pendingBanner}${counts}<div>${rows.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
+      <div class="ag-row${a.status === 'en_consulta' ? ' ag-in-progress' : ''}" data-appt="${a.id}">
         <b class="mono">${hhmm(a.appointment_time)}</b>
         <div class="ag-info"><div class="t1">${a.patient_name} <span class="pill ${a.payer_type === 'privado' ? 'info' : ''}">${a.payer_type === 'privado' ? 'Privado' : a.ars?.name || 'ARS'}</span>
           ${isVirtual(a) ? html`<span class="pill info">Virtual</span>` : ''}
-          ${a.payer_type === 'ars' ? html`<span class="pill ${(ELIG[a.eligibility_status] || ELIG.no_verificada)[1]}" title="${a.eligibility_reference ? `${ELIG_SRC[a.eligibility_source] || ''} · ${a.eligibility_reference}` : ''}">${(ELIG[a.eligibility_status] || ELIG.no_verificada)[0]}</span>` : ''}</div>
-          <div class="t2">${[a.reason, a.member_number && `NSS ${a.member_number}`].filter(Boolean).join(' · ')}${a.phone ? html`${a.reason || a.member_number ? ' · ' : ''}<a href="tel:${a.phone}">${a.phone}</a>` : ''}</div>
+          ${a.payer_type === 'ars' ? html`<span class="pill ${(ELIG[a.eligibility_status] || ELIG.no_verificada)[1]}">${(ELIG[a.eligibility_status] || ELIG.no_verificada)[0]}</span>` : ''}</div>
+          ${a.reason || a.member_number || a.phone || (a.payer_type === 'ars' && a.eligibility_reference) ? html`
+            <button type="button" class="btn sm" data-appointment-info aria-expanded="false">Ver datos de cita</button>
+            <div class="t2" data-appointment-details></div>` : ''}
           ${a.service_line_id ? html`<div class="t2"><a href="#/reclamaciones/${a.service_line_id}">Ver reclamación</a></div>` : ''}</div>
         <span class="pill ag-status ${c}">${l}</span>
         ${closed ? '' : rowActions(a)}
@@ -161,6 +207,8 @@ export async function renderAgenda(box, ctx) {
   function drawCharges() {
     const closed = summary?.closing && !summary.closing.reopened_at;
     const rows = charges.filter((c) => c.charge_date === mem.date || c.collected_on === mem.date);
+    const pending = rows.filter(c => c.status === 'pendiente').length;
+    el('ag_chg_brief').textContent = pending ? `${pending} por cobrar` : rows.length ? `${rows.length} ${rows.length === 1 ? 'registrado' : 'registrados'}` : 'Sin movimientos';
     paint(el('ag_chg'), rows.length ? html`<div class="list">${rows.map((c) => html`<div class="li"><div class="b">
         <div class="t1"><span class="mono">${c.folio}</span> · ${c.patient_name} · <b>${money(c.amount)}</b></div>
         <div class="t2">${c.service_name}${Number(c.discount) > 0 ? ` · descuento ${money(c.discount)} (${c.discount_reason})` : ''} · ${METHODS[c.payment_method] || c.payment_method}${c.reference ? ` · ${c.reference}` : ''}</div></div>
@@ -174,6 +222,8 @@ export async function renderAgenda(box, ctx) {
   function drawSummary() {
     const s = summary; if (!s) return;
     const ap = s.appointments || {}; const col = s.collected || {}; const cl = s.closing; const closed = cl && !cl.reopened_at;
+    el('ag_sum_brief').textContent = closed ? 'Día cuadrado' : s.unregistered.length
+      ? `${s.unregistered.length} sin registrar` : `Cobrado · ${money(col.total)}`;
     paint(el('ag_sum'), html`
       <dl class="kv">
         <dt>Citas</dt><dd>${ap.total} · atendidas ${ap.atendida} · no vinieron ${ap.no_asistio} · por atender ${ap.pendiente}</dd>
@@ -314,10 +364,15 @@ export async function renderAgenda(box, ctx) {
       runPrevalidate();
       const matchBox = f.querySelector('#ap_global');
       let seq = 0;
+      const invalidateLookup = () => {
+        seq += 1;
+        matchBox.replaceChildren();
+      };
       const checkUniversal = async () => {
+        invalidateLookup();
+        const my = seq;
         const ced=f.elements.doc.value.trim(), nss=f.elements.member.value.trim();
-        if(!ced&&!nss){paint(matchBox,html``);return;}
-        const my=++seq;
+        if(!ced&&!nss) return;
         try{
           const { rpc } = await import('../services/iter18.js');
           const r=await rpc('global_patient_lookup',{p_cedula:ced||null,p_nss:nss||null,p_name:f.elements.patient.value.trim()||null,p_birth:null,p_phone:f.elements.phone.value.trim()||null});
@@ -326,6 +381,7 @@ export async function renderAgenda(box, ctx) {
             paint(matchBox,html`<div class="note info"><b>Paciente encontrado:</b> ${r.patient.full_name}. Se compartirán solo datos administrativos; esta cita conservará motivo, autorización y datos médicos propios.
               <div class="toolbar" style="margin-top:6px"><button class="btn sm" type="button" data-use-global>Usar datos del paciente</button></div></div>`);
             matchBox.querySelector('[data-use-global]')?.addEventListener('click',async()=>{
+              if (my !== seq) return;
               f.elements.patient.value=r.patient.full_name||f.elements.patient.value;
               f.elements.doc.value=r.patient.cedula||f.elements.doc.value;
               f.elements.member.value=r.patient.nss||r.patient.member_number||f.elements.member.value;
@@ -333,14 +389,19 @@ export async function renderAgenda(box, ctx) {
               if(f.elements.modality.value!=='virtual'&&r.patient.ars_id&&ars.some((x)=>x.id===r.patient.ars_id)){f.elements.payer.value='ars';f.elements.ars.value=r.patient.ars_id;sync();}
               const orgId=providers.find((p)=>p.id===mem.provider)?.organization_id;
               if(orgId) await rpc('attach_global_patient',{p_global:r.patient.id,p_org:orgId});
+              if (my !== seq) return;
               paint(matchBox,html`<div class="note ok">Datos administrativos cargados. La cita sigue siendo nueva e independiente.</div>`);
             });
           } else if(r?.match==='conflict') paint(matchBox,html`<div class="note bad">La cédula y el NSS no corresponden al mismo registro. Revise antes de guardar.</div>`);
           else paint(matchBox,html``);
-        }catch(_){paint(matchBox,html``);}
+        } catch (_) {
+          if (my === seq) matchBox.replaceChildren();
+        }
       };
-      f.elements.doc.addEventListener('change',checkUniversal);
-      f.elements.member.addEventListener('change',checkUniversal);
+      for (const input of [f.elements.doc, f.elements.member]) {
+        input.addEventListener('input', invalidateLookup);
+        input.addEventListener('change', checkUniversal);
+      }
     },
     onSubmit: async (d, f) => {
       if ((d.patient || '').trim().length < 3) { fieldError(f.elements.patient, 'Mínimo 3 caracteres'); return false; }
@@ -404,6 +465,17 @@ export async function renderAgenda(box, ctx) {
   }
 
   // ---------------------------------------------------------------- eventos
+  box.querySelectorAll('.ag-day-cash > button').forEach(button => {
+    button.addEventListener('click', () => button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true')));
+  });
+  function shiftDay(step) {
+    const input = el('ag_d');
+    input.value = mem.date;
+    input.stepUp(step);
+    input.dispatchEvent(new Event('change'));
+  }
+  el('ag_prev').addEventListener('click', () => shiftDay(-1));
+  el('ag_next').addEventListener('click', () => shiftDay(1));
   el('ag_p')?.addEventListener('change', (e) => { mem.provider = e.target.value; load(); });
   el('ag_d').addEventListener('change', (e) => { mem.date = e.target.value || todayISO(); load(); });
   el('ag_new').addEventListener('click', () => busy(el('ag_new'), async () => {
@@ -424,6 +496,26 @@ export async function renderAgenda(box, ctx) {
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     try {
+      // Los detalles no se insertan en el DOM hasta que se solicitan. Solo una cita a la vez.
+      if (b.hasAttribute('data-appointment-info')) {
+        const row = b.closest('[data-appt]');
+        const a = appts.find((x) => String(x.id) === row.dataset.appt);
+        const expand = b.getAttribute('aria-expanded') !== 'true';
+        for (const open of el('ag_list').querySelectorAll('[data-appointment-info][aria-expanded="true"]')) {
+          $('[data-appointment-details]', open.closest('[data-appt]')).replaceChildren();
+          open.setAttribute('aria-expanded', 'false');
+          open.textContent = 'Ver datos de cita';
+        }
+        if (!expand || !a) return;
+        paint($('[data-appointment-details]', row), html`
+          ${a.reason ? html`<div>Motivo · ${a.reason}</div>` : ''}
+          ${a.member_number ? html`<div>NSS ${a.member_number}</div>` : ''}
+          ${a.phone ? html`<div><a href="tel:${a.phone}">${a.phone}</a></div>` : ''}
+          ${a.payer_type === 'ars' && a.eligibility_reference ? html`<div>${ELIG_SRC[a.eligibility_source] || 'Elegibilidad'} · ${a.eligibility_reference}</div>` : ''}`);
+        b.setAttribute('aria-expanded', 'true');
+        b.textContent = 'Ocultar datos de cita';
+        return;
+      }
       if (b.dataset.wa) { const a = appts.find((x) => x.id === b.dataset.wa); if (a) openWhatsApp(a, providers.find((p) => p.id === mem.provider)); }
       else if (b.dataset.st) { await setAppointmentStatus(b.dataset.id, b.dataset.st); toast('Cita actualizada', 'ok'); load(); }
       else if (b.dataset.edit) { if (await apptDialog(appts.find((a) => a.id === b.dataset.edit))) { toast('Cita actualizada', 'ok'); load(); } }

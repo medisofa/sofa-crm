@@ -135,9 +135,9 @@ export async function render(main, ctx) {
   }
 
   async function drawGrowth() {
-    const [gm, m, pipe, targets, st] = await Promise.all([growthMonthly({ realOnly: true }), mrr({ realOnly: true }).catch(() => null), pipelineTotals().catch(() => []), growthTargets().catch(() => []), settings().catch(() => null)]);
+    const [gm, m, pipe, targets, st] = await Promise.all([growthMonthly({ realOnly: true }), mrr({ realOnly: true }).catch(() => null), pipelineTotals().catch(() => null), growthTargets().catch(() => []), settings().catch(() => null)]);
     const target = Number(st?.target_mrr || 0); const current = Number(m?.fixed_monthly || 0) + Number(m?.success_monthly_avg || 0);
-    const open = pipe.filter((p) => !['cliente', 'perdido'].includes(p.stage));
+    const open = (pipe ?? []).filter((p) => !['cliente', 'perdido'].includes(p.stage));
     const weighted = sum(open, 'weighted_value'); const oppCount = sum(open, 'opportunities');
     const goal = targets.find((t) => t.metric === 'mrr' && t.ends_on >= todayISO()) || targets[targets.length - 1];
     const daysLeft = goal ? Math.round((new Date(`${goal.ends_on}T00:00:00`) - new Date(`${todayISO()}T00:00:00`)) / 86400000) : null;
@@ -147,11 +147,11 @@ export async function render(main, ctx) {
         <div class="kpi"><div class="l">Ingreso recurrente estimado (MRR)</div><div class="v">${money(current)}</div><div class="h">Cuotas ${money(m?.fixed_monthly)} + éxito prom. ${money(m?.success_monthly_avg)}</div></div>
         <div class="kpi"><div class="l">Meta de ingreso mensual</div><div class="v">${money(target)}</div><div class="h">${goal ? `${goal.name} · ${daysLeft >= 0 ? `faltan ${daysLeft} días` : 'plazo cumplido'}` : 'Configurable en Parámetros'}</div></div>
         <div class="kpi"><div class="l">Clientes activos</div><div class="v">${num(m?.active_clients || 0)}</div><div class="h">de ${num(st?.founder_slots || 0)} cupos fundadores</div></div>
-        <div class="kpi"><div class="l">Pipeline ponderado</div><div class="v">${money(weighted)}</div><div class="h">${num(oppCount)} oportunidades abiertas (mensual)</div></div>
+        <div class="kpi"><div class="l">Pipeline ponderado</div><div class="v">${pipe === null ? '—' : money(weighted)}</div><div class="h">${pipe === null ? 'No se pudo consultar el pipeline.' : num(oppCount) + ' oportunidades abiertas (mensual)'}</div></div>
       </div>
       <div class="grid two" style="margin-top:14px">
         <div class="card"><h2>Avance hacia la meta de ingreso</h2>${progress(current, target)}
-          <p class="small" style="margin-top:10px">Si se ganara todo el pipeline ponderado, el MRR llegaría a <b>${money(current + weighted)}</b> (${pctTxt(pct(current + weighted, target))} de la meta).</p></div>
+          ${pipe === null ? '' : html`<p class="small" style="margin-top:10px">Si se ganara todo el pipeline ponderado, el MRR llegaría a <b>${money(current + weighted)}</b> (${pctTxt(pct(current + weighted, target))} de la meta).</p>`}</div>
         <div class="card"><h2>Clientes contra cupos fundadores</h2>${progress(Number(m?.active_clients || 0), Number(st?.founder_slots || 0), 'var(--navy-2)')}</div>
       </div>
       <div class="card" style="margin-top:14px"><h2>Honorarios devengados por mes</h2>${barChart({ labels, series: [{ name: 'Cuotas fijas', color: 'var(--navy-2)', values: gm.map((r) => r.fees_fixed) }, { name: 'Éxito y radicación', color: 'var(--ok)', values: gm.map((r) => r.fees_variable) }] })}</div>

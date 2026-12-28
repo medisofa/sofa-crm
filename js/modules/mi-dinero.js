@@ -4,6 +4,7 @@
  *  calculada en collection_calendar (migración 066) y no se le enseñaba a nadie.
  *  Sigue sin inventar nada: account_statement y collection_calendar, las dos ya probadas. */
 import { rpc, h, money, pct, num, kpi, note, guarded, clientOptions, clientName, monthNow, monthToDate } from '../services/iter18.js';
+import { reportNavigation } from './medical-report-ui.js';
 import { openPrint, fillPrint } from '../utils/print-doc.js';
 
 const DIA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -23,7 +24,7 @@ const diasDesdeHoy = (iso) => {
   return Math.round((new Date(y, m - 1, d) - hoy) / 86400000);
 };
 
-export async function render(root) {
+export async function render(root, ctx = {}) {
   root.replaceChildren();
   const out = h('div', { 'aria-live': 'polite' });
   const clientSel = h('select', { 'aria-label': 'Consultorio' });
@@ -32,19 +33,27 @@ export async function render(root) {
   const barra = h('div', { class: 'i18-bar' }, clientLbl, h('label', {}, 'Mes ', monthIn));
 
   async function load() {
-    if (!clientSel.value) { out.replaceChildren(note('No hay consultorios disponibles para tu usuario.')); return; }
+    // Cada petición conserva su propio destino si el usuario cambia el filtro.
+    const result = h('div', {});
+    out.replaceChildren(result);
+    if (!clientSel.value) { result.replaceChildren(note('No hay consultorios disponibles para tu usuario.')); return; }
+    if (!monthIn.value || monthIn.value > monthIn.max) {
+      result.replaceChildren(note('Elija un mes válido hasta el actual.', 'error'));
+      return;
+    }
     const org = clientSel.value, period = monthToDate(monthIn.value);
     const [st, cc] = await Promise.all([
-      guarded(out, () => rpc('account_statement', { p_org: org, p_period: period })),
+      guarded(result, () => rpc('account_statement', { p_org: org, p_period: period })),
       rpc('collection_calendar', { p_org: org }).catch(() => null),
     ]);
-    if (!st) return;
-    out.replaceChildren(vista(st, cc, monthIn.value));
+    if (!st || result.parentNode !== out) return;
+    result.replaceChildren(vista(st, cc, monthIn.value));
   }
   clientSel.addEventListener('change', load);
   monthIn.addEventListener('change', load);
 
-  root.append(h('div', { class: 'i18-wrap' },
+  root.append(h('div', { class: 'i18-wrap mr-report' },
+    reportNavigation(ctx.role, 'mi-dinero'),
     h('h2', {}, 'Mi dinero'),
     h('p', { class: 'i18-sub' }, 'Cuánto le deben las ARS, cuándo lo cobra, y cómo va el mes.'),
     barra, out));
@@ -58,6 +67,7 @@ export async function render(root) {
 }
 
 function tendencia(ahora, antes) {
+  if (ahora == null || ahora === '') return 'sin dato actual';
   ahora = Number(ahora); antes = Number(antes);
   if (!(antes > 0)) return 'sin mes anterior';
   return `${ahora >= antes ? '▲' : '▼'} ${pct(Math.abs((ahora - antes) / antes * 100))} contra el mes pasado`;
@@ -76,15 +86,15 @@ function vista(st, cc, ym) {
   const mes = etiquetaMes(ym);
 
   // ── Lo primero y lo más grande: cuánto le deben ──────────────────────────────────────────
-  const debido = cc ? Number(t.balance || 0) : null;
-  const atrasado = Number(t.late_balance || 0);
-  const heroe = cc
+  const debido = t.balance != null && t.balance !== '' ? Number(t.balance) : null;
+  const atrasado = t.late_balance != null && t.late_balance !== '' ? Number(t.late_balance) : null;
+  const heroe = debido != null
     ? h('div', { class: 'md-hero' },
         h('div', { class: 'md-hero-l' }, 'Las ARS le deben'),
         h('div', { class: 'md-hero-v' }, money(debido)),
         atrasado > 0
           ? h('div', { class: 'md-hero-w' }, `${money(atrasado)} ya pasó de la fecha en que debían pagarle · ${num(t.late_lotes)} envío(s)`)
-          : h('div', { class: 'md-hero-ok' }, 'Nada atrasado: todo está dentro de su plazo.'))
+          : atrasado == null ? null : h('div', { class: 'md-hero-ok' }, 'Nada atrasado: todo está dentro de su plazo.'))
     : note('El calendario de cobros no está disponible ahora. Las cifras del mes sí.', 'info');
 
   // ── Y enseguida lo que nunca se le había dicho: cuándo ───────────────────────────────────
@@ -111,7 +121,7 @@ function vista(st, cc, ym) {
   const mostradas = new Set([...conFecha.slice(0, 3), ...sinFecha.slice(0, 2)]);
   const resto = porArs.filter((a) => !mostradas.has(a));
   if (resto.length) {
-    const suma = resto.reduce((acc, a) => acc + Number(a.balance || 0), 0);
+    const suma = resto.every((a) => a.balance != null && a.balance !== '') ? resto.reduce((acc, a) => acc + Number(a.balance), 0) : null;
     filas.push(h('li', { class: 'md-fila md-resto' },
       h('span', {}, resto.length === 1 ? `Otra ARS (${resto[0].ars})` : `Otras ${resto.length} ARS`),
       h('b', { class: 'md-monto' }, money(suma))));
@@ -127,7 +137,7 @@ function vista(st, cc, ym) {
     const blocks = [
       { h: 'Cobros de ARS' },
       debido != null ? { big: money(debido) } : { p: 'Calendario de cobros no disponible.' },
-      atrasado > 0 ? { warn: `${money(atrasado)} ya superó la fecha esperada de pago · ${num(t.late_lotes)} envío(s).` } : { p: 'Ningún cobro atrasado. Todo dentro de plazo.' },
+      atrasado == null ? { p: 'Sin información de atrasos.' } : atrasado > 0 ? { warn: `${money(atrasado)} ya superó la fecha esperada de pago · ${num(t.late_lotes)} envío(s).` } : { p: 'Ningún cobro atrasado. Todo dentro de plazo.' },
     ];
     if (porArs.length) {
       blocks.push({ h: 'Por ARS' });
@@ -146,17 +156,19 @@ function vista(st, cc, ym) {
 
   // ── Lo demás, debajo y plegado: está, pero no compite ────────────────────────────────────
   const detalle = h('details', { class: 'i18-card' },
-    h('summary', {}, h('strong', {}, `Cómo va ${mes}`), ' · lo cobrado, lo reclamado y las glosas'),
+    h('summary', {}, h('strong', {}, `Glosas y honorarios de ${mes}`)),
     h('div', { class: 'i18-kpis' },
-      kpi(`Cobrado en ${mes}`, money(caja.collected), `${num(caja.payments)} pago(s) · ${tendencia(caja.collected, ant.collected)}`),
-      kpi(`Reclamado en ${mes}`, money(p.claimed), `${num(p.lines)} servicio(s) · ${tendencia(p.claimed, ant.claimed)}`),
-      kpi(`Glosado en ${mes}`, money(g.glosado), g.rate_pct != null ? `${pct(g.rate_pct)} de lo reclamado ese mes` : ''),
       kpi(`Recuperado en ${mes}`, money(g.recovered), 'de glosas que se pelearon'),
       kpi(`Perdido en ${mes}`, money(g.accepted), 'glosas que no se recuperaron'),
-      kpi(`Honorarios de SOFA en ${mes}`, money(hon.accrued), r.fee_pct_of_collected != null ? `${pct(r.fee_pct_of_collected)} de lo cobrado` : 'sin honorarios ese mes')),
+      kpi(`Honorarios de SOFA en ${mes}`, money(hon.accrued), r.fee_pct_of_collected != null ? `${pct(r.fee_pct_of_collected)} de lo cobrado` : '')),
     h('div', { class: 'i18-bar' },
       h('a', { class: 'i18-btn i18-sec', href: '#/mis-glosas' }, 'Trabajar mis glosas'),
       h('a', { class: 'i18-btn i18-sec', href: '#/rentabilidad' }, 'Ver qué ARS me conviene')));
+
+  const resumen = h('div', { class: 'i18-kpis mr-month' },
+      kpi(`Cobrado en ${mes}`, money(caja.collected), `${num(caja.payments)} pago(s) · ${tendencia(caja.collected, ant.collected)}`),
+      kpi(`Reclamado en ${mes}`, money(p.claimed), `${num(p.lines)} servicio(s) · ${tendencia(p.claimed, ant.claimed)}`),
+      kpi(`Glosado en ${mes}`, money(g.glosado), g.rate_pct != null ? `${pct(g.rate_pct)} de lo reclamado ese mes` : ''));
 
   // ── El retorno, al final, como cierre y no como competencia ──────────────────────────────
   const cierre = r.return_x != null
@@ -165,7 +177,9 @@ function vista(st, cc, ym) {
         h('b', {}, `${r.return_x}×`), '.')
     : null;
 
-  return h('div', {}, heroe,
+  return h('div', {}, resumen,
+    h('p', { class: 'i18-sub' }, 'Los cobros del mes pueden corresponder a reclamaciones anteriores.'),
+    heroe,
     filas.length ? h('ul', { class: 'md-lista' }, filas) : null,
     filas.length ? h('p', { class: 'i18-sub md-nota' }, 'La fecha sale de lo que esa ARS tardó en pagarle a usted en los últimos lotes. Es una estimación con su propio historial, no una promesa de la ARS.') : null,
     h('div', { class: 'i18-bar' }, verPdf, verCal, btnImprimir),

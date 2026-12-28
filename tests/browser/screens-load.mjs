@@ -12,7 +12,7 @@ const mocks={
  '/js/utils/diag-log.js':'export function logDiag(){}',
  '/js/supabase.js':`
   const item={id:'it1',area:'1. Área QA',requirement:'Requisito QA',is_critical:true,status:'amarillo',notes:null,due_on:'2026-12-01',document_id:null,client_submitted_at:'2026-11-01T10:00:00Z',client_note:'nota QA',client_storage_path:'clients/o/i/a.pdf',client_file_name:'a.pdf',habilitation_requirements:{code:'QA-1',evidence_hint:'foto'}};
-  const tables={
+  const tables=window.qaTables={
    ars:[{id:'ars1',code:'QA',name:'ARS QA'}],
    v_glosa_pareto:[{reason_name:'Motivo QA',ars_id:'ars1',ars_name:'ARS QA',amount:500}],
    v_ars_reconciliation:[{ars_id:'ars1',ars:'ARS QA',radicado:10000,pagado:0,glosa_aceptada:0,saldo:10000}],
@@ -29,15 +29,16 @@ const mocks={
    bi_open_balance_by_client:[{cliente:'Cliente QA',radicaciones:1,radicado:10000,pagado:0,disputa:0,saldo:10000,vencido:0}],
    bi_service_mix_agg:[{internal_code:'C-1',description:'Consulta QA',total_lines:2,total_quantity:2,total_amount:2000}],
    bi_glosa_pareto_agg:[{reason_name:'Motivo QA',category:'Admin',servicios:1,glosado:500,aceptado:0,recuperado:0}]};
-  const q=(data)=>{let one=false;const p=new Proxy({},{get:(_,k)=>k==='then'?(ok)=>ok({data:one?(Array.isArray(data)?data[0]??null:data):data,count:Array.isArray(data)?data.length:0,error:null}):()=>{if(k==='maybeSingle'||k==='single')one=true;return p;}});return p;};
-  export const sb=()=>({from:(t)=>q(tables[t]??[]),rpc:(n)=>{window.rpcs.push(n);return q(rpcs[n]??[]);},storage:{from:()=>({})},auth:{getUser:async()=>({data:{user:null}})}});`
+  const q=(data,error=null)=>{let one=false;const p=new Proxy({},{get:(_,k)=>k==='then'?(ok)=>ok({data:one?(Array.isArray(data)?data[0]??null:data):data,count:Array.isArray(data)?data.length:0,error}):()=>{if(k==='maybeSingle'||k==='single')one=true;return p;}});return p;};
+  export const sb=()=>({from:(t)=>window.missingView===t?q(null,{message:'Vista no disponible'}):q(tables[t]??[]),rpc:(n)=>{window.rpcs.push(n);return q(rpcs[n]??[]);},storage:{from:()=>({})},auth:{getUser:async()=>({data:{user:null}})}});`
 };
-async function open(modulo,ctx){
+async function open(modulo,ctx,missingView=null){
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;
   if(p==='/')return route.fulfill({contentType:'text/html',body:'<main></main><div id="toasts"></div>'});
   if(p==='/favicon.ico')return route.fulfill({body:''});
   return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:mocks[p]??await readFile(new URL(p.slice(1),root))});});
+ await page.addInitScript(view=>{window.missingView=view;},missingView);
  await page.goto('http://127.0.0.1:8883/');
  await page.evaluate(async([modulo,ctx])=>{window.rpcs=[];const m=await import(modulo);await m.render(document.querySelector('main'),{...ctx,setTitle(){}});},[modulo,ctx]);
  return {page,errors};
@@ -45,6 +46,36 @@ async function open(modulo,ctx){
 const fails=[];
 async function check(name,fn){try{await fn();console.log('PASS:',name);}catch(e){fails.push(name);console.log('FAIL:',name,'—',e.message.split('\n')[0]);}}
 try{
+ await check('Glosas conserva indicadores y motivos si falta la conciliación',async()=>{
+  const {page,errors}=await open('/js/modules/glosas.js',{role:'super_admin'},'v_ars_reconciliation');
+  await page.locator('#rate').getByText(/Tasa por ARS no disponible/).waitFor({timeout:5000});
+  assert.match(await page.locator('#par').innerText(),/Motivo QA/);
+  assert.ok(await page.locator('#k .kpi').count());
+  await page.evaluate(()=>window.missingView=null);
+  await page.click('#rate button');
+  await page.locator('#rate b').getByText(/5%/).waitFor({timeout:3000});
+  assert.deepEqual(errors,[]);await page.close();
+ });
+ await check('Glosas evita una tasa parcial si falta un importe de la misma ARS',async()=>{
+  const {page,errors}=await open('/js/modules/glosas.js',{role:'super_admin'},'v_ars_reconciliation');
+  await page.locator('#rate button').waitFor({timeout:3000});
+  await page.evaluate(()=>{
+   window.qaTables.v_ars_reconciliation.unshift({ars_id:'ars1',radicado:null});
+   window.missingView=null;
+  });
+  await page.click('#rate button');
+  await page.locator('#rate b').getByText(/Sin base/).waitFor({timeout:3000});
+  assert.deepEqual(errors,[]);await page.close();
+ });
+ for(const missing of [true,false]) await check('Pipeline distingue fallo y lista vacía '+missing,async()=>{
+  const {page,errors}=await open('/js/modules/dashboard.js',{role:'super_admin'},missing?'v_pipeline_real':null);
+  await page.locator('[data-t="crecimiento"]').click({timeout:5000});
+  const card=page.locator('#body .kpi').filter({hasText:'Pipeline ponderado'});
+  await card.waitFor({timeout:5000});
+  assert.match(await card.innerText(),missing?/No se pudo consultar/:/0 oportunidades/);
+  assert.equal((await page.locator('#body').innerText()).includes('Si se ganara todo'),!missing);
+  assert.deepEqual(errors,[]);await page.close();
+ });
  await check('Glosas: indicadores, motivos, tasa por ARS y bandeja',async()=>{
   const {page,errors}=await open('/js/modules/glosas.js',{role:'super_admin'});
   await page.locator('#par').getByText('Motivo QA').waitFor({timeout:5000});

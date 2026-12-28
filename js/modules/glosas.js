@@ -14,7 +14,7 @@ const pct = (a, b) => (Number(b) > 0 ? Math.round((1000 * Number(a)) / Number(b)
 const bar = (v, max, color = 'var(--navy-2)') => html`<div style="height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden;margin-top:4px"><div style="height:100%;width:${max ? Math.max(2, Math.round((100 * v) / max)) : 0}%;background:${color}"></div></div>`;
 /** Score heurístico de prioridad para glosas abiertas: urgencia del plazo + monto. */
 const glosaRisk = (g) => {
-  if (!GLOSA_OPEN.includes(g.status)) return null;
+  if (!GLOSA_OPEN.includes(g.status) || !hasDeadline(g)) return null;
   const dl = Number(g.days_left), amt = Number(g.amount);
   if (dl < 0) return ['Vencida', 'bad'];
   if (dl <= 3) return ['Urgente', 'bad'];
@@ -24,19 +24,54 @@ const glosaRisk = (g) => {
   return null;
 };
 
+const hasDeadline = g => g.days_left != null && g.days_left !== '' && Number.isFinite(Number(g.days_left));
+const deadlineLabel = g => {
+  if (!hasDeadline(g)) return 'Sin plazo';
+  const days = Number(g.days_left);
+  if (days < 0) return 'Vencida';
+  return days === 0 ? 'Vence hoy' : days === 1 ? 'Vence mañana' : `En ${days} días`;
+};
+
+function mobileGlosa(g, staff) {
+  const [label, color] = glosaStatus(g.status);
+  const open = GLOSA_OPEN.includes(g.status);
+  const risk = glosaRisk(g);
+  return html`<details>
+    <summary>
+      <div class="gl-line"><small>${g.glosa_folio || g.folio} · ${g.ars_name}</small>
+        <span class="pill ${open ? risk?.[1] || '' : color}">${open ? deadlineLabel(g) : label}</span></div>
+      <div class="gl-reason">${g.main_reason || 'Sin motivo registrado'}</div>
+      <div class="gl-line"><div><small>${open ? 'En disputa' : 'Glosado'} </small><b>${money(open ? g.in_dispute : g.amount)}</b></div>
+        <span class="gl-more">Detalle</span></div>
+    </summary>
+    <div class="gl-extra">
+      <div>${g.provider_name}${staff && g.client_name ? ` · ${g.client_name}` : ''}</div>
+      <div>${g.folio} · ${label}</div>
+      <div>Glosado · ${money(g.amount)}</div>
+      ${open ? html`<div>Fecha límite · ${date(g.appeal_deadline)}</div>` : ''}
+      <a class="btn" href="#/glosas/${g.id}">Abrir ficha</a>
+    </div>
+  </details>`;
+}
+
 export async function render(main, ctx) {
   if (ctx.arg) return renderDetail(main, ctx);
   const staff = isStaff(ctx.role);
   const st = { group: 'abiertas', arsId: '', q: '', page: 0 };
   paint(main, html`
-    <div class="page-head"><div class="t"><h2>Glosas</h2><p>Cada glosa se trabaja dos veces: se apela para recuperar el dinero y se corrige la causa para que no se repita.</p></div></div>
+    <div class="gl-board"><div class="page-head"><div class="t"><h2>Glosas<span class="gl-mobile-title"> y recuperación</span></h2><p>Cada glosa se trabaja dos veces: se apela para recuperar el dinero y se corrige la causa para que no se repita.</p></div></div>
     <div class="grid kpis" id="k"></div>
-    <div class="grid two" style="margin-top:14px"><div class="card"><h2>Principales motivos</h2><p class="sub">Monto glosado por motivo (Pareto).</p><div id="par"></div></div>
+    <div class="grid two gl-analysis" style="margin-top:14px"><div class="card"><h2>Principales motivos</h2><p class="sub">Monto glosado por motivo (Pareto).</p><div id="par"></div></div>
       <div class="card"><h2>Tasa de glosa por ARS</h2><p class="sub">Glosado sobre lo radicado.</p><div id="rate"></div></div></div>
     <div class="tabs" id="tabs" role="group" aria-label="Estado" style="margin-top:14px"></div>
     <div class="toolbar"><label class="sr-only" for="q">Buscar</label><input class="input grow" id="q" type="search" placeholder="Folio, prestador, cliente o referencia ARS">
       <label class="sr-only" for="ars">ARS</label><select class="input" id="ars" style="width:auto"><option value="">Todas las ARS</option></select></div>
-    <div id="l"></div>
+    <div class="gl-local">
+      <label for="gl-order">En esta página</label>
+      <select class="input" id="gl-order"><option value="deadline">Fecha límite</option><option value="amount">Mayor glosado</option></select>
+      <button type="button" class="btn" id="gl-soon" aria-pressed="false" title="Abiertas con plazo de 0 a 15 días">≤ 15 días</button>
+    </div>
+    <div id="l"></div></div>
     ${can('glosas.edit', ctx.role) ? html`<div class="card" style="margin-top:14px"><h2>Banco de respuestas</h2><p class="sub">Respuestas por motivo y ARS para apelar más rápido. La tasa de éxito es lo recuperado sobre lo glosado en las glosas ya resueltas que usaron cada respuesta.</p><div id="bank"></div></div>
     <div class="card" style="margin-top:14px"><h2>Catálogo de causas (agente IA)</h2><p class="sub">Causa probable, acciones recomendadas y tip de prevención por motivo. Lo consume el análisis automático de cada glosa.</p><div id="causas"></div></div>` : ''}`);
   if ($('#bank', main)) drawBank($('#bank', main));
@@ -46,42 +81,131 @@ export async function render(main, ctx) {
   drawTabs();
   listArs().then((a) => paint($('#ars', main), html`<option value="">Todas las ARS</option>${a.map((x) => opt(x.id, x.name))}`)).catch(() => { toast('No se pudieron cargar las ARS', 'warn'); });
 
-  // 5.48.3 · Skeleton de los KPIs mientras las 3 RPCs cargan (1-3 s con base real).
-  // Antes el panel quedaba en blanco y el usuario pensaba que la pantalla se congeló.
-  paint($('#k', main), loadingView(4));
-  paint($('#par', main), loadingView(3));
-  paint($('#rate', main), loadingView(3));
-
-  Promise.all([glosaSummary({ realOnly: staff }), glosaPareto({ realOnly: staff }), arsReconciliation({ realOnly: staff })]).then(([k, par, rec]) => {
+  // Un fallo de conciliación no debe bloquear el resumen ni los motivos.
+  const options = { realOnly: staff };
+  let pareto;
+  function getReasons() {
+    return pareto ??= glosaPareto(options).then((rows) => {
+      if (rows.some((r) => !hasAmount(r.amount))) throw new Error('Hay glosas sin importe confirmado.');
+      return rows;
+    }).catch((error) => { pareto = null; throw error; });
+  }
+  function hasAmount(value) {
+    return (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value));
+  }
+  loadInto($('#k', main), () => glosaSummary(options), (k) => {
     const recov = Number(k.total_recovered), acc = Number(k.total_accepted);
-    paint($('#k', main), html`
-      <div class="kpi"><div class="l">Glosado</div><div class="v">${money(k.total_amount)}</div><div class="h">${num(k.total_count)} glosas</div></div>
-      <div class="kpi"><div class="l">En disputa</div><div class="v">${money(k.total_in_dispute)}</div></div>
-      <div class="kpi"><div class="l">Recuperado</div><div class="v" style="color:var(--ok)">${money(recov)}</div><div class="h">${pct(recov, recov + acc)}% de lo resuelto</div></div>
-      <div class="kpi"><div class="l">Vencen en 7 días o menos</div><div class="v" style="${k.soon_count ? 'color:var(--bad)' : ''}">${num(k.soon_count)}</div><div class="h">Incluye las vencidas</div></div>
-      <div class="kpi" title="Glosas abiertas que deben responderse en los próximos 15 días (SLA interno SOFA)"><div class="l">SLA ≤ 15 días</div><div class="v" style="${k.sla15_count > 5 ? 'color:var(--warn)' : ''}">${num(k.sla15_count)}</div><div class="h">${money(k.sla15_amount)}</div></div>`);
+    const resolved = recov + acc;
+    const valid = hasAmount(k.total_recovered) && hasAmount(k.total_accepted) && Number.isFinite(resolved) && recov >= 0 && acc >= 0;
+    const rate = valid && resolved > 0 ? pct(recov, resolved) : null;
+    return html`
+      <div class="gl-metrics">
+        <div class="gl-pair"><div><small>En disputa</small><strong>${money(k.total_in_dispute)}</strong></div>
+          <div><small>Recuperado</small><strong>${money(k.total_recovered)}</strong></div></div>
+        ${rate === null ? html`<div class="small muted">${valid ? 'Sin montos resueltos' : 'Porcentaje no disponible'}</div>`
+          : html`<progress aria-label="Porcentaje recuperado" value="${rate}" max="100"></progress>
+            <small>${rate}% recuperado de ${money(resolved)} resueltos</small>`}
+        <details><summary>Totales generales · ${num(k.total_count)} glosas</summary>
+          <div>Glosado · ${money(k.total_amount)}</div>
+          <div>Hasta 7 días, incluidas vencidas · ${num(k.soon_count)}</div>
+          <div>De 0 a 15 días · ${num(k.sla15_count)} · ${money(k.sla15_amount)}</div>
+        </details>
+      </div>
+      <div class="kpi gl-desktop-kpi"><div class="l">Glosado</div><div class="v">${money(k.total_amount)}</div><div class="h">${num(k.total_count)} glosas</div></div>
+      <div class="kpi gl-desktop-kpi"><div class="l">En disputa</div><div class="v">${money(k.total_in_dispute)}</div></div>
+      <div class="kpi gl-desktop-kpi"><div class="l">Recuperado</div><div class="v" style="color:var(--ok)">${money(k.total_recovered)}</div><div class="h">${rate === null ? 'Sin tasa disponible' : `${rate}% de lo resuelto`}</div></div>
+      <div class="kpi gl-desktop-kpi"><div class="l">Vencen en 7 días o menos</div><div class="v" style="${k.soon_count ? 'color:var(--bad)' : ''}">${num(k.soon_count)}</div><div class="h">Incluye las vencidas</div></div>
+      <div class="kpi gl-desktop-kpi" title="Glosas abiertas que deben responderse en los próximos 15 días (SLA interno SOFA)"><div class="l">SLA ≤ 15 días</div><div class="v" style="${k.sla15_count > 5 ? 'color:var(--warn)' : ''}">${num(k.sla15_count)}</div><div class="h">${money(k.sla15_amount)}</div></div>`;
+  });
+  loadInto($('#par', main), getReasons, (par) => {
     const byReason = {}; par.forEach((p) => { byReason[p.reason_name] = (byReason[p.reason_name] || 0) + Number(p.amount); });
     const reasons = Object.entries(byReason).sort((a, b) => b[1] - a[1]).slice(0, 8); const maxR = reasons[0]?.[1] || 0;
-    paint($('#par', main), reasons.length ? html`${reasons.map(([n, v]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${money(v)}</b></div>${bar(v, maxR, 'var(--red)')}</div>`)}` : html`<p class="small muted">Aún no hay glosas.</p>`);
+    return reasons.length ? html`${reasons.map(([n, v]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${money(v)}</b></div>${bar(v, maxR, 'var(--red)')}</div>`)}` : html`<p class="small muted">Aún no hay glosas.</p>`;
+  }, { isEmpty: () => false });
+
+  const rateBox = $('#rate', main);
+  async function loadRates() {
+    paint(rateBox, loadingView(3));
+    try {
+      const [par, rec] = await Promise.all([getReasons(), arsReconciliation(options)]);
+      paint(rateBox, rateView(par, rec));
+    } catch {
+      paint(rateBox, html`<div class="note" role="status">Tasa por ARS no disponible. No se pudieron verificar los importes. <button type="button" class="btn sm">Reintentar</button></div>`);
+      $('button', rateBox).addEventListener('click', loadRates);
+    }
+  }
+  loadRates();
+  function rateView(par, rec) {
     const byArs = {}; par.forEach((p) => { byArs[p.ars_id] = byArs[p.ars_id] || { name: p.ars_name, g: 0 }; byArs[p.ars_id].g += Number(p.amount); });
-    const radByArs = {}; rec.forEach((r) => { radByArs[r.ars_id] = (radByArs[r.ars_id] || 0) + Number(r.radicado || 0); });
-    const rates = Object.entries(byArs).map(([id, x]) => [x.name, pct(x.g, radByArs[id]), x.g]).sort((a, b) => b[1] - a[1]);
-    paint($('#rate', main), rates.length ? html`${rates.map(([n, r, g]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${r}% · ${money(g)}</b></div>${bar(r, Math.max(...rates.map((x) => x[1])), r > 5 ? 'var(--red)' : 'var(--navy-2)')}</div>`)}<p class="small muted">Meta de SOFA: menos de 5%.</p>` : html`<p class="small muted">Sin datos.</p>`);
-  }).catch((e) => paint($('#k', main), errorView(e)));
+    const radByArs = {};
+    for (const r of rec) {
+      // Un importe ausente invalida la base completa de esa ARS.
+      radByArs[r.ars_id] = hasAmount(r.radicado) ? (radByArs[r.ars_id] ?? 0) + Number(r.radicado) : NaN;
+    }
+    const rates = Object.entries(byArs).map(([id, x]) => [x.name, radByArs[id] > 0 ? pct(x.g, radByArs[id]) : null, x.g]).sort((a, b) => b[1] - a[1]);
+    return rates.length ? html`${rates.map(([n, r, g]) => html`<div style="margin:8px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${n}</span><b>${r == null ? 'Sin base' : `${r}%`} · ${money(g)}</b></div>${r == null ? '' : bar(r, Math.max(...rates.map((x) => x[1])), r > 5 ? 'var(--red)' : 'var(--navy-2)')}</div>`)}<p class="small muted">Meta de SOFA: menos de 5%.</p>` : html`<p class="small muted">Sin datos.</p>`;
+  }
 
   const list = $('#l', main);
-  const load = () => loadInto(list, () => listGlosas({ ...st, size: CONFIG.PAGE_SIZE, realOnly: staff }), ({ data, count }) => html`
-    <div class="table-wrap"><table class="t cards"><thead><tr><th>Glosa · radicación</th><th>Prestador</th><th>ARS</th><th>Motivo principal</th><th class="n">Glosado</th><th class="n">En disputa</th><th>Estado</th><th>Responder antes de</th><th title="Score de prioridad: urgencia del plazo + monto (SLA interno SOFA)">Prioridad</th></tr></thead>
+  const order = $('#gl-order', main);
+  const soon = $('#gl-soon', main);
+  let rows = [];
+  function drawCards() {
+    const cards = $('.gl-cards', list);
+    if (!cards) return;
+    const filtered = soon.getAttribute('aria-pressed') === 'true';
+    const visible = filtered ? rows.filter(g => GLOSA_OPEN.includes(g.status) && hasDeadline(g)
+      && Number(g.days_left) >= 0 && Number(g.days_left) <= 15) : [...rows];
+    if (order.value === 'amount') visible.sort((a, b) => Number(b.amount) - Number(a.amount));
+    paint(cards, visible.length ? html`${visible.map(g => mobileGlosa(g, staff))}`
+      : html`<p class="note">No hay glosas con este plazo en la página actual.</p>`);
+  }
+  order.addEventListener('change', drawCards);
+  soon.addEventListener('click', () => {
+    soon.setAttribute('aria-pressed', String(soon.getAttribute('aria-pressed') !== 'true'));
+    drawCards();
+  });
+  // La lista de escritorio conserva el orden y la paginación originales del servicio.
+  const mobile = window.matchMedia('(max-width:700px)');
+  const search = $('#q', main);
+  const fullHint = search.placeholder;
+  search.title = fullHint;
+  const observer = new ResizeObserver(() => {
+    if (!list.isConnected) { observer.disconnect(); return; }
+    search.placeholder = mobile.matches ? 'Buscar glosa' : fullHint;
+    const cards = $('.gl-cards', list);
+    if (!cards) return;
+    if (!mobile.matches) cards.replaceChildren();
+    else if (!cards.childElementCount) drawCards();
+  });
+  observer.observe(list);
+  const load = async () => {
+    const target = document.createElement('div');
+    list.replaceChildren(target);
+    const request = { ...st, size: CONFIG.PAGE_SIZE, realOnly: staff };
+    await loadInto(target, async () => {
+      const result = await listGlosas(request);
+      if (list.contains(target)) rows = result.data;
+      return result;
+    }, ({ data, count }) => html`
+    <div class="gl-cards" aria-live="polite"></div>
+    <div class="table-wrap gl-table"><table class="t cards"><thead><tr><th>Glosa · radicación</th><th>Prestador</th><th>ARS</th><th>Motivo principal</th><th class="n">Glosado</th><th class="n">En disputa</th><th>Estado</th><th>Responder antes de</th><th title="Score de prioridad: urgencia del plazo + monto (SLA interno SOFA)">Prioridad</th></tr></thead>
     <tbody>${data.map((g) => { const [l, c] = glosaStatus(g.status); const open = GLOSA_OPEN.includes(g.status); const risk = glosaRisk(g); return html`<tr data-id="${g.id}" style="cursor:pointer">
       <td data-l="Radicación"><a href="#/glosas/${g.id}" class="mono"><b>${g.glosa_folio || g.folio}</b></a>${g.glosa_folio ? html`<div class="small mono">${g.folio}</div>` : ''}<div class="small muted">${period(g.period)}${g.ars_reference ? ` · ${g.ars_reference}` : ''}</div></td>
       <td data-l="Prestador" title="${g.provider_name}">${g.provider_name}${isStaff(ctx.role) ? html`<div class="small muted">${g.client_name}</div>` : ''}</td>
       <td data-l="ARS" title="${g.ars_name}">${g.ars_name}</td><td data-l="Motivo" title="${g.main_reason || ''}">${g.main_reason || '—'}${g.items > 1 ? html` <span class="small muted">(${g.items} servicios)</span>` : ''}</td>
       <td data-l="Glosado" class="n">${money(g.amount)}</td><td data-l="En disputa" class="n">${money(g.in_dispute)}</td>
       <td data-l="Estado"><span class="pill ${c}" title="${l} · ${g.status}">${l}</span></td>
-      <td data-l="Plazo">${open ? html`${date(g.appeal_deadline)}<div class="small" style="${g.days_left < 0 ? 'color:var(--bad);font-weight:600' : g.days_left <= 7 ? 'color:var(--warn);font-weight:600' : ''}">${g.days_left < 0 ? `Vencida hace ${-g.days_left} días` : `Faltan ${g.days_left} días`}</div>` : '—'}</td>
+      <td data-l="Plazo">${open ? html`${date(g.appeal_deadline)}<div class="small" style="${g.days_left < 0 ? 'color:var(--bad);font-weight:600' : g.days_left <= 7 ? 'color:var(--warn);font-weight:600' : ''}">${deadlineLabel(g)}</div>` : '—'}</td>
       <td data-l="Prioridad">${risk ? html`<span class="pill ${risk[1]}">${risk[0]}</span>` : ''}</td></tr>`; })}</tbody></table></div>${pager(count, st.page)}`,
   { isEmpty: (r) => !r.data.length, empty: () => emptyView(st.group === 'abiertas' ? 'Sin glosas abiertas' : 'Sin glosas', 'Las glosas se registran desde la ficha de una radicación ya radicada.', html`<a class="btn" href="#/radicaciones">Ir a radicaciones</a>`) });
-  $('#tabs', main).addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { st.group = b.dataset.g; st.page = 0; drawTabs(); load(); } });
+    if (!list.contains(target)) return;
+    if (mobile.matches) drawCards();
+  };
+  $('#tabs', main).addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { st.group = b.dataset.g; st.page = 0;
+    soon.disabled = st.group === 'resueltas';
+    if (soon.disabled) soon.setAttribute('aria-pressed', 'false');
+    drawTabs(); load(); } });
   debounceSearch($('#q', main), st, load);
   $('#ars', main).addEventListener('change', (e) => { st.arsId = e.target.value; st.page = 0; load(); });
   list.addEventListener('click', (e) => {

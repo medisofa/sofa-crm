@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const { chromium } = await import(process.env.SOFA_PLAYWRIGHT_MODULE || 'playwright');
 const root = new URL('../../', import.meta.url);
-const browser = await chromium.launch({ executablePath: process.env.SOFA_CHROME || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.SOFA_CHROME || '/usr/bin/chromium', args: ['--no-sandbox'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -39,23 +39,23 @@ try {
     const m = await import('/js/modules/mi-habilitacion.js');
     await m.render(document.querySelector('main'), { role: 'client', membership: { organization_id: 'org-1' } });
   });
-  await page.locator('section.i18-card').waitFor();
+  await page.locator('.mh-hero').waitFor();
   assert.match(await page.locator('h3').first().textContent(), /Centro Demo/);
   assert.equal(await page.locator('details').count(), 2, 'Dos áreas plegables');
-  assert.equal(await page.locator('.mh-sum-bar i').count(), 2, 'Barra de avance por área');
-  const w = await page.locator('details', { hasText: 'Expediente DGHA' }).locator('.mh-sum-bar i').evaluate(el => el.style.width);
+  assert.equal(await page.locator('.mh-area-bar i').count(), 2, 'Barra de avance por área');
+  const w = await page.locator('details', { hasText: 'Expediente DGHA' }).locator('.mh-area-bar i').evaluate(el => el.style.width);
   assert.equal(w, '50%', 'El área con 1 de 2 verdes muestra 50%');
   // Upload UI presente para un pendiente
   assert.equal(await page.getByRole('button', { name: 'Lo entregué' }).count(), 2, 'Dos requisitos permiten entregar');
   // Buscar filtra
   const q = page.locator('.mh-search').first();
-  await q.fill('no objec'); await page.waitForTimeout(80);
-  assert.equal(await page.locator('li:visible').count(), 1, 'El buscador deja solo la No Objeción');
+  await q.fill('no objec');
+  assert.equal(await page.locator('.mh-items li:visible').count(), 1, 'El buscador deja solo la No Objeción');
   assert.ok(!(await page.locator('details', { hasText: 'Planta física' }).first().isVisible()), 'El área sin coincidencias se oculta');
-  await q.fill('zzzz'); await page.waitForTimeout(80);
+  await q.fill('zzzz');
   assert.match(await page.locator('.i18-note', { hasText: 'coincide' }).first().textContent(), /Ningún documento coincide/);
-  await q.fill(''); await page.waitForTimeout(80);
-  assert.equal(await page.locator('li:visible').count(), 4, 'Al borrar vuelven los 4 documentos');
+  await q.fill('');
+  assert.equal(await page.locator('.mh-items li:visible').count(), 4, 'Al borrar vuelven los 4 documentos');
   assert.equal(errors.length, 0, 'Sin errores JS: ' + errors.join(' | '));
   console.log('PASS mi-habilitacion · áreas plegables, avance por área y buscador');
 } finally { await browser.close(); }

@@ -19,14 +19,15 @@ try {
   window.reads=[];window.writes=[];window.rows=['programada','confirmada','en_espera','en_consulta','atendida','cancelada'].map((status,i)=>({id:String(i),status,patient:i===0?'<script>sin ejecutar</script>':'Paciente '+i,doctor:'Médico',time:'08:00'}));
   window.flow=await import('/js/modules/flujo-pacientes.js');await flow.render(document.querySelector('main'),{role:'client'});
  });
- assert.equal(await page.locator('.flow-col').count(),5);
- assert.deepEqual(await page.locator('.flow-col h3').allTextContents(),['Agendados 1','Confirmados 1','En sala 1','En consulta 1','Atendidos 1']);
+ assert.equal(await page.locator('.flow-col').count(),6);
+ assert.deepEqual(await page.locator('.flow-col h3').allTextContents(),['Agendados','Confirmados','En sala','En consulta','Atendidos','Facturada']);
+ assert.deepEqual(await page.locator('.flow-count').allTextContents(),['1','1','1','1','1','0']);
  assert.equal(await page.locator('.flow-card').count(),5);
  assert.equal(await page.locator('main script').count(),0);
  assert.match(await page.locator('h2').textContent(),/Plan del día/);
  assert.equal(await page.locator('[data-arrive]').count(),2);
  await page.locator('[data-arrive="1"]').click();
- await page.waitForFunction(()=>document.querySelectorAll('.flow-col')[1].querySelector('.pill').textContent==='0');
+ await page.waitForFunction(()=>document.querySelectorAll('.flow-col')[1].querySelector('.flow-count').textContent==='0');
  assert.deepEqual(await page.evaluate(()=>writes),[{id:'1',status:'en_espera'}]);
  await page.locator('#fp-org').selectOption('org-b');
  await page.waitForFunction(()=>reads.at(-1).org==='org-b');
@@ -36,12 +37,13 @@ try {
  await page.getByText(/No se pudo conectar con el servidor/).waitFor();
  await page.evaluate(()=>{location.hash='#/seguimiento-hoy'});
  await page.evaluate(async()=>{window.followup=await import('/js/modules/seguimiento-hoy.js');await followup.render(document.querySelector('main'),{role:'client'});});
- assert.equal(await page.locator('main a').count(),5);
+ assert.deepEqual(await page.locator('main a').evaluateAll(a=>a.map(link=>link.getAttribute('href'))),
+  ['#/agenda','#/flujo-pacientes','#/mensajes','#/seguimiento']);
  assert.equal(await page.locator('main input,main textarea').count(),0);
- await page.getByText('Próximas funciones · En construcción',{exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Seguimiento de hoy',exact:true}).waitFor();
  await page.evaluate(async()=>followup.render(document.querySelector('main'),{role:'billing'}));
  assert.equal(await page.locator('main a').count(),0);
  await page.getByRole('alert').waitFor();
  assert.deepEqual(errors,[]);
- console.log('PASS: cinco estados exclusivos, transiciones existentes, consultorio, XSS, móvil, fallo de red, seguimiento y denegación por rol.');
+ console.log('PASS: seis columnas, transiciones existentes, consultorio, XSS, móvil, fallo de red, seguimiento y denegación por rol.');
 }finally{await browser.close();}

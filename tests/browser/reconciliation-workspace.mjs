@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir}from'node:fs/promises';
 const{chromium}=await import(process.env.SOFA_PLAYWRIGHT_MODULE||'playwright');
 const root=new URL('../../',import.meta.url);
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const browser=await chromium.launch({executablePath:process.env.SOFA_CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1500,height:1120},locale:'es-DO'});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',()=>{throw Error('Native prompt must not be used');});
  await page.route('**/*',async route=>{
@@ -62,7 +62,12 @@ try{
  await page.locator('[data-movement="dep-a"]').click();await page.getByRole('button',{name:'Registrar el pago de la ARS',exact:true}).click();await page.getByRole('button',{name:'Registrar y conciliar',exact:true}).waitFor();await page.getByRole('button',{name:'Registrar y conciliar',exact:true}).click();await page.getByRole('dialog',{name:'Registrar pago y conciliar',exact:true}).getByRole('button',{name:'Registrar y conciliar',exact:true}).click();await page.waitForFunction(()=>writes.some(x=>x.name==='bank_register_payment'));
  assert.deepEqual(await page.evaluate(()=>writes.find(x=>x.name==='bank_register_payment').args),{p_movement:'dep-a',p_ars:'ars-a',p_allocations:[{submission_id:'sub-a',amount:1500}]});
  await page.locator('[data-movement="dep-b"]').click();await page.getByRole('button',{name:'No es de ARS',exact:true}).click();await page.locator('#bk-ignore-reason').fill('Depósito privado identificado.');await page.getByRole('button',{name:'Confirmar clasificación',exact:true}).click();await page.waitForFunction(()=>writes.some(x=>x.name==='bank_ignore'));
- await page.locator('.rw-upload>summary').click();await page.locator('#bk-bank').fill('Banco de ejemplo');await page.locator('#bk-file').setInputFiles({name:'estado-ejemplo.csv',mimeType:'text/csv',buffer:Buffer.from('Fecha,Descripción,Referencia,Monto\n10/11/2026,Depósito CSV ficticio,REF-CSV,750\n')});await page.getByRole('button',{name:'Revisar el archivo',exact:true}).click();await page.getByRole('button',{name:/Confirmar: guardar 1/}).waitFor();assert.equal(await page.evaluate(()=>writes.some(x=>x.name==='bank_import')),false);await page.getByRole('button',{name:/Confirmar: guardar 1/}).click();await page.waitForFunction(()=>writes.some(x=>x.name==='bank_import'));
+ await page.locator('.rw-upload>summary').click();
+ await page.locator('#bk-file').setInputFiles({name:'incompleto.csv',mimeType:'text/csv',buffer:Buffer.from('Fecha,Descripción,Referencia,Monto\n10/11/2026,Ficticio,REF-CSV,\n')});
+ await page.getByRole('button',{name:'Revisar el archivo',exact:true}).click();
+ await page.getByText(/filas sin monto/).waitFor();
+ assert.equal(await page.evaluate(()=>calls.some(x=>x.name==='bank_import')),false);
+ await page.locator('#bk-bank').fill('Banco de ejemplo');await page.locator('#bk-file').setInputFiles({name:'estado-ejemplo.csv',mimeType:'text/csv',buffer:Buffer.from('Fecha,Descripción,Referencia,Monto\n10/11/2026,Depósito CSV ficticio,REF-CSV,750\n')});await page.getByRole('button',{name:'Revisar el archivo',exact:true}).click();await page.getByRole('button',{name:/Confirmar: guardar 1/}).waitFor();assert.equal(await page.evaluate(()=>writes.some(x=>x.name==='bank_import')),false);await page.getByRole('button',{name:/Confirmar: guardar 1/}).click();await page.waitForFunction(()=>writes.some(x=>x.name==='bank_import'));
  const beforeSupport=await page.evaluate(()=>writes.length);await page.evaluate(()=>show('admin',{orgId:'org-a'}));assert.equal(await page.getByRole('button',{name:'Deshacer asociación',exact:true}).count(),0);assert.equal(await page.locator('.rw-upload').count(),0);assert.equal(await page.getByRole('button',{name:'Registrar el pago de la ARS',exact:true}).count(),0);assert.equal(await page.evaluate(()=>writes.length),beforeSupport);
  assert.deepEqual(errors,[]);console.log('PASS conciliación: comparación explícita, motivo/confirmación, error recuperable, búsqueda autorización readonly, aplicación separada, registrar/deshacer/noARS/importación conservados, soporte y móvil.');
 }finally{await browser.close();}

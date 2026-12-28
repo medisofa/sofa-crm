@@ -5,12 +5,11 @@ on:
     branches: ["main", "architecture/mvp-production-v1"]
     paths:
       - "js/**/*.js"
+      - "tests/*.test.mjs"
+      - "tests/navigation-*.json"
+      - "package.json"
       - ".github/workflows/static-app-ci.yml"
-  # pull_request sin `paths:` a propósito: los 3 steps (node --check sobre js/,
-  # integridad del dashboard, wiring de autoentrenamiento) son todos baratos
-  # (segundos, sin npm install). Correrlo en todo PR es el paso previo para
-  # hacerlo `required_status_checks` de la rama `main` sin que se quede pending
-  # indefinidamente en PRs que tocan solo SQL, docs o CI.
+  # Ejecutar las comprobaciones locales en todo PR, incluso si solo cambia documentación.
   pull_request:
 
 jobs:
@@ -23,6 +22,8 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: find js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Ejecutar pruebas de Node, incluida la navegación por rol
+        run: npm test
       - name: Validate dashboard module integrity
         run: |
           node --check js/modules/dashboard-rol.js

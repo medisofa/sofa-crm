@@ -13,7 +13,7 @@ await page.route('**/*',async route=>{
  const u=new URL(route.request().url());
  if(u.hostname!=='127.0.0.1'){external++;return route.abort();}
  if(u.pathname==='/preview.html')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="es" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/variables.css"><link rel="stylesheet" href="/css/components.css"><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/iter18.css"><main class="page"></main></html>'});
- if(u.pathname==='/js/supabase.js')return route.fulfill({contentType:'text/javascript',body:'export const sb=()=>window.mockDB;'});
+ if(u.pathname==='/js/supabase.js')return route.fulfill({contentType:'text/javascript',body:'export const sb=()=>window.mockDB; export const clearTrustedDevice=()=>{};'});
  try{return route.fulfill({body:await readFile(root+u.pathname),contentType:u.pathname.endsWith('.js')?'text/javascript':u.pathname.endsWith('.css')?'text/css':'text/plain'});}catch{return route.fulfill({status:404,body:'Missing'});}
 });
 await page.goto('http://127.0.0.1:8881/preview.html');
@@ -75,6 +75,9 @@ await page.evaluate(async()=>{
  await usersRender(document.querySelector('main'),{...ctx,role:'super_admin'});
 });
 await page.locator('[data-act="repair"]').waitFor();await page.locator('[data-act="repair"]').click();await page.locator('dialog').waitFor();
+assert.equal(await page.locator('#repair-promote').isChecked(),false);
+await page.getByRole('button',{name:'Desactivar asociación errónea',exact:true}).waitFor();
+await page.locator('#repair-promote').check();
 await page.locator('dialog').getByRole('button',{name:'Corregir y asignar Administrador',exact:true}).click();
 assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='admin_repair_user_access').length),0);
 await page.getByLabel('Motivo de la corrección *').fill('Cuenta propia asociada a un cliente por error');
@@ -93,6 +96,8 @@ assert.equal(await page.locator('dialog').count(),1);
 await page.locator('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
 await page.evaluate(()=>window.repairReject=false);
 await page.locator('[data-act="repair"]').click();await page.locator('dialog').waitFor();
+assert.equal(await page.locator('#repair-promote').isChecked(),false);
+await page.locator('#repair-promote').check();
 await page.getByLabel('Motivo de la corrección *').fill('Cuenta propia asociada a un cliente por error');
 await page.getByLabel('Escribe el correo para confirmar *').fill('repair@example.test');await page.locator('dialog input[name="confirmed"]').check();
 await page.screenshot({path:'/workspace/artifacts/sofa-reparacion-usuarios/vista-correccion.png',fullPage:true});

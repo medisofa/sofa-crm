@@ -21,9 +21,9 @@ export async function render(root, ctx = {}) {
   let lockTimer = null; let alive = true;
   const stopLock = () => { alive = false; clearTimeout(lockTimer); ['click', 'keydown', 'pointermove'].forEach((ev) => root.removeEventListener(ev, bump)); window.removeEventListener('hashchange', stopLock); };
   const bump = () => { if (!alive) return; clearTimeout(lockTimer); lockTimer = setTimeout(lock, LOCK_MS); };
-  function lock() {
+  function lock(manual = false) {
     root.replaceChildren(h('div', { class: 'hc-locked' }, h('h2', {}, 'Historia clínica bloqueada'),
-      h('p', {}, 'Se ocultó por 5 minutos sin uso, para proteger los datos del paciente.'),
+      h('p', {}, manual ? 'Se ocultó la historia para proteger los datos del paciente.' : 'Se ocultó por 5 minutos sin uso, para proteger los datos del paciente.'),
       h('button', { class: 'i18-btn', type: 'button', onclick: () => { stopLock(); render(root, ctx); } }, 'Continuar')));
     stopLock();
   }
@@ -34,7 +34,11 @@ export async function render(root, ctx = {}) {
   root.replaceChildren();
   const top = h('div', { 'aria-live': 'polite' });
   const body = h('div');
-  root.append(h('h2', {}, 'Historia clínica'), top, body);
+  const hide = h('button', { type: 'button', class: 'hc-mobile-only', onclick: () => {
+    if (body.querySelector('form, .hc-form, textarea') && !window.confirm('Al bloquear la historia perderás los cambios sin guardar. ¿Continuar?')) return;
+    lock(true);
+  } }, 'Bloquear');
+  root.append(h('div', { class: 'hc-title' }, h('h2', {}, 'Historia clínica'), hide), top, body);
 
   const isSA = ctx.role === 'super_admin';
   const list = await guarded(top, () => (isSA ? clientOptions() : providerOptions()));
@@ -82,8 +86,14 @@ export async function render(root, ctx = {}) {
     const main = h('div', { 'aria-live': 'polite' }, note('Busque un paciente para abrir su historia.'));
     const logBtn = st.can_write ? h('div', { class: 'hc-side' }, h('button', { class: 'i18-btn i18-sec', type: 'button', onclick: () => accessLog(org, main) }, '¿Quién vio mis historias?'),
       h('p', { class: 'i18-sub' }, '¿Trae historias de otro sistema? SOFA se las importa: envíe el archivo a su contacto en SOFA.')) : '';
-    body.replaceChildren(...banners, h('div', { class: 'hc-layout' },
-      h('aside', { class: 'hc-side' }, h('label', { for: 'hc-q' }, 'Buscar paciente'), q, results, logBtn),
+    const searchToggle = h('button', { class: 'hc-mobile-only hc-search-toggle', type: 'button',
+      'aria-expanded': 'true', 'aria-controls': 'hc-search', onclick: () => {
+        const expand = searchToggle.getAttribute('aria-expanded') !== 'true';
+        searchToggle.setAttribute('aria-expanded', String(expand));
+        if (expand) q.focus();
+      } }, 'Buscar paciente y ver accesos');
+    body.replaceChildren(...banners, h('div', { class: 'hc-layout' }, searchToggle,
+      h('aside', { class: 'hc-side', id: 'hc-search' }, h('label', { for: 'hc-q' }, 'Buscar paciente'), q, results, logBtn),
       main));
     async function search() {
       const rows = await guarded(results, () => rpc('search_patients', { p_org: org, p_q: q.value }));
@@ -91,8 +101,10 @@ export async function render(root, ctx = {}) {
       results.replaceChildren(...(rows.length ? rows.map((r) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: (e) => {
         results.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
         e.currentTarget.setAttribute('aria-pressed', 'true');
+        searchToggle.setAttribute('aria-expanded', 'false');
+        if (searchToggle.offsetWidth) searchToggle.focus();
         openPatient(r.id, main, st);
-      } }, r.name, h('div', { class: 'i18-sub' }, r.doc || r.member || ''))) : [note('Sin resultados. Si es nuevo, créelo en «Pacientes».')]));
+      } }, pii(r.name), h('div', { class: 'i18-sub' }, r.doc || r.member ? pii(r.doc || r.member) : ''))) : [note('Sin resultados. Si es nuevo, créelo en «Pacientes».')]));
     }
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
     q.addEventListener('input', () => { clearTimeout(q._t); if (q.value.trim().length >= 2) q._t = setTimeout(search, 350); });
@@ -194,8 +206,11 @@ export async function render(root, ctx = {}) {
   }
 
   async function openPatient(id, main, st) {
-    const rec = await guarded(main, () => rpc('clinical_record', { p_patient: id }));
-    if (!rec) return;
+    // Una respuesta tardía nunca debe sustituir la ficha elegida más recientemente.
+    const loading = h('div');
+    main.replaceChildren(loading);
+    const rec = await guarded(loading, () => rpc('clinical_record', { p_patient: id }));
+    if (!rec || !alive || !main.contains(loading) || !root.contains(main)) return;
     const w = st.can_write;
     const p = rec.patient;
     st.patient = p;   // edad y sexo para los cálculos de la nota (no sale del navegador)
@@ -210,6 +225,45 @@ export async function render(root, ctx = {}) {
       h('button', { class: 'i18-btn i18-sec', type: 'button', onclick: () => exportRecord(id, pane) }, 'Exportar / imprimir'));
     const sum = rec.summary || {};
     const consentOk = rec.consents.some((c) => c.kind === 'tratamiento_datos' && !c.revoked_at);
+    if (w) {
+      const more = h('button', { class: 'hc-mobile-only hc-extra', type: 'button', 'aria-expanded': 'false',
+        onclick: () => more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true')) }, 'Más acciones');
+      actions.firstElementChild.after(more);
+    }
+    const overview = h('div', { class: 'hc-panel hc-selected', id: 'hc-overview' },
+      h('section', { class: 'i18-card' }, h('h4', { class: 'hc-sec' }, `Resumen clínico${rec.summary_at ? ' · ' + fmtTs(rec.summary_at) : ''}`),
+        h('dl', { class: 'hc-dl' },
+          h('dt', { class: 'hc-summary-allergy' }, 'Alergias'), h('dd', { class: 'hc-summary-allergy' }, sum.alergias || 'No registradas'),
+          h('dt', {}, 'Antecedentes'), h('dd', {}, sum.antecedentes || '—'),
+          h('dt', {}, 'Medicamentos actuales'), h('dd', {}, sum.medicamentos || '—'))),
+      h('details', { class: 'hc-mobile-only hc-consent' }, h('summary', {}, 'Consentimientos'),
+        rec.consents.length ? rec.consents.map(c => h('p', {}, CONSENT[c.kind] || c.kind, c.revoked_at ? ' · Revocado' : ' · Registrado')) : 'Sin registros.'));
+    const notes = h('div', { class: 'hc-panel', id: 'hc-note-list' },
+      h('h4', { class: 'hc-sec' }, `Notas (${rec.notes.length})`),
+      h('div', { class: 'hc-notes' }, rec.notes.length ? rec.notes.map((n) => h('article', { class: 'hc-note' },
+        h('header', {}, h('strong', {}, `${fmtDate(n.date)} · ${n.template_name}`),
+          h('span', { class: `i18-badge ${n.status === 'firmada' ? 'i18-proximo' : 'i18-esta_semana'}` }, n.status === 'firmada' ? `Firmada${n.addenda ? ` · ${n.addenda} adenda(s)` : ''}` : 'Borrador'),
+          h('button', { class: 'i18-link', type: 'button', onclick: () => viewNote(n.id, pane, main, st, id) }, 'Abrir')),
+        h('div', { class: 'i18-sub' }, n.author || ''))) : note('Todavía no hay notas.')));
+    const orders = h('div', { class: 'hc-panel', id: 'hc-orders' },
+      h('h4', { class: 'hc-sec' }, 'Recetas y órdenes'), ordersList(id, pane, rpc));
+    const files = h('div', { class: 'hc-panel', id: 'hc-files' },
+      h('h4', { class: 'hc-sec' }, `Adjuntos (${rec.attachments.length})`),
+      rec.attachments.length ? table([
+        { label: 'Archivo', get: (a) => h('button', { class: 'i18-link', type: 'button', onclick: () => download(a.id, a.name, pane) }, a.name) },
+        { label: 'Tipo', get: (a) => KIND[a.kind] || a.kind },
+        { label: 'Descripción', get: (a) => a.description || '—' },
+        { label: 'Fecha', get: (a) => fmtTs(a.at) }], rec.attachments) : note('Sin adjuntos. Puede adjuntar la historia que el paciente traiga de otro sistema (PDF o foto).'));
+    const panels = [overview, notes, orders, files];
+    const sections = h('nav', { class: 'hc-mobile-only hc-sections', 'aria-label': 'Secciones clínicas' });
+    ['Resumen', `Notas (${rec.notes.length})`, 'Órdenes', 'Adjuntos'].forEach((label, index) => {
+      sections.append(h('button', { type: 'button', 'aria-pressed': String(index === 0), 'aria-controls': panels[index].id,
+        onclick: () => panels.forEach((panel, i) => {
+          sections.children[i].setAttribute('aria-pressed', String(i === index));
+          panel.classList.toggle('hc-selected', i === index);
+        }) }, label));
+    });
+    main.classList.add('hc-record');
     main.replaceChildren(
       // 5.34.0 · pii() difumina nombre y cédula cuando el modo soporte está activo. La edad
       // y el sexo son datos clínicos relevantes para el soporte y no identifican al paciente.
@@ -217,28 +271,11 @@ export async function render(root, ctx = {}) {
         h('span', { class: 'i18-sub' },
           p.doc ? pii(p.doc) : null,
           p.doc && (age != null || p.sex) ? ' · ' : '',
-          [age != null ? `${age} años` : null, p.sex].filter(Boolean).join(' · '))),
+          [age != null ? `${age} años` : null, p.sex].filter(Boolean).join(' · ')),
+        h('div', { class: 'hc-mobile-only hc-allergy' }, h('strong', {}, 'Alergias'), sum.alergias || 'No registradas')),
       actions,
       consentOk ? '' : note(rec.mode === 'activa' ? 'Falta el consentimiento del paciente: regístrelo antes de escribir notas.' : 'Sin consentimiento registrado (en modo prueba no se exige).', rec.mode === 'activa' ? 'error' : 'info'),
-      h('section', { class: 'i18-card' }, h('h4', { class: 'hc-sec' }, `Resumen clínico${rec.summary_at ? ' · ' + fmtTs(rec.summary_at) : ''}`),
-        h('dl', { class: 'hc-dl' },
-          h('dt', {}, 'Alergias'), h('dd', {}, sum.alergias || 'No registradas'),
-          h('dt', {}, 'Antecedentes'), h('dd', {}, sum.antecedentes || '—'),
-          h('dt', {}, 'Medicamentos actuales'), h('dd', {}, sum.medicamentos || '—'))),
-      pane,
-      h('h4', { class: 'hc-sec' }, `Notas (${rec.notes.length})`),
-      h('div', { class: 'hc-notes' }, rec.notes.length ? rec.notes.map((n) => h('article', { class: 'hc-note' },
-        h('header', {}, h('strong', {}, `${fmtDate(n.date)} · ${n.template_name}`),
-          h('span', { class: `i18-badge ${n.status === 'firmada' ? 'i18-proximo' : 'i18-esta_semana'}` }, n.status === 'firmada' ? `Firmada${n.addenda ? ` · ${n.addenda} adenda(s)` : ''}` : 'Borrador'),
-          h('button', { class: 'i18-link', type: 'button', onclick: () => viewNote(n.id, pane, main, st, id) }, 'Abrir')),
-        h('div', { class: 'i18-sub' }, n.author || ''))) : note('Todavía no hay notas.')),
-      h('h4', { class: 'hc-sec' }, 'Recetas y órdenes'), ordersList(id, pane, rpc),
-      h('h4', { class: 'hc-sec' }, `Adjuntos (${rec.attachments.length})`),
-      rec.attachments.length ? table([
-        { label: 'Archivo', get: (a) => h('button', { class: 'i18-link', type: 'button', onclick: () => download(a.id, a.name, pane) }, a.name) },
-        { label: 'Tipo', get: (a) => KIND[a.kind] || a.kind },
-        { label: 'Descripción', get: (a) => a.description || '—' },
-        { label: 'Fecha', get: (a) => fmtTs(a.at) }], rec.attachments) : note('Sin adjuntos. Puede adjuntar la historia que el paciente traiga de otro sistema (PDF o foto).'));
+      sections, overview, pane, notes, orders, files);
     return pane;   // 2.4 · la orden recién firmada se muestra en el panel nuevo
   }
 

@@ -22,11 +22,12 @@ try{
    export const sb=()=>({from:q,rpc:async(name,args)=>{window.calls.push({name,args});
      if(name==='contracted_services')return {data:[{procedure_id:'proc',name:'Consulta QA',amount:1000,valid_from:'2026-01-01'}],error:null};
      if(name==='capture_claim_dx')return {data:{id:'linea',submission_id:'lote',folio:'REC-QA',status:'capturada'},error:null};
+     if(name==='dq_check_claim')return {data:{issues:args.p_doc==='00100000009998'?[{campo:'cedula',efectivo:'bloquear',mensaje:'11 números'}]:args.p_doc==='00100000008'?[{codigo:'cedula_digito',mensaje:'Revise '+args.p_doc,campo:'cedula',efectivo:window.dqLevel||'advertir'}]:[]},error:null};
      if(name==='patient_lookup')return {data:[],error:null};
      return {data:null,error:null};}});`
  };
  await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;
-  if(p==='/')return route.fulfill({contentType:'text/html',body:'<main></main><div id="toasts"></div>'});
+  if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="es" data-theme="light"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/variables.css"><link rel="stylesheet" href="/css/components.css"><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/iter18.css"><main class="page"></main><div id="toasts"></div>'});
   return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:mocks[p]??await readFile(new URL(p.slice(1),root))});});
  await page.goto('http://127.0.0.1:8882/');
  const open=(ctx)=>page.evaluate(async(ctx)=>{window.calls=[];window.log=[];const m=await import('/js/modules/capture.js');await m.render(document.querySelector('main'),ctx);},ctx);
@@ -38,6 +39,30 @@ try{
  assert.equal(await page.locator('#arsPortalBtn').count(),1);              // se conserva el botón del portal
  await page.locator('#c_pat').fill('Paciente QA');await page.locator('#c_nss').fill('123456789');await page.locator('#c_auth').fill('AUT-1');
  await page.locator('#c_dx').fill('I10');await page.locator('#c_amt').fill('1200');await page.locator('#d_reason').fill('Ajuste autorizado QA');
+ const doc=page.locator('#c_doc');
+ await doc.fill('001-0000000-9999');await doc.blur();
+ await page.waitForFunction(()=>calls.some(c=>c.name==='dq_check_claim' && c.args.p_doc==='00100000009999'));
+ assert.equal(await page.locator('#c_doc-dq').count(),0);
+ await doc.fill('001-0000000-9998');await doc.blur();
+ await page.locator('#c_doc-dq').getByText(/14 dígitos sin recortarlos/).waitFor();
+ assert.equal(await doc.inputValue(),'001-0000000-9998');
+ await doc.fill('00100000008');await doc.blur();
+ await page.locator('#c_doc-dq').waitFor();
+ assert.doesNotMatch(await page.locator('#c_doc-dq').innerText(),/00100000008/);
+ if(process.env.SOFA_SHOTS) await doc.locator('..').screenshot({path:process.env.SOFA_SHOTS+'/cedula.png'});
+ await page.locator('#reviewDoc').click();
+ assert.equal(await doc.evaluate(d=>d.selectionEnd-d.selectionStart),11);
+ await page.locator('#save').click();
+ await page.getByRole('button',{name:'Cancelar'}).click();
+ assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='capture_claim_dx')),false);
+ await page.evaluate(()=>window.dqLevel='bloquear');
+ await doc.dispatchEvent('change');
+ await page.locator('#c_doc[data-dq=bloquea]').waitFor();
+ await page.locator('#save').click();
+ assert.equal(await page.evaluate(()=>calls.some(c=>c.name==='capture_claim_dx')),false);
+ await doc.fill('001-0000000-9');await doc.blur();
+ assert.equal(await page.locator('#c_doc-dq').count(),0);
+ assert.equal(await page.locator('#reviewDoc').isVisible(),false);
  await page.locator('#save').click();
  await page.waitForFunction(()=>window.log.includes('limpiar'));
  const a=await page.evaluate(()=>calls.find(c=>c.name==='capture_claim_dx').args);
@@ -55,6 +80,46 @@ try{
  await page.locator('#save').click();
  await page.waitForFunction(()=>location.hash==='#/hoy');
  assert.deepEqual(await page.evaluate(()=>calls.find(c=>c.name==='link_appointment_claim').args),{p_appointment:'cita1',p_line:'linea'});
+ // 3. En móvil, cancelar mantiene la captura y no registra la reclamación.
+ await page.setViewportSize({width:390,height:844});
+ await open({role:'capturer'});
+ await page.locator('#c_srv option[value="proc"]').waitFor({state:'attached'});
+ assert.equal(await page.locator('#c_prov').isVisible(),false);
+ await page.locator('[aria-controls="c_patient"]').click();
+ await page.locator('#save').click();
+ assert.equal(await page.locator('#c_pat').isVisible(),true);
+ assert.equal(await page.locator('#c_pat').evaluate(el=>document.activeElement===el),true);
+ await page.locator('#c_pat').fill('Paciente de prueba');
+ await page.locator('#c_nss').fill('123456789');
+ await page.locator('#c_auth').fill('AUT-5628');
+ await page.locator('[aria-controls="c_patient"]').click();
+ assert.equal(await page.locator('#c_nss').isVisible(),false);
+ await page.locator('#c_plus').click();
+ assert.match(await page.locator('#c_total').textContent(),/2,000/);
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Sin desborde en captura '+width);
+ }
+ if(process.env.SOFA_SHOTS){
+  await page.waitForFunction(()=>!document.querySelector('.toast'));
+  await page.screenshot({path:process.env.SOFA_SHOTS+'/captura.png',fullPage:true});
+ }
+ await page.locator('#save').click();
+ if(process.env.SOFA_SHOTS) await page.screenshot({path:process.env.SOFA_SHOTS+'/revisar.png'});
+ assert.match(await page.locator('dialog').textContent(),/2,000/);
+ assert.doesNotMatch(await page.locator('dialog').textContent(),/123456789/);
+ await page.getByRole('button',{name:'Cancelar'}).click();
+ assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='capture_claim_dx').length),0);
+ assert.equal(await page.locator('#c_qty').inputValue(),'2');
+ await page.locator('#c_minus').click();
+ await page.locator('#c_amt').fill('1290.50');
+ await page.locator('#d_reason').fill('Ajuste de prueba');
+ assert.match(await page.locator('#c_total').textContent(),/1,290.50/);
+ await page.locator('#save').click();
+ await page.getByRole('button',{name:'Guardar reclamación'}).click();
+ await page.waitForFunction(()=>window.log.includes('limpiar'));
+ assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c.name==='capture_claim_dx').map(c=>c.args.p_amount)),[1290.50]);
+ assert.equal(await page.locator('#c_pat').isVisible(),true);
  assert.deepEqual(errors,[]);
  console.log('PASS: captura guarda todos los datos, sube la foto, conserva el portal ARS y cierra la cita de la agenda');
 }finally{await browser.close();}

@@ -43,7 +43,10 @@ try {
  await page.getByRole('button',{name:'Guardar y abrir acuse'}).click();await page.getByText('Revise el detalle',{exact:true}).waitFor();
  assert.equal(await page.locator('#of-delivered').isDisabled(),false);
  await page.evaluate(()=>{window.validationFailure=false;window.saveTimeout=true;});
- await page.getByRole('button',{name:'Guardar y abrir acuse'}).click();await page.getByText('Ocurrió un error: Respuesta no confirmada',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Guardar y abrir acuse'}).click();
+ const message = page.locator('#of-message');
+ await message.getByText('Respuesta no confirmada', { exact: true }).waitFor();
+ assert.match(await message.innerText(), /Reintenta guardar: se verificará la misma recepción sin duplicarla\./);
  assert.equal(await page.locator('#of-delivered').isDisabled(),true);
  await page.getByRole('button',{name:'Guardar y abrir acuse'}).click();
  await page.waitForFunction(()=>location.hash.includes(window.receipt.id));

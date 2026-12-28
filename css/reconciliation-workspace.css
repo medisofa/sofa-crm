@@ -56,3 +56,38 @@
 @media(max-width:1100px){.reconciliation-workspace .rw-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.reconciliation-workspace .rw-filters>label:first-child{grid-column:1/-1}.reconciliation-workspace .rw-desk{grid-template-columns:minmax(220px,.85fr) minmax(0,1.5fr)}.reconciliation-workspace .rw-comparison{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.reconciliation-workspace .rw-desk{grid-template-columns:minmax(0,1fr)}.reconciliation-workspace .rw-movements{max-height:340px}.reconciliation-workspace .rw-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.reconciliation-workspace .rw-filters{padding:13px}.reconciliation-workspace .rw-claim-search{grid-template-columns:minmax(0,1fr)}.reconciliation-workspace .rw-panel-body{padding:14px}.reconciliation-workspace .rw-actions,.reconciliation-workspace .rw-secondary-actions,.reconciliation-workspace .rw-links{display:grid;grid-template-columns:minmax(0,1fr)}.reconciliation-workspace .rw-stages{display:grid;grid-template-columns:minmax(0,1fr)}}
 @media(max-width:380px){.reconciliation-workspace .rw-filters{grid-template-columns:minmax(0,1fr)}.reconciliation-workspace .rw-kpi{padding:12px}}
+
+/* Vista bancaria móvil. El escritorio conserva el flujo de dos paneles. */
+.reconciliation-workspace .rw-mobile{display:none}
+@media(max-width:599px){
+  .reconciliation-workspace{gap:10px}
+  .reconciliation-workspace>div{min-width:0}
+  .reconciliation-workspace .rw-mobile{display:block;min-width:0}
+  .reconciliation-workspace .rw-page-head p,.reconciliation-workspace .rw-stages,.reconciliation-workspace .rw-inbox:has(.rw-movements){display:none}
+  .reconciliation-workspace:not(.rw-show-filters) :is(.rw-filters,.rw-kpis,.rw-upload){display:none}
+  .reconciliation-workspace .rw-filter-button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:10px 12px;border-radius:12px;min-height:48px;cursor:pointer;font:inherit;font-size:.83rem}
+  .reconciliation-workspace .rw-filter-button span{overflow-wrap:anywhere;min-width:0}
+  .reconciliation-workspace .rw-filter-button small{display:block;margin-top:4px;font-size:.75rem;color:var(--ink-2)}
+  .reconciliation-workspace .rw-filters{margin:8px 0;grid-template-columns:minmax(0,1fr)}
+  .reconciliation-workspace .rw-switch{display:flex;background:var(--surface);border:1px solid var(--line);padding:4px;border-radius:12px;gap:4px;margin:0 0 12px}
+  .reconciliation-workspace .rw-switch button{line-height:1.3;font-family:inherit;font-size:.79rem;font-weight:600;min-height:44px;flex:1;cursor:pointer;border:none;background:transparent;color:var(--ink-2);border-radius:9px}
+  .reconciliation-workspace .rw-switch button[aria-pressed=true]{background:var(--navy);color:white}
+  .reconciliation-workspace:not(.rw-show-claims) .rw-application,.reconciliation-workspace.rw-show-claims :is(.rw-desk,.rw-register-pane,.rw-picker){display:none}
+  .reconciliation-workspace .rw-picker{display:grid;gap:6px;margin-bottom:10px}
+  .reconciliation-workspace .rw-review>header{padding:12px 14px}
+  .reconciliation-workspace .rw-desk{gap:10px}
+  .reconciliation-workspace .rw-compact>.rw-data-card,.reconciliation-workspace .rw-compact .rw-candidate>div:has(.rw-net)>:not(.rw-net){display:none}
+  .reconciliation-workspace .rw-net{overflow-wrap:anywhere;font-size:.84rem;line-height:1.45}
+  .reconciliation-workspace .rw-net-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding:6px 0}
+  .reconciliation-workspace .rw-net-row b{font-variant-numeric:tabular-nums;font-size:.93rem}
+  .reconciliation-workspace .rw-net-result{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--surface-2)}
+  .reconciliation-workspace .rw-net-result.is-equal{background:color-mix(in srgb,var(--ok,#15815c) 12%,var(--surface))}
+  .reconciliation-workspace .rw-net-result.is-different{background:color-mix(in srgb,var(--warn,#a06711) 13%,var(--surface))}
+  .reconciliation-workspace .rw-net-result b{font-size:1.08rem}
+  .reconciliation-workspace .rw-net-result p{margin:0 0 4px;font-size:.8rem}
+  .reconciliation-workspace .rw-net summary{cursor:pointer;min-height:44px;padding:12px 0 8px;font-weight:600}
+  .reconciliation-workspace .rw-net dl{margin:0;color:var(--ink-2)}
+  .reconciliation-workspace .rw-net dd{margin:3px 0 12px;color:var(--ink)}
+  .reconciliation-workspace .rw-net+.rw-comparison{display:none}
+  .reconciliation-workspace .rw-actions{margin-top:6px}
+}
