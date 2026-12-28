@@ -20,11 +20,16 @@ Los PR son antecedentes de una sola propuesta. Revisar la consolidación en conj
 
 #425–#427 sincronizaron el historial y archivaron la reversión. El análisis estático de las 280 migraciones activas pasó. El avance 20261226193659 y la reversión archivada coinciden en las 29 políticas de 19 tablas salvo por los roles. La reversión ya no está en el directorio de ejecución automática.
 
-1. Resolver las tres vistas ausentes al corte #423 y acordar la proyección de datos personales de Agenda. Ver [el contraste de contratos](docs/coordination/frontend/CONTRATOS_423.md).
+1. Resolver las tres vistas ausentes, confirmadas nuevamente en el catálogo público el 28 de diciembre de 2026, `v_pipeline_real`, `v_ars_reconciliation` y `v_prerad_batches`, y acordar la proyección de datos personales de Agenda. Ver [el contraste de contratos](docs/coordination/frontend/CONTRATOS_423.md).
 2. De los 45 snapshots históricos, tres conservan errores de sintaxis. Antes de reutilizarlos, revisar también los siete casos de PUBLIC implícito. El diagnóstico conserva la salida 1 por estos errores históricos.
 3. #349 y #360 están cerrados. El análisis sintáctico no comprueba una restauración ni los permisos en ejecución.
 
+La primera afecta al panel comercial, la segunda a la conciliación por ARS y la tercera a la preparación de lotes. Verificar columnas, filtros de organización, separación de demostración y permisos antes de exponer las vistas. El registro de ISR debe comprobar de forma atómica en servidor el importe, la constancia y la ausencia de una retención previa. La interfaz valida esos puntos antes de llamar al servicio.
+
 ### Codex
+
+- El [informe de Agenda](docs/coordination/frontend/AGENDA_REVISION_435.md) separa la privacidad visual de los datos que devuelve la consulta.
+- El centro de correcciones usa formularios existentes. Para campos bloqueados prepara solicitudes locales. El registro persistente y el circuito de aprobación necesitan soporte del backend.
 
 - #351 requiere validación visual en staging y aprobación de la navegación por rol antes de activar Agenda. Pasaron agenda-context-roles, agenda-entrega1, agenda-respuestas y shell-role-workspace con sesiones sintéticas.
 - Revisar con Gustavo y Claude el acceso a firmar-encuentro. La declaración inicial en js/utils/permissions.js incluye client, pero el recorte posterior por ESENCIALES deja la ruta sin roles. La referencia de permisos tampoco la incluye. La interfaz sigue respetando la referencia vigente. No ampliar acceso sin acordar quién puede firmar y comprobar la autorización de servidor.

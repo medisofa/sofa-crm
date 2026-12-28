@@ -23,7 +23,7 @@ async function open(viewport){
   const iso=(d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const now=new Date(),today=iso(now),later=new Date(now);later.setDate(now.getDate()+10);window.later=iso(later);window.today=today;
   const A=(id,t,name,status,extra={})=>({id,date:today,appointment_date:today,time:t,appointment_time:t+':00',duration_min:30,patient_name:name,phone:'8095550000',payer_type:'privado',status,reason:'Motivo reservado',modality:'presencial',virtual_link:null,eligibility_status:'no_verificada',center_id:'c1',...extra});
-  const list=[A('a1','08:00','Paciente Programado Apellido Largo','programada',{payer_type:'ars',ars_id:'s',ars:{name:'SeNaSa'},ars_name:'SeNaSa',member_number:'100'}),
+  const list=[A('a1','08:00','Paciente Programado Apellido Largo','programada',{payer_type:'ars',ars_id:'s',ars:{name:'SeNaSa'},ars_name:'SeNaSa',member_number:'100',eligibility_reference:'REF-SINTETICA'}),
    A('a2','08:30','Paciente Confirmado','confirmada'),A('a3','09:00','Paciente Consulta','en_consulta'),
    A('a4','09:30','Paciente Virtual','confirmada',{modality:'virtual',virtual_link:'https://meet.example.com/qa'}),A('a5','10:00','Paciente Atendido','atendida')];
   window.calls=[];window.opened=[];window.open=(u)=>{opened.push(u);};
@@ -47,6 +47,19 @@ try {
  // Una búsqueda anterior no debe ofrecer datos ni borrar un resultado posterior.
  {
   const {page, errors}=await open({width:1280,height:840});
+  const first=page.locator('[data-appt="a1"]');
+  const toggle=first.locator('[data-appointment-info]');
+  const sensitive=/Motivo reservado|NSS 100|8095550000|REF-SINTETICA/;
+  assert.doesNotMatch(await page.locator('#ag_list').innerHTML(),sensitive);
+  await toggle.press('Enter');
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  assert.match(await first.innerText(),/NSS 100/);
+  assert.match(await first.innerText(),/REF-SINTETICA/);
+  assert.equal(await first.locator('a[href^="tel:"]').getAttribute('href'),'tel:8095550000');
+  await page.locator('[data-appt="a2"] [data-appointment-info]').click();
+  assert.doesNotMatch(await first.innerHTML(),sensitive);
+  await page.locator('[data-appt="a2"] [data-appointment-info]').click();
+  assert.doesNotMatch(await page.locator('#ag_list').innerHTML(),sensitive);
   await page.evaluate(()=>{
    const original=window.mockDB.rpc;
    window.lookups=[];

@@ -192,8 +192,10 @@ export async function renderAgenda(box, ctx) {
         <b class="mono">${hhmm(a.appointment_time)}</b>
         <div class="ag-info"><div class="t1">${a.patient_name} <span class="pill ${a.payer_type === 'privado' ? 'info' : ''}">${a.payer_type === 'privado' ? 'Privado' : a.ars?.name || 'ARS'}</span>
           ${isVirtual(a) ? html`<span class="pill info">Virtual</span>` : ''}
-          ${a.payer_type === 'ars' ? html`<span class="pill ${(ELIG[a.eligibility_status] || ELIG.no_verificada)[1]}" title="${a.eligibility_reference ? `${ELIG_SRC[a.eligibility_source] || ''} · ${a.eligibility_reference}` : ''}">${(ELIG[a.eligibility_status] || ELIG.no_verificada)[0]}</span>` : ''}</div>
-          <div class="t2">${[a.reason, a.member_number && `NSS ${a.member_number}`].filter(Boolean).join(' · ')}${a.phone ? html`${a.reason || a.member_number ? ' · ' : ''}<a href="tel:${a.phone}">${a.phone}</a>` : ''}</div>
+          ${a.payer_type === 'ars' ? html`<span class="pill ${(ELIG[a.eligibility_status] || ELIG.no_verificada)[1]}">${(ELIG[a.eligibility_status] || ELIG.no_verificada)[0]}</span>` : ''}</div>
+          ${a.reason || a.member_number || a.phone || (a.payer_type === 'ars' && a.eligibility_reference) ? html`
+            <button type="button" class="btn sm" data-appointment-info aria-expanded="false">Ver datos de cita</button>
+            <div class="t2" data-appointment-details></div>` : ''}
           ${a.service_line_id ? html`<div class="t2"><a href="#/reclamaciones/${a.service_line_id}">Ver reclamación</a></div>` : ''}</div>
         <span class="pill ag-status ${c}">${l}</span>
         ${closed ? '' : rowActions(a)}
@@ -494,6 +496,26 @@ export async function renderAgenda(box, ctx) {
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     try {
+      // Los detalles no se insertan en el DOM hasta que se solicitan. Solo una cita a la vez.
+      if (b.hasAttribute('data-appointment-info')) {
+        const row = b.closest('[data-appt]');
+        const a = appts.find((x) => String(x.id) === row.dataset.appt);
+        const expand = b.getAttribute('aria-expanded') !== 'true';
+        for (const open of el('ag_list').querySelectorAll('[data-appointment-info][aria-expanded="true"]')) {
+          $('[data-appointment-details]', open.closest('[data-appt]')).replaceChildren();
+          open.setAttribute('aria-expanded', 'false');
+          open.textContent = 'Ver datos de cita';
+        }
+        if (!expand || !a) return;
+        paint($('[data-appointment-details]', row), html`
+          ${a.reason ? html`<div>Motivo · ${a.reason}</div>` : ''}
+          ${a.member_number ? html`<div>NSS ${a.member_number}</div>` : ''}
+          ${a.phone ? html`<div><a href="tel:${a.phone}">${a.phone}</a></div>` : ''}
+          ${a.payer_type === 'ars' && a.eligibility_reference ? html`<div>${ELIG_SRC[a.eligibility_source] || 'Elegibilidad'} · ${a.eligibility_reference}</div>` : ''}`);
+        b.setAttribute('aria-expanded', 'true');
+        b.textContent = 'Ocultar datos de cita';
+        return;
+      }
       if (b.dataset.wa) { const a = appts.find((x) => x.id === b.dataset.wa); if (a) openWhatsApp(a, providers.find((p) => p.id === mem.provider)); }
       else if (b.dataset.st) { await setAppointmentStatus(b.dataset.id, b.dataset.st); toast('Cita actualizada', 'ok'); load(); }
       else if (b.dataset.edit) { if (await apptDialog(appts.find((a) => a.id === b.dataset.edit))) { toast('Cita actualizada', 'ok'); load(); } }
