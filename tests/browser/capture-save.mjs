@@ -26,7 +26,7 @@ try{
      return {data:null,error:null};}});`
  };
  await page.route('**/*',async route=>{const p=new URL(route.request().url()).pathname;
-  if(p==='/')return route.fulfill({contentType:'text/html',body:'<main></main><div id="toasts"></div>'});
+  if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="es" data-theme="light"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/variables.css"><link rel="stylesheet" href="/css/components.css"><link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/iter18.css"><main class="page"></main><div id="toasts"></div>'});
   return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:mocks[p]??await readFile(new URL(p.slice(1),root))});});
  await page.goto('http://127.0.0.1:8882/');
  const open=(ctx)=>page.evaluate(async(ctx)=>{window.calls=[];window.log=[];const m=await import('/js/modules/capture.js');await m.render(document.querySelector('main'),ctx);},ctx);
@@ -55,6 +55,46 @@ try{
  await page.locator('#save').click();
  await page.waitForFunction(()=>location.hash==='#/hoy');
  assert.deepEqual(await page.evaluate(()=>calls.find(c=>c.name==='link_appointment_claim').args),{p_appointment:'cita1',p_line:'linea'});
+ // 3. En móvil, cancelar mantiene la captura y no registra la reclamación.
+ await page.setViewportSize({width:390,height:844});
+ await open({role:'capturer'});
+ await page.locator('#c_srv option[value="proc"]').waitFor({state:'attached'});
+ assert.equal(await page.locator('#c_prov').isVisible(),false);
+ await page.locator('[aria-controls="c_patient"]').click();
+ await page.locator('#save').click();
+ assert.equal(await page.locator('#c_pat').isVisible(),true);
+ assert.equal(await page.locator('#c_pat').evaluate(el=>document.activeElement===el),true);
+ await page.locator('#c_pat').fill('Paciente de prueba');
+ await page.locator('#c_nss').fill('123456789');
+ await page.locator('#c_auth').fill('AUT-5628');
+ await page.locator('[aria-controls="c_patient"]').click();
+ assert.equal(await page.locator('#c_nss').isVisible(),false);
+ await page.locator('#c_plus').click();
+ assert.match(await page.locator('#c_total').textContent(),/2,000/);
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Sin desborde en captura '+width);
+ }
+ if(process.env.SOFA_SHOTS){
+  await page.waitForFunction(()=>!document.querySelector('.toast'));
+  await page.screenshot({path:process.env.SOFA_SHOTS+'/captura.png',fullPage:true});
+ }
+ await page.locator('#save').click();
+ if(process.env.SOFA_SHOTS) await page.screenshot({path:process.env.SOFA_SHOTS+'/revisar.png'});
+ assert.match(await page.locator('dialog').textContent(),/2,000/);
+ assert.doesNotMatch(await page.locator('dialog').textContent(),/123456789/);
+ await page.getByRole('button',{name:'Cancelar'}).click();
+ assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='capture_claim_dx').length),0);
+ assert.equal(await page.locator('#c_qty').inputValue(),'2');
+ await page.locator('#c_minus').click();
+ await page.locator('#c_amt').fill('1290.50');
+ await page.locator('#d_reason').fill('Ajuste de prueba');
+ assert.match(await page.locator('#c_total').textContent(),/1,290.50/);
+ await page.locator('#save').click();
+ await page.getByRole('button',{name:'Guardar reclamación'}).click();
+ await page.waitForFunction(()=>window.log.includes('limpiar'));
+ assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c.name==='capture_claim_dx').map(c=>c.args.p_amount)),[1290.50]);
+ assert.equal(await page.locator('#c_pat').isVisible(),true);
  assert.deepEqual(errors,[]);
  console.log('PASS: captura guarda todos los datos, sube la foto, conserva el portal ARS y cierra la cita de la agenda');
 }finally{await browser.close();}

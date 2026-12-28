@@ -1668,3 +1668,85 @@ tr.search-hit>td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
   .patient-flow .flow-empty{min-height:0;padding:0 4px 6px}
   .patient-flow .flow-no-asistio header{border-top-color:var(--warn,#b98635)}
 }
+
+/* Panel del consultorio */
+.mp-panel { max-width:940px; margin:auto; overflow-wrap:anywhere }
+.mp-panel > h2,.mp-panel h3 { margin:0 }
+.mp-panel .md-hero { margin:0 0 16px; border-top:4px solid var(--navy) }
+.mp-panel .md-hero-v { font-size:clamp(1.5rem,7vw,2.3rem) }
+.mp-panel .mp-line { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; border-top:1px solid var(--border); padding-top:12px; margin-top:12px }
+.mp-panel .mp-line b { font-variant-numeric:tabular-nums }
+.mp-panel .mp-group { padding:0 16px; background:var(--surface); border:1px solid var(--border); border-radius:14px; margin:10px 0 }
+.mp-panel .mp-group[open] { padding-bottom:14px }
+.mp-panel summary { display:flex; align-items:center; min-height:52px; gap:8px; cursor:pointer; list-style:none }
+.mp-panel summary::after { content:'+'; margin-inline-start:auto; font-size:1.25rem }
+.mp-panel details[open] summary::after { content:'−' }
+.mp-panel summary small { color:var(--text-muted) }
+.mp-panel .mp-account .mp-line { margin:0 0 10px }
+.mp-panel .mp-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px }
+.mp-panel .i18-btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; text-align:center; white-space:normal; max-width:100% }
+.mp-panel .mp-actions > * { flex:1 1 125px; padding:8px; font-size:.9rem }
+.mp-panel .mp-actions a { background:var(--navy); color:white }
+.mp-panel .i18-card { margin:0 0 10px; padding:10px; border:0 }
+.mp-panel .mp-hab-name { flex-wrap:wrap }
+
+/* Captura rápida · revisión de importes en móvil */
+#cf .capture-toggle,#cf .capture-mobile,#cf .capture-qty button,#cf .capture-total{display:none}
+#cf .capture-group,#cf .capture-qty{display:contents}
+@media(max-width:599px){
+  #cf{min-width:0;padding:14px}
+  #cf .capture-mobile{display:block}
+  #cf .capture-wide{display:none}
+  #cf .capture-toggle{display:flex;grid-column:1/-1;align-items:center;text-align:left;gap:10px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;min-height:48px;padding:11px;margin-bottom:12px;color:var(--ink);cursor:pointer;font:inherit;font-size:14px}
+  #cf .capture-toggle b{flex:1;overflow-wrap:anywhere}
+  #cf .capture-toggle small{display:block;font-size:12px;font-weight:400;color:var(--ink-2);line-height:1.45;margin-top:3px}
+  #cf .capture-toggle[aria-expanded=true] small{display:none}
+  #cf .capture-toggle:after{content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:4px}
+  #cf .capture-toggle[aria-expanded=true]:after{transform:rotate(225deg)}
+  #cf .capture-toggle[aria-expanded=false]+.capture-group{display:none}
+  #cf .capture-mobile.capture-step{display:flex;align-items:center;gap:10px;font-size:14px;margin:4px 0 14px}
+  #cf .capture-step span,#cf .capture-toggle span{display:grid;place-items:center;background:var(--navy);color:white;border-radius:50%;width:28px;height:28px;flex:none;font-weight:700}
+  #cf .form-grid{grid-template-columns:minmax(0,1fr)}
+  #cf .field,#cf .field input,#cf .field select{min-width:0}
+  #cf .field input,#cf .field select{min-height:44px}
+  #cf .capture-qty{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:5px}
+  #cf .capture-qty button{display:block;min-height:44px;padding:0;font-size:20px}
+  #cf #c_qty{text-align:center}
+  #cf .capture-total{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:13px;background:color-mix(in srgb,var(--ok,#15815c) 10%,var(--surface));border-radius:10px;margin:12px 0;color:var(--ink);font-size:13px;font-weight:600}
+  #cf .capture-total output{font-size:19px;overflow-wrap:anywhere}
+  #cf #save{min-height:48px;flex:1;white-space:normal}
+  #cf #clear{min-height:48px}
+}
+/* Historia clínica. Sin pestañas en escritorio ni impresión. */
+.hc-mobile-only,.hc-layout .hc-mobile-only{display:none}
+@media screen and (max-width:700px) {
+  .hc-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  .hc-layout .hc-mobile-only,.hc-title .hc-mobile-only{display:flex}
+  .hc-title{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:14px;background:#19375d;color:white}
+  .hc-title h2{font-size:20px;color:inherit;margin:0}
+  .hc-title button,.hc-layout .hc-mobile-only button,.hc-layout button.hc-mobile-only{font:600 14px Arial;color:inherit;border:1px solid var(--line);background:none;min-height:44px;padding:6px 10px;border-radius:9px;cursor:pointer;align-items:center;justify-content:center}
+  .hc-title button{border-color:#96aac2}
+  .hc-layout .hc-side,.hc-layout .hc-record,.hc-layout .hc-head{min-width:0;overflow-wrap:anywhere}
+  .hc-layout .hc-record .hc-head{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;gap:6px}
+  .hc-head .hc-allergy{flex-direction:column;flex-basis:100%;background:var(--warn-bg);color:var(--warn);border-radius:9px;padding:10px 12px;margin-top:4px;white-space:pre-wrap}
+  .hc-head .hc-allergy strong{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+  .hc-layout .hc-sections{display:flex;flex-wrap:wrap;justify-content:space-between;border-bottom:1px solid var(--line);margin:10px 0}
+  .hc-layout .hc-sections button{font-size:13px;padding-inline:4px;border:none;border-radius:0;flex:auto}
+  .hc-layout .hc-sections button[aria-pressed=true]{box-shadow:inset 0 -3px #128067;font-weight:700}
+  .hc-record .hc-panel:not(.hc-selected),.hc-record .hc-summary-allergy,.hc-layout .hc-search-toggle[aria-expanded=false] + aside,.hc-record .hc-actions .hc-extra[aria-expanded=false] ~ button{display:none}
+  .hc-layout .hc-search-toggle,.hc-record .hc-actions .i18-btn,.hc-record .hc-actions .hc-extra{flex:1 1 42%;white-space:normal;min-height:44px}
+  .hc-record .hc-dl{grid-template-columns:minmax(0,1fr)}
+  .hc-record .hc-dl dt:not(:first-child){margin-top:8px}
+  .hc-record .hc-note button{min-height:44px}
+  .hc-record .hc-consent{padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-top:10px;display:block}
+  .hc-record .hc-consent summary{font-weight:600;cursor:pointer;min-height:44px;line-height:44px}
+}
+
+.capture-guide,.capture-shortcut{display:none}
+@media(max-width:599px){
+  .capture-head .t p,.capture-guide + .stepper,.capture-guide + .stepper + .note{display:none}
+  .capture-guide{display:block;margin-bottom:10px;font-size:14px}
+  .capture-guide summary{padding:12px 0;color:var(--primary);cursor:pointer}
+  .capture-guide p{margin:0 0 10px}
+  .capture-shortcut{display:inline}
+}

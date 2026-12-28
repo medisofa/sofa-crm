@@ -41,9 +41,12 @@ export async function render(main, ctx) {
   const S = { providers: [], ars: [], services: [], service: null, catalogPick: null, saving: false };
 
   paint(main, html`
-    <div class="page-head"><div class="t"><h2>Captura rápida</h2>
+    <div class="page-head capture-head"><div class="t"><h2>Captura rápida</h2>
       <p>Registra cada servicio como una reclamación individual. Los códigos SIMON/CUPS y la tarifa salen del contrato del médico con la ARS.</p></div>
       <div class="toolbar no-print" style="margin:0">${memory.sessionCount ? html`<span class="pill info" id="sessCnt">${memory.sessionCount} registrada${memory.sessionCount > 1 ? 's' : ''} esta sesión</span>` : ''}<a class="btn" href="#/reclamaciones">Ver reclamaciones</a></div></div>
+    <details class="capture-guide"><summary>Cómo se procesa la reclamación</summary>
+      <p>Registre un servicio por reclamación. Los códigos SIMON/CUPS y la tarifa se toman del contrato. Tras guardar, la reclamación pasa a validación antes de enviarse a la ARS.</p>
+    </details>
     <ul class="stepper" aria-label="Flujo de reclamación">
       <li class="now">1 · Captura</li>
       <li>2 · Validación</li>
@@ -55,11 +58,16 @@ export async function render(main, ctx) {
       <form class="card" id="cf" novalidate autocomplete="off" aria-describedby="kbhelp">
         <h2>Nueva reclamación</h2>
         <div class="form-grid">
-          <div class="field"><label for="c_prov">1 · Médico *</label><select id="c_prov" name="provider" required><option value="">Cargando…</option></select></div>
-          <div class="field"><label for="c_ars">2 · ARS *</label><select id="c_ars" name="ars" required><option value="">Cargando…</option></select></div>
-          <div class="field"><label for="c_date">3 · Fecha del servicio *</label><input id="c_date" name="service_date" type="date" required max="${todayISO()}"></div>
+          <button type="button" class="capture-toggle" aria-expanded="true" aria-controls="c_coverage"><span>1</span><b>Médico y cobertura<small id="c_coverage_summary"></small></b></button>
+          <div class="capture-group" id="c_coverage">
+          <div class="field"><label for="c_prov"><span class="capture-wide">1 · </span>Médico *</label><select id="c_prov" name="provider" required><option value="">Cargando…</option></select></div>
+          <div class="field"><label for="c_ars"><span class="capture-wide">2 · </span>ARS *</label><select id="c_ars" name="ars" required><option value="">Cargando…</option></select></div>
+          <div class="field"><label for="c_date"><span class="capture-wide">3 · </span>Fecha del servicio *</label><input id="c_date" name="service_date" type="date" required max="${todayISO()}"></div>
           <div class="field"><label for="c_mode">Modalidad</label><select id="c_mode" name="care_mode">${CARE_MODES.map(([v, l]) => opt(v, l, memory.careMode))}</select></div>
-          <div class="field" style="grid-column:1/-1"><label for="c_pat">4 · Paciente *</label><input id="c_pat" name="patient_name" list="c_pats" required maxlength="150" placeholder="Nombre completo (escriba 2 letras o el NSS para buscar)"><datalist id="c_pats"></datalist></div>
+          </div>
+          <button type="button" class="capture-toggle" aria-expanded="true" aria-controls="c_patient"><span>2</span><b>Paciente y autorización<small id="c_patient_summary"></small></b></button>
+          <div class="capture-group" id="c_patient">
+          <div class="field" style="grid-column:1/-1"><label for="c_pat"><span class="capture-wide">4 · </span>Paciente *</label><input id="c_pat" name="patient_name" list="c_pats" required maxlength="150" placeholder="Nombre completo (escriba 2 letras o el NSS para buscar)"><datalist id="c_pats"></datalist></div>
           <div class="field"><label for="c_nss">NSS / No. afiliado *</label><input id="c_nss" name="member" required maxlength="40" inputmode="numeric"></div>
           <div id="arsPortalBridge" style="grid-column:1/-1" aria-live="polite"></div>
           <div class="field"><label for="c_auth">No. de autorización <span id="authReq">*</span></label><input id="c_auth" name="authorization" maxlength="60"></div>
@@ -67,7 +75,9 @@ export async function render(main, ctx) {
           <div class="field"><label for="c_doc">Cédula del paciente</label><input id="c_doc" name="patient_doc" maxlength="20" inputmode="numeric"></div><div id="globalPatientMatch" style="grid-column:1/-1"></div>
           <div class="field"><label for="c_dx">Diagnóstico (CIE-10)</label><input id="c_dx" name="diagnosis" maxlength="60" autocomplete="off" placeholder="Ej.: I10, E11.9"><span class="hint">SOFA sugiere códigos según servicio, SIMON y CUPS. Confirma el diagnóstico documentado; puedes escribir otro código.</span><div id="dxSuggest" class="small" style="margin-top:6px"></div></div>
           <div class="field"><label for="c_clinic">Centro / clínica</label><input id="c_clinic" name="clinic" maxlength="120"></div>
-          <div class="field" style="grid-column:1/-1"><label for="c_srv">5 · Servicio contratado *</label>
+          </div>
+          <strong class="capture-mobile capture-step"><span>3</span>Servicio e importe</strong>
+          <div class="field" style="grid-column:1/-1"><label for="c_srv"><span class="capture-wide">5 · </span>Servicio contratado *</label>
             <select id="c_srv" name="procedure" required disabled><option value="">Seleccione médico, ARS y fecha</option></select>
             <span class="hint" id="srvHint">Solo aparecen los servicios contratados para ese médico con esa ARS en la fecha del servicio.</span></div>
         </div>
@@ -75,19 +85,20 @@ export async function render(main, ctx) {
         <div id="srvInfo" aria-live="polite"></div>
         <div id="notContracted"></div>
         <div class="form-grid">
-          <div class="field"><label for="c_qty">Cantidad</label><input id="c_qty" name="quantity" type="number" min="1" step="1" value="1" inputmode="numeric"></div>
+          <div class="field"><label for="c_qty">Cantidad</label><div class="capture-qty"><button type="button" class="btn" id="c_minus" aria-label="Restar una unidad">−</button><input id="c_qty" name="quantity" type="number" min="1" step="1" value="1" inputmode="numeric"><button type="button" class="btn" id="c_plus" aria-label="Sumar una unidad">+</button></div></div>
           <div class="field"><label for="c_amt">Monto unitario a reclamar</label><input id="c_amt" name="amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Tarifa automática"></div>
         </div>
+        <div class="capture-total"><label for="c_total">Total a reclamar</label><output id="c_total" for="c_qty c_amt" aria-live="polite">—</output></div>
         <div id="diffBox" aria-live="assertive"></div>
         <div class="field"><label for="c_notes">Observaciones</label><input id="c_notes" name="notes" maxlength="300"></div>
         <label class="check" style="margin:8px 0"><input type="checkbox" id="c_keep"> Mantener el mismo paciente para el siguiente registro (varios servicios del mismo paciente)</label>
         <div id="dupBox"></div>
         <div id="camHost"></div>
         <div class="toolbar" style="margin-top:10px">
-          <button class="btn primary" type="submit" id="save">Guardar y registrar siguiente</button>
+          <button class="btn primary" type="submit" id="save"><span class="capture-wide">Guardar y registrar siguiente</span><span class="capture-mobile">Revisar reclamación</span></button>
           <button class="btn" type="button" id="clear">Limpiar</button>
         </div>
-        <p class="small muted" id="kbhelp">Teclado: <b>Tab</b> avanza entre campos · <b>Ctrl + Enter</b> guarda desde cualquier campo · <b>Esc</b> limpia el paciente.</p>
+        <p class="small muted" id="kbhelp">Teclado: <b>Tab</b> avanza entre campos · <b>Ctrl + Enter</b> <span class="capture-wide">guarda desde cualquier campo</span><span class="capture-shortcut">abre la revisión</span> · <b>Esc</b> limpia el paciente.</p>
       </form>
       <div class="card"><h2>Registradas recientemente</h2><div id="recent"></div></div>
     </div>`);
@@ -130,6 +141,44 @@ export async function render(main, ctx) {
   paint(el('c_prov'), html`<option value="">Seleccione…</option>${S.providers.map((p) => opt(p.id, staff && p.organizations?.legal_name && p.organizations.legal_name !== p.full_name ? `${p.full_name} · ${p.organizations.legal_name}` : p.full_name, memory.provider))}`);
   paint(el('c_ars'), html`<option value="">Seleccione…</option>${S.ars.map((a) => opt(a.id, a.name, memory.ars))}`);
 
+  const mobile = window.matchMedia('(max-width: 599px)');
+  const selected = id => el(id).selectedOptions[0]?.textContent || '';
+  const mask = value => !value ? '—' : value.length > 4 ? '•••• ' + value.slice(-4) : '••••';
+  function summaries() {
+    el('c_coverage_summary').textContent = [selected('c_prov'), selected('c_ars'), date(el('c_date').value), selected('c_mode')].join(' · ');
+    el('c_patient_summary').textContent = [el('c_pat').value.trim() || 'Sin paciente', 'NSS ' + mask(el('c_nss').value), 'Aut. ' + mask(el('c_auth').value)].join(' · ');
+  }
+  for (const toggle of form.querySelectorAll('.capture-toggle')) {
+    toggle.addEventListener('click', () => {
+      summaries();
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    });
+  }
+  function focusField(input) {
+    input.closest('.capture-group')?.previousElementSibling.setAttribute('aria-expanded', 'true');
+    input.focus();
+  }
+  function updateTotal() {
+    const quantity = Number(el('c_qty').value || 1);
+    const entered = el('c_amt').value;
+    const rate = S.service?.amount;
+    const unit = entered === '' || (rate != null && Math.abs(Number(entered) - Number(rate)) < 0.005)
+      ? rate : Number(entered);
+    const total = quantity * Number(unit);
+    const valid = (S.service || S.catalogPick) && unit != null && Number.isFinite(total) && quantity > 0 && unit >= 0;
+    el('c_total').value = valid ? money(total) : '—';
+    el('c_minus').disabled = quantity <= 1;
+  }
+  for (const [id, delta] of [['c_plus', 1], ['c_minus', -1]]) {
+    el(id).addEventListener('click', () => {
+      const input = el('c_qty');
+      input.value = String(Math.max(1, Number(input.value || 1) + delta));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  el('c_qty').addEventListener('input', updateTotal);
+  form.addEventListener('change', summaries);
+
   // ------------------------------------------------------------ portal PSS bridge
   function updatePortalBridge() {
     const selectedArs = S.ars.find((a) => a.id === el('c_ars').value);
@@ -159,7 +208,7 @@ export async function render(main, ctx) {
   updatePortalBridge();
 
   /** Al cambiar la ARS desde el código (paciente reutilizado): recarga servicios y el botón del portal */
-  const onArs = async () => { await loadServices(); updatePortalBridge(); };
+  const onArs = async () => { summaries(); await loadServices(); updatePortalBridge(); };
 
   // ------------------------------------------------------------ servicios contratados
   let srvSeq = 0;
@@ -299,6 +348,7 @@ export async function render(main, ctx) {
 
   // ------------------------------------------------------------ alerta de diferencia tarifaria (§9)
   function drawDiff() {
+    updateTotal();
     const s = S.service; const box = el('diffBox');
     const v = el('c_amt').value === '' ? null : Number(el('c_amt').value);
     if (!s || v == null || Math.abs(v - Number(s.amount)) < 0.005) { if (box.dataset.shown) { paint(box, html``); delete box.dataset.shown; } return; }
@@ -338,7 +388,7 @@ export async function render(main, ctx) {
     patientLookup(el('c_prov').value, e.target.value).then((rows) => {
       if (!alive()) return;
       const hit = rows.find((p) => p.member_number === e.target.value.trim());
-      if (hit && !el('c_pat').value) { el('c_pat').value = hit.patient_name; if (!el('c_doc').value) el('c_doc').value = hit.patient_doc || ''; toast(`Paciente encontrado: ${hit.patient_name}`); }
+      if (hit && !el('c_pat').value) { el('c_pat').value = hit.patient_name; if (!el('c_doc').value) el('c_doc').value = hit.patient_doc || ''; summaries(); toast(`Paciente encontrado: ${hit.patient_name}`); }
     }).catch(() => {});
   });
 
@@ -394,6 +444,7 @@ export async function render(main, ctx) {
           el('c_pat').value = r.patient.full_name || el('c_pat').value;
           el('c_doc').value = r.patient.cedula || el('c_doc').value;
           el('c_nss').value = r.patient.nss || r.patient.member_number || el('c_nss').value;
+          summaries();
           if (r.patient.ars_id && S.ars.some((a) => a.id === r.patient.ars_id)) { el('c_ars').value = r.patient.ars_id; await onArs(); }
           const orgId = S.providers.find((p) => p.id === el('c_prov').value)?.organization_id;
           if (orgId) {
@@ -413,7 +464,7 @@ export async function render(main, ctx) {
   const clearPatient = () => {
     ['c_pat', 'c_nss', 'c_auth', 'c_authdate', 'c_doc', 'c_dx', 'c_notes'].forEach((i) => { el(i).value = ''; fieldError(el(i), ''); });
     limpiarAvisos(el('c_doc'), el('c_nss'), el('c_dx'));
-    el('c_qty').value = '1'; paint(el('dupBox'), html``); cam.limpiar();
+    el('c_qty').value = '1'; updateTotal(); summaries(); paint(el('dupBox'), html``); cam.limpiar();
   };
   function values() {
     return {
@@ -429,8 +480,8 @@ export async function render(main, ctx) {
       ['c_pat', v.patientName.length >= 3, 'Mínimo 3 caracteres'], ['c_nss', v.member.length >= 3, 'Indique el NSS'],
       ['c_auth', v.careMode === 'emergencia' || v.authorization.length >= 2, 'Indique la autorización (solo emergencias van sin ella)'],
       ['c_srv', v.procedure, 'Seleccione el servicio']];
-    need.forEach(([id, good, msg]) => { fieldError(el(id), good ? '' : msg); if (!good && ok) { ok = false; el(id).focus(); } });
-    if (ok && v.serviceDate > todayISO()) { fieldError(el('c_date'), 'La fecha no puede ser futura'); el('c_date').focus(); ok = false; }
+    need.forEach(([id, good, msg]) => { fieldError(el(id), good ? '' : msg); if (!good && ok) { ok = false; focusField(el(id)); } });
+    if (ok && v.serviceDate > todayISO()) { fieldError(el('c_date'), 'La fecha no puede ser futura'); focusField(el('c_date')); ok = false; }
     if (ok && !(v.quantity > 0)) { fieldError(el('c_qty'), 'Debe ser mayor que cero'); el('c_qty').focus(); ok = false; }
     return ok;
   }
@@ -455,6 +506,24 @@ export async function render(main, ctx) {
         const r = el('nc_reason').value.trim();
         if (r.length < 10) { fieldError(el('nc_reason'), 'Mínimo 10 caracteres'); el('nc_reason').focus(); return; }
         v.exceptionReason = r;
+      }
+    }
+    if (mobile.matches) {
+      const snapshot = JSON.stringify([...new FormData(form)]);
+      updateTotal();
+      const confirmed = await confirmDialog('Revisar reclamación', html`
+        <p><b>${v.patientName}</b> · NSS ${mask(v.member)}</p>
+        <p>${selected('c_prov')} · ${selected('c_ars')}<br>${date(v.serviceDate)} · ${selected('c_mode')}</p>
+        <p>${v.quantity} × ${S.service?.name || S.catalogPick?.name}</p>
+        <p><b>Total a reclamar · ${el('c_total').value}</b></p>
+        ${v.discrepancyReason ? html`<p>Se registrará una diferencia tarifaria.</p>` : ''}
+        ${v.notContracted ? html`<p>${selected('nc_mode')}</p>` : ''}
+        ${allowDuplicate ? html`<p>Se registrará como servicio distinto.</p>` : ''}
+      `, 'Guardar reclamación');
+      if (!confirmed || !alive() || viewAsState.active) return;
+      if (snapshot !== JSON.stringify([...new FormData(form)])) {
+        toast('Los datos cambiaron. Revisa la reclamación nuevamente.', 'warn');
+        return;
       }
     }
     v.allowDuplicate = allowDuplicate;
@@ -488,7 +557,7 @@ export async function render(main, ctx) {
       if (kept) { el('c_pat').value = kept.p; el('c_nss').value = kept.n; el('c_doc').value = kept.d; }
       el('c_srv').value = ''; S.service = null; S.catalogPick = null; paint(el('srvInfo'), html``); paint(el('notContracted'), html``); el('c_amt').value = ''; drawDiff();
       if (S.services.length === 1) { el('c_srv').value = S.services[0].procedure_id; pickService(); }
-      (kept ? el('c_auth') : el('c_pat')).focus();
+      summaries(); focusField(kept ? el('c_auth') : el('c_pat'));
       loadRecent();
     } catch (err) {
       if (err?.code === '23505' && /duplicad/i.test(err.message || '')) {
@@ -509,11 +578,11 @@ export async function render(main, ctx) {
   form.addEventListener('submit', (e) => { e.preventDefault(); submitCapture(); });
   form.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitCapture(); }
-    if (e.key === 'Escape') { e.preventDefault(); clearPatient(); el('c_pat').focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); clearPatient(); focusField(el('c_pat')); }
   });
   el('clear').addEventListener('click', async () => {
     if (el('c_pat').value && !(await confirmDialog('Limpiar', 'Se borrarán los datos del paciente en pantalla.', 'Limpiar'))) return;
-    clearPatient(); el('c_pat').focus();
+    clearPatient(); focusField(el('c_pat'));
   });
 
   // ------------------------------------------------------------ lista lateral
@@ -538,6 +607,10 @@ export async function render(main, ctx) {
     el('c_pat').value = cita.patient_name || ''; el('c_nss').value = cita.member_number || ''; el('c_auth').value = cita.authorization_number || ''; el('c_doc').value = cita.patient_doc || '';
     el('c_authdate').value = cita.authorization_date || '';
     form.insertAdjacentHTML('afterbegin', `<div class="note info" id="citaNote">Registrando la atención de la cita de <b>${(cita.patient_name || '').replace(/[<>&"]/g, '')}</b>. Al guardar, la cita queda como atendida y vuelves a Trabajo de hoy.</div>`);
+  }
+  summaries(); updateTotal();
+  if (mobile.matches && memory.provider && memory.ars && el('c_date').value) {
+    el('c_coverage').previousElementSibling.setAttribute('aria-expanded', 'false');
   }
   loadRecent();
   (memory.provider ? (memory.ars ? el('c_pat') : el('c_ars')) : el('c_prov')).focus();

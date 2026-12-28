@@ -336,6 +336,7 @@ function layout() {
   <a class="skip" href="#main">Saltar al contenido</a>
   <div class="app" data-menu="${getMenuLayout()}">
     <aside class="sidebar" id="sidebar" aria-label="Menú principal">
+      <div class="mobile-menu-heading"><strong>Menú</strong><button id="closeSidebar" type="button" aria-label="Cerrar menú">×</button></div>
       <div class="brand"><img class="logo-full" src="assets/brand/sofa-logo-white.png" alt="SOFA · Soluciones de Facturación Médica" width="942" height="321"></div>
       <div class="ws-context" id="wsContext">
         <div class="ws-org">${state.membership.organization}</div>
@@ -343,6 +344,7 @@ function layout() {
         ${multi ? html`<button class="ws-switch" id="wsSwitch" aria-label="Cambiar organización" title="Cambiar organización">${raw('<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>')} Cambiar</button>` : ''}
       </div>
       <div class="nav-search"><label class="sr-only" for="navSearch">Buscar en el menú</label><input id="navSearch" type="search" placeholder="Buscar módulo…" autocomplete="off"></div>
+      <div id="navResultCount" role="status" aria-atomic="true" class="sr-only"></div>
       <div id="navFavorites" class="nav nav-favorites" aria-label="Módulos favoritos"></div>
       <div id="navFrequent" class="nav nav-frequent" aria-label="Módulos frecuentes" hidden></div>
       <nav class="nav nav-v2" id="nav"></nav>
@@ -384,6 +386,7 @@ function layout() {
     else { const wsEl = $('#wsContext'); wsEl?.classList.toggle('ws-expanded'); }
   });
   $('#menuBtn').onclick = () => toggleMenu(true);
+  $('#closeSidebar').onclick = () => toggleMenu(false);
   $('#scrim').onclick = () => toggleMenu(false);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { toggleMenu(false); closeUserMenu(); } });
   $('#userBtn').onclick = (e) => { e.stopPropagation(); openUserMenu(); };
@@ -510,13 +513,16 @@ function renderNav() {
   const { route } = parseHash();
   const q = norm($('#navSearch')?.value).trim();
   const closed = closedGroups();
+  const resultCount = $('#navResultCount');
+  if (resultCount) resultCount.textContent = '';
+  $('#sidebar')?.classList.toggle('nav-browsing', !!q || navMapOpen);
   const link = (i) => html`<div class="nav-link-row"><a href="#/${i.route}" ${i.route === route ? raw('aria-current="page"') : ''}>${raw(routeIcon(i.route))}<span class="nav-ic-lbl">${i.label}</span>${i.ready ? '' : html`<span class="soon" title="Llega en la Iteración ${i.iteration}">It. ${i.iteration}</span>`}</a>${favoriteButton(i)}</div>`;
   const groups = visibleNav(state.role, AGENDA_WORKSPACE_ENABLED);
   // 5.11.0 · la pista solo vale la pena cuando hay bastante fuera del menú. Con 2 o 4 módulos
   // (Prospecto, Facturación, Secretaria) sería ruido para quien menos navega el sistema.
   const nExtra = extraNav(state.role).length;
   const mostrarPista = nExtra >= 10;
-  const mapControl = html`<button type="button" id="navMapToggle" class="nav-map-toggle" aria-pressed="${String(navMapOpen)}">${navMapOpen ? 'Volver al menú habitual' : 'Ver todos mis módulos'}</button>`;
+  const mapControl = html`<button type="button" id="navMapToggle" class="nav-map-toggle" aria-pressed="${String(navMapOpen)}">${navMapOpen ? 'Volver al menú habitual' : 'Ver todos mis módulos'}${navMapOpen ? '' : html`<span class="mobile-module-count"> (${allowedNavItems().length})</span>`}</button>`;
   if (navMapOpen && !q) {
     const items = allowedNavItems();
     render(nav, html`${mapControl}<p class="nav-hint">${items.length} módulos disponibles para tu rol. Este catálogo incluye los accesos adicionales.</p><div class="nav-hits">${items.map(link)}</div>`);
@@ -526,6 +532,8 @@ function renderNav() {
     const hits = groups.flatMap((g) => g.items.filter((i) => norm(i.label).includes(q) || norm(g.group).includes(q)));
     // 5.11.0 · el buscador también encuentra lo que el rol puede abrir aunque no esté en su menú.
     const otros = extraNav(state.role).filter((i) => norm(i.label).includes(q));
+    const count = hits.length + otros.length;
+    if (resultCount) resultCount.textContent = count === 1 ? '1 resultado' : `${count} resultados`;
     render(nav, html`${mapControl}${(hits.length || otros.length)
       ? html`${hits.length ? html`<div class="nav-hits">${hits.map(link)}</div>` : ''}
              ${otros.length ? html`<div class="nav-otros"><p class="nav-otros-t">Otros módulos a los que tienes acceso</p><div class="nav-hits">${otros.map(link)}</div></div>` : ''}`
@@ -541,13 +549,13 @@ function renderNav() {
   // algo se vuelve lento. Un botón arriba abre o cierra todos de una vez; el grupo de la ruta
   // activa igual se queda abierto, como ya pasa con el estado guardado por grupo.
   const anyClosed = groups.some((g) => closed.has(g.group) && !g.items.some((i) => i.route === route));
-  render(nav, html`${mapControl}${groups.length > 1 ? html`<button type="button" class="nav-toggle-all" id="navToggleAll">${anyClosed ? 'Abrir todo' : 'Cerrar todo'}</button>` : ''}
-  ${groups.map((g) => {
+  render(nav, html`${mapControl}<div class="nav-browse-heading"><strong>Explorar por área</strong>${groups.length > 1 ? html`<button type="button" class="nav-toggle-all" id="navToggleAll">${anyClosed ? 'Abrir todo' : 'Cerrar todo'}</button>` : ''}</div>
+  ${groups.map((g, index) => {
     const active = g.items.some((i) => i.route === route);
     const open = active || !closed.has(g.group);
     return html`<div class="nav-group ${open ? 'open' : ''}">
-      <button type="button" class="nav-group-btn fam-${g.key || 'mas'}" data-group="${g.group}" aria-expanded="${open ? 'true' : 'false'}"><span class="nav-ico">${raw(FAMILY_ICONS[g.key] || FAMILY_ICONS.mas)}</span><span class="nav-gname">${g.group}</span><span class="nav-count">${g.items.length}</span></button>
-      <div class="nav-items" ${open ? '' : raw('hidden')}>${g.items.map(link)}</div></div>`;
+      <button type="button" class="nav-group-btn fam-${g.key || 'mas'}" data-group="${g.group}" aria-controls="navArea${index}" aria-expanded="${open ? 'true' : 'false'}"><span class="nav-ico">${raw(FAMILY_ICONS[g.key] || FAMILY_ICONS.mas)}</span><span class="nav-gname">${g.group}</span><span class="nav-count">${g.items.length}</span></button>
+      <div class="nav-items" id="navArea${index}" ${open ? '' : raw('hidden')}>${g.items.map(link)}</div></div>`;
   })}
   ${mostrarPista ? html`<p class="nav-hint">Tu menú muestra lo que usas a diario. Busca arriba para abrir otros ${nExtra} módulos a los que tienes acceso.</p>` : ''}`);
   applySidebarBadges();
@@ -583,7 +591,7 @@ function bindNav() {
   $('#nav').addEventListener('click', (e) => {
     const favorite = e.target.closest('[data-nav-favorite]');
     if (favorite) { changeNavFavorite(favorite); return; }
-    if (e.target.closest('#navMapToggle')) { navMapOpen = !navMapOpen; renderNav(); $('#navMapToggle')?.focus(); return; }
+    if (e.target.closest('#navMapToggle')) { navMapOpen = !navMapOpen; $('#navSearch').value = ''; renderNav(); $('#navMapToggle')?.focus(); return; }
     if (e.target.closest('#navToggleAll')) {
       const { route } = parseHash();
       const groups = visibleNav(state.role, AGENDA_WORKSPACE_ENABLED);
@@ -591,17 +599,19 @@ function bindNav() {
       const anyClosed = groups.some((g) => closedGroups().has(g.group) && g.group !== activeGroup);
       saveClosed(anyClosed ? new Set() : new Set(groups.map((g) => g.group).filter((g) => g !== activeGroup)));
       renderNav();
+      $('#navToggleAll')?.focus();
       return;
     }
     const b = e.target.closest('.nav-group-btn'); if (!b) return;
     const set = closedGroups(); const g = b.dataset.group;
     if (b.getAttribute('aria-expanded') === 'true') set.add(g); else set.delete(g);
     saveClosed(set); renderNav();
+    $$('#nav .nav-group-btn').find((button) => button.dataset.group === g)?.focus();
   });
   const s = $('#navSearch');
   s.addEventListener('input', renderNav);
   s.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { const a = $('#nav a'); if (a) { location.hash = a.getAttribute('href'); s.value = ''; } }
+    if (e.key === 'Enter') { const a = $$('#nav a').find((link) => link.getClientRects().length); if (a) { location.hash = a.getAttribute('href'); s.value = ''; } }
     if (e.key === 'Escape') { s.value = ''; renderNav(); }
   });
 }
@@ -613,6 +623,7 @@ function toggleMenu(open) {
   // «Mis módulos») quedaba alcanzable por teclado y lector de pantalla pese a estar oculto
   // visualmente tras el velo. `inert` lo saca del tabulado y de la accesibilidad mientras dure.
   $('#appContent')?.toggleAttribute('inert', !!open);
+  if (open && innerWidth < 900) $('#closeSidebar')?.focus({ preventScroll: true });
   if (restoreCatalogFocus) { (getMenuLayout() === 'horizontal' && innerWidth >= 900 ? $('#topnavCatalog') : $('#menuBtn'))?.focus(); }
 }
 function closeUserMenu() { $('.menu-pop')?.remove(); ['userBtn','topnavUserBtn'].forEach(id => document.getElementById(id)?.setAttribute('aria-expanded', 'false')); }
