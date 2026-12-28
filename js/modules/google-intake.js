@@ -18,23 +18,22 @@ const TEMPLATE_URL = 'https://docs.google.com/spreadsheets/d/1VeUb9RQ_jGBN9chr6Q
 const REQUIRED = ['Médico / Prestador *','ARS *','Fecha del servicio *','Paciente *','NSS / No. afiliado *','Servicio / Procedimiento *'];
 const CODE = 'Código de prestador en la ARS';
 const RNC = 'RNC / Cédula del prestador';
+// Encabezado de Reclamaciones, campo interno y obligatoriedad.
 const COLUMNS = [
-  "Marca temporal",
-  "Prestador (Centro)",
-  "RNC / Cédula del prestador",
-  "Código de prestador en la ARS",
-  "Nombre del afiliado",
-  "Fecha del servicio",
-  "Cédula del afiliado",
-  "No. de afiliado / NSS",
-  "ARS",
-  "Tipo de servicio",
-  "No. de autorización",
-  "Monto reclamado a la ARS (RD$)"
+  ['Marca temporal', 'Marca temporal', false],
+  ['Prestador (Centro)', 'Centro / clínica', true],
+  [RNC, RNC, false],
+  [CODE, CODE, true],
+  ['Médico', 'Médico / Prestador *', true],
+  ['Nombre del afiliado', 'Paciente *', true],
+  ['Fecha del servicio', 'Fecha del servicio *', true],
+  ['Cédula del afiliado', 'Cédula paciente', false],
+  ['No. de afiliado / NSS', 'NSS / No. afiliado *', true],
+  ['ARS', 'ARS *', true],
+  ['Tipo de servicio', 'Servicio / Procedimiento *', true],
+  ['No. de autorización', 'No. autorización', false],
+  ['Monto reclamado a la ARS (RD$)', 'Monto a reclamar', true]
 ];
-const TARGETS = ['Marca temporal', REQUIRED[0], RNC, CODE, REQUIRED[3], REQUIRED[2],
-  'Cédula paciente', REQUIRED[4], REQUIRED[1], REQUIRED[5], 'No. autorización', 'Monto a reclamar'];
-const mandatory = [1,3,4,5,7,8,9,11];
 const EDITABLE = [
   'Marca temporal', RNC, CODE,
   'Médico / Prestador *','ARS *','Fecha del servicio *','Modalidad','Paciente *','NSS / No. afiliado *',
@@ -80,14 +79,14 @@ function toObjects(rows){
   if(!rows.length) return [];
   const headers = rows[0].map(h=>String(h).trim());
   const key = h => norm(h).replace(/\s*\*+$/, '');
-  const indexes = headers.map(h => COLUMNS.findIndex(c => key(c) === key(h)));
-  const current = !headers.includes(REQUIRED[0]) && indexes.some(i=>[1,3,4,7,9,11].includes(i));
-  const missing = current ? mandatory.filter(i=>!indexes.includes(i)).map(i=>COLUMNS[i])
+  const indexes = headers.map(h => COLUMNS.findIndex(([label]) => key(label) === key(h)));
+  const current = !headers.includes(REQUIRED[0]) && indexes.some(i=>COLUMNS[i]?.[2]);
+  const missing = current ? COLUMNS.filter(([, ,required],i)=>required && !indexes.includes(i)).map(([label])=>label)
     : REQUIRED.filter(h=>!headers.includes(h));
   if(missing.length) throw Error('Faltan columnas obligatorias: '+missing.join(', '));
   if(current && indexes.some((i,j)=>i>=0 && indexes.indexOf(i)!==j)) throw Error('Hay columnas repetidas en Reclamaciones.');
   return rows.slice(1).map((r,i)=>{
-    const pairs = current ? indexes.flatMap((col,j)=>col<0?[]:[[TARGETS[col],r[j]??'']])
+    const pairs = current ? indexes.flatMap((col,j)=>col<0?[]:[[COLUMNS[col][1],r[j]??'']])
       : headers.map((h,j)=>[h,r[j]??'']);
     return {...Object.fromEntries(pairs),__template:current?'reclamaciones':'',__row:r.sourceRow||i+2};
   });
@@ -138,7 +137,7 @@ export async function render(main, ctx){
           <li>Cada corrección se registra en la bitácora con el usuario autenticado.</li>
           <li>El médico y la ARS deben coincidir con registros visibles en SOFA.</li>
           <li>El servicio debe estar contratado para médico + ARS + fecha.</li>
-          <li>En Reclamaciones se requieren código de prestador y monto. La autorización puede completarse en la revisión y se exige para registrar servicios que no sean emergencias.</li>
+          <li>En Reclamaciones indica por separado el prestador (centro) y el médico. El código de prestador y el monto son obligatorios. La autorización puede completarse en la revisión y se exige para registrar servicios que no sean emergencias.</li>
           <li>El monto puede ajustarse para esta reclamación con motivo. Cambiar el tarifario requiere una nueva vigencia autorizada.</li>
           <li>Los duplicados siguen siendo bloqueados por el backend de SOFA.</li>
         </ul>
@@ -155,10 +154,11 @@ export async function render(main, ctx){
   async function validateRow(r, previous={}){
     const errors=[]; const warnings=[];
     const current = r.__template === 'reclamaciones';
+    if(current && !String(r['Centro / clínica']||'').trim()) errors.push('Falta el prestador (centro)');
     if(current && !String(r[CODE]||'').trim()) errors.push('Falta el código de prestador en la ARS');
     if(current && !String(r[REQUIRED[5]]||'').trim()) errors.push('Falta el tipo de servicio');
     const provider=exact(S.providers,r['Médico / Prestador *'],['full_name']);
-    if(!provider) errors.push('Médico no encontrado o nombre ambiguo');
+    if(!provider) errors.push(String(r[REQUIRED[0]]||'').trim() ? 'Médico no encontrado o nombre ambiguo' : 'Falta el médico');
     const ars=exact(S.ars,r['ARS *'],['name','code']);
     if(!ars) errors.push('ARS no encontrada');
     const serviceDate=parseDate(r['Fecha del servicio *']); if(!serviceDate) errors.push('Fecha del servicio inválida');else if(serviceDate>todayISO())errors.push('La fecha del servicio no puede ser futura');
@@ -238,7 +238,7 @@ export async function render(main, ctx){
       ${visible.map((v)=>html`<tr>
         <td data-l="Fila">${v.row}</td>
         <td data-l="Paciente">${v.patient||'—'}</td>
-        <td data-l="Médico">${v.provider?.full_name||v.raw['Médico / Prestador *']||'—'}${v.raw[CODE]?html`<div class="small">Código ARS: ${v.raw[CODE]}</div>`:''}</td>
+        <td data-l="Médico">${v.provider?.full_name||v.raw['Médico / Prestador *']||'—'}${v.raw['Centro / clínica']?html`<div class="small">Centro: ${v.raw['Centro / clínica']}</div>`:''}${v.raw[CODE]?html`<div class="small">Código ARS: ${v.raw[CODE]}</div>`:''}</td>
         <td data-l="ARS">${v.ars?.name||v.raw['ARS *']||'—'}</td>
         <td data-l="Servicio">${v.service?.name||v.raw['Servicio / Procedimiento *']||'—'}</td>
         <td data-l="Tarifa / monto">Tarifa: ${v.tariff!=null?money(v.tariff):'—'}<div class="small">A reclamar: ${v.amount!=null?money(v.amount):v.raw.__template==='reclamaciones'?'Pendiente':v.tariff!=null?money(v.tariff):'—'}</div><div class="small">Cantidad: ${v.quantity} · Total: ${v.raw.__template==='reclamaciones'&&v.amount==null?'—':money((v.amount??v.tariff??0)*v.quantity)}</div>${v.raw['Motivo ajuste']?html`<div class="small">Motivo: ${v.raw['Motivo ajuste']}</div>`:''}${can('contracts.edit',ctx.role)&&v.service&&!['imported','removed','excluded'].includes(v.status)?html`<button class="btn sm" data-tariff-row="${v.row}">Nueva vigencia tarifario</button>`:''}</td>
@@ -272,7 +272,7 @@ export async function render(main, ctx){
       body:html`
         <details><summary>Ver valores originales del archivo</summary><dl>${EDITABLE.map(key=>html`<dt>${key}</dt><dd>${v.original?.[key]||'(vacío)'}</dd>`)}</dl></details><div class="note warn"><b>Bitácora:</b> se registrarán los campos modificados, los valores anteriores y nuevos, tu usuario y la fecha.</div>
         <div class="form-grid">
-          <div class="field"><label>Médico / Prestador *</label><select name="provider" required><option value="">Seleccione…</option>${S.providers.map((p)=>opt(p.id,p.full_name,currentProvider?.id))}</select></div>
+          <div class="field"><label>${current?'Médico *':'Médico / Prestador *'}</label><select name="provider" required><option value="">Seleccione…</option>${S.providers.map((p)=>opt(p.id,p.full_name,currentProvider?.id))}</select></div>
           ${current?html`<div class="field"><label>${CODE} *</label><input name="provider_code" required value="${r[CODE]||''}"></div>
           <div class="field"><label>${RNC}</label><input name="provider_doc" value="${r[RNC]||''}"></div>`:''}
           <div class="field"><label>ARS *</label><select name="ars" required><option value="">Seleccione…</option>${S.ars.map((a)=>opt(a.id,a.name,currentArs?.id))}</select></div>
@@ -284,7 +284,7 @@ export async function render(main, ctx){
           <div class="field"><label>Fecha autorización</label><input name="auth_date" type="date" value="${parseDate(r['Fecha autorización'])}"></div>
           <div class="field"><label>Cédula paciente</label><input name="patient_doc" value="${r['Cédula paciente']||''}"></div><div id="gie_global" style="grid-column:1/-1"></div>
           <div class="field"><label>Diagnóstico CIE-10</label><input name="diagnosis" value="${r['Diagnóstico CIE-10']||''}" placeholder="Escribe o selecciona una sugerencia"><div class="hint">SOFA sugiere según servicio, SIMON y CUPS; puedes cambiarlo.</div><div id="gie_dx_sugs" class="small" style="margin-top:6px"></div></div>
-          <div class="field"><label>Centro / clínica</label><input name="clinic" value="${r['Centro / clínica']||''}"></div>
+          <div class="field"><label>${current?'Prestador (Centro) *':'Centro / clínica'}</label><input name="clinic" value="${r['Centro / clínica']||''}"></div>
           <div class="field" style="grid-column:1/-1"><label>Servicio / Procedimiento *</label><select name="service" required><option value="">Seleccione médico, ARS y fecha</option></select><div class="hint">Solo se muestran servicios contratados para la combinación seleccionada.</div></div>
           ${current?html`<input name="quantity" type="hidden" value="1">`:html`<div class="field"><label>Cantidad</label><input name="quantity" type="number" min="1" step="1" value="${num(r['Cantidad'])||1}"></div>`}
           <div class="field"><label>${current?'Monto reclamado a la ARS (RD$) *':'Monto unitario a reclamar'}</label><input name="amount" type="number" min="0" step="0.01" value="${num(r['Monto a reclamar'])??''}"><div class="hint">${current?'Obligatorio. Indica el monto reclamado a la ARS.':'Déjalo vacío para usar la tarifa contractual.'}</div></div>
@@ -299,6 +299,7 @@ export async function render(main, ctx){
         form.addEventListener('input',captureEditor);form.addEventListener('change',captureEditor);
         if(pendingEditor)for(const [name,value] of Object.entries(pendingEditor)){if(name!=='service'&&form.elements[name])form.elements[name].value=value;}
 
+        form.elements.clinic.required = current;
         form.querySelector('[data-use-tariff]').addEventListener('click',()=>{form.elements.amount.value=current?(form.elements.service.selectedOptions[0]?.dataset.tariff||''):'';form.elements.discrepancy_reason.value='';captureEditor();});
         const globalBox=form.querySelector('#gie_global');
         let gseq=0;
