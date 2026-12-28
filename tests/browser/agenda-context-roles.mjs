@@ -72,6 +72,20 @@ try {
   await page.locator('#ag_p').selectOption('p2'); await page.locator('#ag_d').fill('2026-12-14');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
   if(shots) await page.screenshot({path:`${shots}/${role}-agenda-${size}.png`,fullPage:true});
+  if(viewport.width<=700){
+   assert.equal(await page.locator('.ag-row[data-appt]').first().getAttribute('data-appt'),'synthetic-active');
+   for(const id of ['ag_sum','ag_chg']){
+    const toggle=page.locator('button[aria-controls="'+id+'"]');
+    assert.equal(await page.locator('#'+id).isVisible(),false);
+    await toggle.click();
+    await page.locator('#'+id).waitFor();
+    await toggle.click();
+   }
+   await page.locator('#ag_next').click();
+   assert.equal(await page.locator('#ag_d').inputValue(),'2026-12-15');
+   await page.locator('#ag_prev').click();
+   assert.equal(await page.locator('#ag_d').inputValue(),'2026-12-14');
+  }
   // Respuestas invertidas: nunca presentar las citas del filtro anterior bajo el nuevo médico.
   await page.evaluate(() => {
    window.originalFrom=mockDB.from; window.pendingAppointments=[];
@@ -96,6 +110,8 @@ try {
   assert.equal(await page.locator('a[href="#/agenda"]').count(),1);
   assert.equal(await page.locator('nav[aria-label="Vistas de agenda"] [aria-current="page"]').getAttribute('href'),'#/agenda-semana');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
+  await page.locator('.wk-no-schedule').waitFor();
+  assert.equal(await page.locator('.wk-kpi b').nth(1).innerText(),'—');
   if(shots) await page.screenshot({path:`${shots}/${role}-semana-${size}.png`,fullPage:true});
   assert.equal(await page.locator('#wk_p').inputValue(),'p2'); assert.equal(await page.locator('#wk_c').inputValue(),'c2');
   assert.ok(await page.evaluate(()=>calls.some(c=>c.name==='agenda_week' && c.args.p_from==='2026-12-14')));
@@ -107,14 +123,27 @@ try {
    assert.ok(geometry.nameHeight>0 && geometry.buttonBottom<=geometry.cardBottom,JSON.stringify(geometry));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
   if(shots) await page.screenshot({path:`${shots}/${role}-recepcion-${size}.png`,fullPage:true});
+   if(viewport.width<=700){
+    const toggle=page.locator('#rc_toggle');
+    await toggle.click();
+    await page.locator('#rc_visits[role="grid"]').waitFor();
+    await toggle.click();
+    await page.locator('#rc_visits.rc-list').waitFor();
+   }
    await page.locator('[data-id="synthetic-arrival"][data-st="en_espera"]').click();
    await page.waitForFunction(()=>calls.some(c=>c.name==='set_appointment_status' && c.args.p_id==='synthetic-arrival' && c.args.p_status==='en_espera'));
   }
-  await page.evaluate(()=>show('flujo-pacientes')); await page.locator('#fp-date').waitFor();
+  await page.evaluate(()=>show('flujo-pacientes')); await page.locator('#fp-date').waitFor({state:'attached'});
   assert.equal(await page.locator('#fp-date').inputValue(),'2026-12-14');
   assert.equal(await page.locator('#fp-provider').inputValue(),'p2');
   await page.getByText('Paciente ficticio ausente').waitFor();
   assert.equal(await page.getByText('Otro paciente ficticio').count(),0);
+  const filterToggle=page.locator('#fp-filter-toggle');
+  if(await filterToggle.isVisible()){
+   assert.equal(await filterToggle.getAttribute('aria-expanded'),'false');
+   assert.ok((await page.getByText('Paciente ficticio ausente').boundingBox()).y < viewport.height);
+   await filterToggle.click();
+  }
   await page.locator('#fp-provider').selectOption('p1');
   await page.getByText('Otro paciente ficticio').waitFor();
   assert.equal(await page.getByText('Paciente ficticio ausente').count(),0);
@@ -123,8 +152,10 @@ try {
   assert.equal(await page.getByText('Otro paciente ficticio').count(),1);
   await page.locator('#fp-provider').selectOption('p2');
   assert.equal(await page.locator('.flow-no-asistio button').count(),0);
+  if(await filterToggle.isVisible()) await filterToggle.click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,role+' '+size+' '+await page.locator('h2').first().innerText());
   if(shots) await page.screenshot({path:`${shots}/${role}-flujo-${size}.png`,fullPage:true});
+  if(await filterToggle.isVisible()) await filterToggle.click();
   await page.locator('#fp-org').selectOption('org-z');
   await page.waitForFunction(() => document.querySelector('#fp-updated')?.textContent.startsWith('Actualizado a las'));
   assert.equal(await page.locator('#fp-provider').inputValue(),'');
@@ -148,8 +179,8 @@ try {
   assert.equal(await page.locator('#ag_p').inputValue(),'p1');
   // Cambiar de ámbito en otra vista y regresar no revive selecciones antiguas de Agenda.
   await page.locator('#ag_p').selectOption('p2');
-  await page.evaluate(async()=>{ctx.session.user.id='user-c';await show('flujo-pacientes');}); await page.locator('#fp-date').waitFor();
-  await page.evaluate(async()=>{ctx.session.user.id='user-b';await show('flujo-pacientes');}); await page.locator('#fp-date').waitFor();
+  await page.evaluate(async()=>{ctx.session.user.id='user-c';await show('flujo-pacientes');}); await page.locator('#fp-date').waitFor({state:'attached'});
+  await page.evaluate(async()=>{ctx.session.user.id='user-b';await show('flujo-pacientes');}); await page.locator('#fp-date').waitFor({state:'attached'});
   await page.evaluate(()=>show('agenda')); await page.locator('#ag_p').waitFor();
   assert.equal(await page.locator('#ag_p').inputValue(),'p1');
   assert.deepEqual(errors,[]); await page.close();

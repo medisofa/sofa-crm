@@ -41,7 +41,9 @@ export async function render(main, ctx) {
 async function renderBoard(box, ctx) {
   paint(box, loadingView(3));
   let stopped = false; let timer = null; let request = 0; let rows = [];
-  const stop = () => { stopped = true; request += 1; clearTimeout(timer); window.removeEventListener('hashchange', stop); };
+  const mobile = window.matchMedia('(max-width: 599px)');
+  const onLayoutChange = () => { if (!stopped && box.isConnected) paintRows(); };
+  const stop = () => { mobile.removeEventListener('change', onLayoutChange); stopped = true; request += 1; clearTimeout(timer); window.removeEventListener('hashchange', stop); };
   dispose = stop; window.addEventListener('hashchange', stop, { once: true });
   let providers;
   try { providers = await captureProviders(); }
@@ -57,9 +59,12 @@ async function renderBoard(box, ctx) {
   mem.date = mem.date || todayISO();
   const readOnly = !!ctx.viewAs;
   paint(box, html`<section class="flow-controls" aria-label="Filtros del flujo de pacientes">
+    <button class="btn" id="fp-filter-toggle" type="button" aria-expanded="false" aria-controls="fp-filters"><span id="fp-filter-context"></span>Filtros</button>
+    <div id="fp-filters">
     <div class="flow-field"><label for="fp-org">Consultorio</label><select id="fp-org" ${orgs.length === 1 ? raw('disabled') : ''}>${orgs.map(([id, name]) => html`<option value="${id}" ${id === mem.org ? raw('selected') : ''}>${name}</option>`)}</select></div>
     <div class="flow-field"><label for="fp-date">Fecha de atención</label><input id="fp-date" type="date" value="${mem.date}"></div>
     ${unified ? html`<div class="flow-field"><label for="fp-provider">Médico</label><select id="fp-provider"></select></div>` : ''}
+    </div>
     <div class="flow-field flow-search"><label for="fp-search">Buscar en este día</label><input id="fp-search" type="search" placeholder="Paciente, médico o servicio" autocomplete="off"></div>
     <button class="btn" id="fp-refresh" type="button">Actualizar</button>
     <div class="flow-update"><span>Actualización automática cada 25 s</span><span id="fp-updated" role="status">Cargando pacientes…</span></div>
@@ -73,18 +78,44 @@ async function renderBoard(box, ctx) {
     Object.assign(shared, { provider: select.value, org: mem.org, date: mem.date });
   }
   syncProvider();
+  const toggle = $('#fp-filter-toggle', box);
+  toggle.addEventListener('click', () => {
+    toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+  });
+  function displayFilters() {
+    const org = $('#fp-org', box).selectedOptions[0]?.textContent;
+    const doctor = shared.provider ? $('#fp-provider', box)?.selectedOptions[0]?.textContent : '';
+    const date = mem.date.split('-').reverse().join('/');
+    paint($('#fp-filter-context', box), html`${unified ? doctor || 'Todos los médicos' : org}<small>${unified ? org + ' · ' : ''}${date}</small>`);
+  }
+  displayFilters();
   const paintRows = () => {
     const q = normal($('#fp-search', box).value.trim());
     const visible = unified && shared.provider ? rows.filter(a => a.provider_id === shared.provider) : rows;
     const filtered = visible.filter((a) => !q || normal(`${a.patient} ${a.doctor} ${a.type || ''}`).includes(q));
     const total = visible.filter((a) => COLS.some((c) => c.match(a))).length;
     const shown = filtered.filter((a) => COLS.some((c) => c.match(a))).length;
-    $('#fp-summary', box).textContent = `${q ? `${shown} de ${total}` : total} pacientes en el flujo${mem.date === todayISO() ? ' de hoy' : ' de la fecha seleccionada'}${q && !shown ? ' · Sin coincidencias para esta búsqueda' : ''}.`;
-    paint($('#fp-board', box), html`<div class="flow-board">${COLS.map((c) => {
-      const items = filtered.filter(c.match);
-      return html`<section class="flow-col flow-${c.key}" aria-labelledby="fp-${c.key}"><header class="flow-col-head"><h3 id="fp-${c.key}">${c.title}</h3><span class="flow-count" aria-label="${items.length} pacientes">${items.length}</span></header><div class="flow-patients">${items.length ? items.map((a) => flowCard(a, c.key, mem.date, readOnly)) : html`<p class="flow-empty">${q ? 'Sin coincidencias en este estado' : c.empty}</p>`}</div></section>`;
+    const count = q ? `${shown} de ${total}` : total;
+    const period = mobile.matches ? '' : ` en el flujo${mem.date === todayISO() ? ' de hoy' : ' de la fecha seleccionada'}`;
+    $('#fp-summary', box).textContent = `${count} ${total === 1 ? 'paciente' : 'pacientes'}${period}${q && !shown ? ' · Sin coincidencias para esta búsqueda' : ''}.`;
+    const board = $('#fp-board', box);
+    const groups = COLS.map(c => ({ c, items: filtered.filter(c.match) }));
+    // Mantener el orden clínico entre estados con pacientes y el orden de lectura del teclado.
+    if (mobile.matches) groups.sort((a, b) => Number(!a.items.length) - Number(!b.items.length));
+    const opened = new Set([...board.querySelectorAll('details[open]')].map(el => el.id));
+    const focused = document.activeElement?.closest('#fp-board details')?.id;
+    paint(board, html`<div class="flow-board">${groups.map(({ c, items }) => {
+      const head = html`<h3 id="fp-${c.key}">${c.title}</h3><span class="flow-count" aria-label="${items.length} ${items.length === 1 ? 'paciente' : 'pacientes'}">${items.length}</span>`;
+      const body = html`<div class="flow-patients">${items.length ? items.map((a) => flowCard(a, c.key, mem.date, readOnly)) : html`<p class="flow-empty">${q ? 'Sin coincidencias en este estado' : c.empty}</p>`}</div>`;
+      if (mobile.matches && !items.length) {
+        const id = 'fp-empty-' + c.key;
+        return html`<details class="flow-col flow-${c.key}" id="${id}" ${opened.has(id) ? raw('open') : ''}><summary class="flow-col-head">${head}</summary>${body}</details>`;
+      }
+      return html`<section class="flow-col flow-${c.key}" aria-labelledby="fp-${c.key}"><header class="flow-col-head">${head}</header>${body}</section>`;
     })}</div>`);
+    if (focused) document.getElementById(focused)?.querySelector('summary')?.focus({ preventScroll: true });
   };
+  mobile.addEventListener('change', onLayoutChange);
   const schedule = () => { clearTimeout(timer); if (!stopped && document.body.contains(box)) timer = setTimeout(draw, REFRESH_MS); };
   async function draw() {
     if (stopped || !document.body.contains(box)) { stop(); return; }
@@ -101,11 +132,11 @@ async function renderBoard(box, ctx) {
       $('#fp-updated', box).textContent = 'No se pudo actualizar';
     } finally { if (!stopped && sequence === request) schedule(); }
   }
-  const changeContext = () => { rows = []; paintRows(); paint($('#fp-error', box), html``); draw(); };
+  const changeContext = () => { displayFilters(); rows = []; paintRows(); paint($('#fp-error', box), html``); draw(); };
   $('#fp-org', box).addEventListener('change', (e) => { mem.org = e.target.value; shared.selectedOrg = mem.org; shared.center = ''; syncProvider(); changeContext(); });
   $('#fp-date', box).addEventListener('change', (e) => { mem.date = e.target.value || todayISO(); e.target.value = mem.date; shared.date = mem.date; changeContext(); });
   $('#fp-provider', box)?.addEventListener('change', e => {
-    shared.provider = e.target.value; shared.center = ''; paintRows();
+    shared.provider = e.target.value; shared.center = ''; displayFilters(); paintRows();
   });
   $('#fp-search', box).addEventListener('input', paintRows);
   $('#fp-refresh', box).addEventListener('click', (e) => busy(e.currentTarget, draw));

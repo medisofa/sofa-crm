@@ -54,7 +54,7 @@ function openWhatsApp(a, provider) {
 }
 
 export async function render(main, ctx) {
-  paint(main, html`<div class="page-head"><div class="t"><h2>Agenda del consultorio</h2><p>Citas del día, cobros a pacientes privados y cuadre de caja.</p></div>${unified ? '' : html`<div class="actions"><a class="btn" href="#/agenda-semana">Ver la semana</a></div>`}</div>${agendaNavigation(ctx.role, 'agenda')}<div id="ag"></div>`);
+  paint(main, html`<div class="page-head ag-day-head"><div class="t"><h2>Agenda del consultorio</h2><p>Citas del día, cobros a pacientes privados y cuadre de caja.</p></div>${unified ? '' : html`<div class="actions"><a class="btn" href="#/agenda-semana">Ver la semana</a></div>`}</div>${agendaNavigation(ctx.role, 'agenda')}<div id="ag"></div>`);
   return renderAgenda($('#ag', main), ctx);
 }
 
@@ -79,16 +79,26 @@ export async function renderAgenda(box, ctx) {
   mem.date = mem.date || todayISO();
   const canReopen = role === 'client' || can('onboarding.override', role);
 
+  const cashPanel = (id, title) => html`<div class="card ag-day-cash">
+    <h2>${title}</h2>
+    <button type="button" class="ag-day-mobile" aria-expanded="false" aria-controls="${id}">${title}<small id="${id}_brief"></small></button>
+    <div id="${id}"></div>
+  </div>`;
+
   paint(box, html`
-    <div class="toolbar" style="margin:0 0 10px">
+    <div class="toolbar ag-day-tools" style="margin:0 0 10px">
       ${providers.length > 1 ? html`<label class="sr-only" for="ag_p">Médico</label><select class="input" id="ag_p" style="width:auto">${providers.map((p) => opt(p.id, p.full_name, mem.provider))}</select>` : html`<b>${providers[0].full_name}</b>`}
-      <label class="sr-only" for="ag_d">Fecha</label><input class="input" id="ag_d" type="date" value="${mem.date}" style="width:auto">
+      <div class="ag-day-date">
+        <button type="button" class="btn ag-day-mobile" id="ag_prev" aria-label="Día anterior">‹</button>
+        <label class="sr-only" for="ag_d">Fecha</label><input class="input" id="ag_d" type="date" value="${mem.date}" style="width:auto">
+        <button type="button" class="btn ag-day-mobile" id="ag_next" aria-label="Día siguiente">›</button>
+      </div>
       <button class="btn primary" id="ag_new">+ Nueva cita</button><button class="btn" id="ag_walk">+ Paciente sin cita</button>
     </div>
     <div class="grid two" style="align-items:start">
-      <div class="card"><h2>Agenda del día</h2><div id="ag_list"></div></div>
-      <div><div class="card"><h2>Cuadre del día</h2><div id="ag_sum"></div></div>
-        <div class="card" style="margin-top:14px"><h2>Cobros privados</h2><div id="ag_chg"></div></div></div>
+      <div class="card ag-day-list"><h2>Agenda del día</h2><div id="ag_list"></div></div>
+      <div>${cashPanel('ag_sum', 'Cuadre del día')}
+        <div style="margin-top:14px">${cashPanel('ag_chg', 'Cobros privados')}</div></div>
     </div>`);
   const el = (id) => $(`#${id}`, box);
   const alive = () => document.body.contains(box);
@@ -102,6 +112,8 @@ export async function renderAgenda(box, ctx) {
       Object.assign(shared, { provider: mem.provider, date: mem.date, org: providers.find(p => p.id === mem.provider)?.organization_id });
     }
     appts = []; charges = []; summary = null;
+    el('ag_sum_brief').textContent = '';
+    el('ag_chg_brief').textContent = '';
     paint(el('ag_sum'), loadingView(1));
     paint(el('ag_chg'), loadingView(1));
     paint(el('ag_list'), loadingView(3));
@@ -166,8 +178,17 @@ export async function renderAgenda(box, ctx) {
     const pendingBanner = pendCount > 0
       ? html`<div class="note warn small" style="margin:0 0 10px"><b>${pendCount}</b> ${pendCount === 1 ? 'cita ARS de este día sin elegibilidad verificada' : 'citas ARS de este día sin elegibilidad verificada'}. <a href="#/verificacion">Verificar ahora</a></div>`
       : '';
-    paint(el('ag_list'), appts.length ? html`${pendingBanner}<div>${appts.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
-      <div class="ag-row" data-appt="${a.id}">
+    const active = appts.filter(a => a.status === 'en_consulta');
+    const attended = appts.filter(a => a.status === 'atendida').length;
+    const counts = html`<div class="ag-day-mobile ag-day-counts">
+      <span>${appts.length} ${appts.length === 1 ? 'cita' : 'citas'}</span>
+      <span>${active.length} en consulta</span><span>${attended} ${attended === 1 ? 'atendida' : 'atendidas'}</span>
+    </div>`;
+    // Se conserva la secuencia original del servicio para escritorio y las acciones por ID.
+    const rows = active.length && window.matchMedia('(max-width:700px)').matches
+      ? [...active, ...appts.filter(a => a.status !== 'en_consulta')] : appts;
+    paint(el('ag_list'), appts.length ? html`${pendingBanner}${counts}<div>${rows.map((a) => { const [l, c] = APPT_STATUS[a.status] || [a.status, '']; return html`
+      <div class="ag-row${a.status === 'en_consulta' ? ' ag-in-progress' : ''}" data-appt="${a.id}">
         <b class="mono">${hhmm(a.appointment_time)}</b>
         <div class="ag-info"><div class="t1">${a.patient_name} <span class="pill ${a.payer_type === 'privado' ? 'info' : ''}">${a.payer_type === 'privado' ? 'Privado' : a.ars?.name || 'ARS'}</span>
           ${isVirtual(a) ? html`<span class="pill info">Virtual</span>` : ''}
@@ -184,6 +205,8 @@ export async function renderAgenda(box, ctx) {
   function drawCharges() {
     const closed = summary?.closing && !summary.closing.reopened_at;
     const rows = charges.filter((c) => c.charge_date === mem.date || c.collected_on === mem.date);
+    const pending = rows.filter(c => c.status === 'pendiente').length;
+    el('ag_chg_brief').textContent = pending ? `${pending} por cobrar` : rows.length ? `${rows.length} ${rows.length === 1 ? 'registrado' : 'registrados'}` : 'Sin movimientos';
     paint(el('ag_chg'), rows.length ? html`<div class="list">${rows.map((c) => html`<div class="li"><div class="b">
         <div class="t1"><span class="mono">${c.folio}</span> · ${c.patient_name} · <b>${money(c.amount)}</b></div>
         <div class="t2">${c.service_name}${Number(c.discount) > 0 ? ` · descuento ${money(c.discount)} (${c.discount_reason})` : ''} · ${METHODS[c.payment_method] || c.payment_method}${c.reference ? ` · ${c.reference}` : ''}</div></div>
@@ -197,6 +220,8 @@ export async function renderAgenda(box, ctx) {
   function drawSummary() {
     const s = summary; if (!s) return;
     const ap = s.appointments || {}; const col = s.collected || {}; const cl = s.closing; const closed = cl && !cl.reopened_at;
+    el('ag_sum_brief').textContent = closed ? 'Día cuadrado' : s.unregistered.length
+      ? `${s.unregistered.length} sin registrar` : `Cobrado · ${money(col.total)}`;
     paint(el('ag_sum'), html`
       <dl class="kv">
         <dt>Citas</dt><dd>${ap.total} · atendidas ${ap.atendida} · no vinieron ${ap.no_asistio} · por atender ${ap.pendiente}</dd>
@@ -438,6 +463,17 @@ export async function renderAgenda(box, ctx) {
   }
 
   // ---------------------------------------------------------------- eventos
+  box.querySelectorAll('.ag-day-cash > button').forEach(button => {
+    button.addEventListener('click', () => button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true')));
+  });
+  function shiftDay(step) {
+    const input = el('ag_d');
+    input.value = mem.date;
+    input.stepUp(step);
+    input.dispatchEvent(new Event('change'));
+  }
+  el('ag_prev').addEventListener('click', () => shiftDay(-1));
+  el('ag_next').addEventListener('click', () => shiftDay(1));
   el('ag_p')?.addEventListener('change', (e) => { mem.provider = e.target.value; load(); });
   el('ag_d').addEventListener('change', (e) => { mem.date = e.target.value || todayISO(); load(); });
   el('ag_new').addEventListener('click', () => busy(el('ag_new'), async () => {

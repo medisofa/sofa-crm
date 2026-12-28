@@ -362,4 +362,74 @@ main.page:focus { outline: none; }
 .agenda-navigation .btn{min-height:44px;display:flex;align-items:center;justify-content:center;flex:1 0 auto;border:0;box-shadow:none}
 .agenda-navigation .btn[aria-current="page"]{background:var(--navy);color:#fff}
 .agenda-navigation a:focus-visible{outline:3px solid currentColor;outline-offset:-4px}
-@media(max-width:520px){.agenda-navigation{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.agenda-navigation .btn{padding:6px}}
+@media(max-width:520px){
+  .agenda-navigation{width:100%;gap:2px;margin-bottom:12px}
+  .agenda-navigation .btn{padding:5px 3px;font-size:13px;min-width:0;flex:1 1 auto;white-space:normal;text-align:center}
+}
+@media(max-width:369px){
+  .agenda-navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.wk-no-schedule{margin-bottom:12px}
+@media(max-width:700px){
+  #wk .wk-bar{gap:8px;padding:10px}
+  #wk .wk-bar .field{min-width:0;flex:1 1 125px}
+  #wk .wk-nav{width:100%;gap:6px}
+  #wk .wk-nav .btn{min-height:44px;flex:1 0 auto}
+  #wk .wk-nav [data-nav]{min-width:44px}
+  #wk .wk-nav [data-nav="0"]{flex-grow:5}
+  #wk .wk-nav-text{display:none}
+  .wk-month::first-letter{text-transform:uppercase}
+  .wk-month{margin:0 0 8px}
+  .wk-days .btn{overflow-wrap:anywhere;padding:4px 1px;font-size:13px}
+}
+.ag-day-date { display:contents }
+/* Agenda diaria. Las tarjetas de caja quedan abiertas al imprimir y en escritorio. */
+.ag-day-mobile { display:none }
+@media screen and (max-width:700px) {
+  .ag-day-head .t p, .ag-day-list > h2, .ag-day-cash > h2 { display:none }
+  .ag-day-head { margin-bottom:10px }
+  .ag-day-head + .agenda-navigation { margin-bottom:10px }
+  .ag-day-mobile { display:flex }
+  .ag-day-tools { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:8px }
+  .ag-day-tools > :is(b,select,.ag-day-date) { grid-column:1/-1; min-width:0; max-width:100%; overflow-wrap:anywhere }
+  .ag-day-tools :is(.btn,.input) { min-height:44px; min-width:0; padding-inline:6px; font-size:14px }
+  .ag-day-tools .btn { white-space:normal }
+  .ag-day-tools .ag-day-date { display:flex; align-items:center; gap:8px; grid-row:1 }
+  .ag-day-date .btn { width:44px; font-size:22px }
+  .ag-day-date #ag_d { flex:1; text-align:center }
+  .ag-day-list.card { padding:0; background:none; box-shadow:none }
+  .ag-day-counts { margin:12px 0; gap:6px 12px; flex-wrap:wrap; font-size:13px; color:var(--ink-2) }
+  .ag-day-list .ag-row { padding:14px 12px; margin-top:10px; border:1px solid var(--line); border-radius:var(--r-lg); background:var(--surface); box-shadow:var(--shadow) }
+  .ag-day-list .ag-in-progress { border-inline-start:4px solid var(--navy); padding-inline-start:9px }
+  .ag-day-list .ag-info .t1 { gap:5px }
+  .ag-day-cash.card { padding:4px 14px }
+  .ag-day-cash > button { width:100%; align-items:center; text-align:left; gap:8px; min-height:50px; cursor:pointer; color:inherit; background:none; font:inherit; font-weight:600; border:0; padding:0 }
+  .ag-day-cash > button small { margin-inline-start:auto; color:var(--ink-2); font-weight:400; text-align:right; overflow-wrap:anywhere }
+  .ag-day-cash > button::after { content:"▾" }
+  .ag-day-cash > button[aria-expanded=true]::after { transform:rotate(180deg) }
+  .ag-day-cash > button[aria-expanded=false] + div { display:none }
+}
+
+/* Recepción unificada: lista de llegadas en pantallas estrechas. */
+.rc-list .wk-ap{margin:0 0 10px;padding:14px;background:var(--surface);border-radius:12px;gap:5px;font-size:14px;overflow-wrap:anywhere}
+.rc-list .wk-ap b{font-size:16px;white-space:normal}
+.rc-list .wk-ap button{width:100%;min-height:44px;margin-top:7px}
+.rc-list .wk-ap time{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+.rc-list .wk-ap.d{opacity:1}
+.rc-list .rc-heading,.rc-switch{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px}
+.rc-switch{margin:10px 0}
+.rc-switch h3{margin:0;font-size:17px}
+.rc-switch button{min-height:44px}
+.rc-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rc-counts .card{padding:10px 14px}
+.rc-counts b{display:block;font-size:21px;line-height:1.2}
+.rc-counts button.card{min-height:44px;cursor:pointer;color:var(--navy);font:inherit;text-align:left;background:var(--info-bg)}
+@media(max-width:700px){
+  .rc-unified .wk-wrap{grid-template-columns:minmax(0,1fr)}
+  .rc-unified .wk-bar{gap:8px}
+  .rc-unified .wk-bar .field{min-width:0;flex:1 1 124px}
+  .rc-unified .wk-nav{width:100%;gap:4px}
+  .rc-unified .wk-nav button{flex:1 1 auto;min-height:44px;padding:4px;font-size:13px;white-space:normal}
+  .rc-unified .wk-side .who{overflow-wrap:anywhere}
+  .rc-unified .wk-side button{min-height:44px}
+}

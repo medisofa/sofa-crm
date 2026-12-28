@@ -1639,3 +1639,32 @@ input[data-dq="advierte"]{border-color:var(--warn)}
 tr.search-hit>td{background:var(--ok-bg)}
 tr.search-hit>td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 .search-hit-note{margin-bottom:10px}
+
+/* Flujo: los filtros ampliados no desplazan la búsqueda en escritorio. */
+.patient-flow #fp-filter-toggle{display:none}
+.patient-flow #fp-filters{display:contents}
+@media(max-width:599px){
+  .patient-flow .page-head p{display:none}
+  .patient-flow .flow-controls{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:0;background:transparent;border:none;margin-bottom:10px}
+  .patient-flow #fp-filter-toggle{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;padding:10px 12px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;color:var(--ink)}
+  .patient-flow #fp-filter-context{display:grid;gap:4px;font-weight:600;overflow-wrap:anywhere}
+  .patient-flow #fp-filter-context small{color:var(--ink-2);font-weight:400;font-size:.76rem}
+  .patient-flow #fp-filter-toggle::after,.patient-flow summary.flow-col-head::after{content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 4px 4px 2px}
+  .patient-flow #fp-filter-toggle[aria-expanded="true"]::after,.patient-flow details[open] summary.flow-col-head::after{transform:rotate(225deg);margin-top:6px}
+  .patient-flow #fp-filter-toggle[aria-expanded="false"]+#fp-filters{display:none}
+  .patient-flow #fp-filters{display:grid;grid-column:1/-1;gap:10px}
+  .patient-flow .flow-controls .flow-search{grid-column:1}
+  .patient-flow .flow-controls>#fp-refresh{grid-column:2;padding:8px}
+  .patient-flow .flow-search label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .patient-flow .flow-update{display:flex;gap:4px;border:0;padding:0}
+  .patient-flow .flow-summary{margin:10px 0;font-weight:600;color:var(--ink)}
+  .patient-flow .flow-board{grid-template-columns:minmax(0,1fr);gap:7px}
+  .patient-flow .flow-col-head{padding:10px 12px;min-height:46px}
+  .patient-flow details.flow-col{background:var(--surface)}
+  .patient-flow summary.flow-col-head{cursor:pointer;border:0;list-style:none}
+  .patient-flow summary.flow-col-head::-webkit-details-marker{display:none}
+  .patient-flow summary.flow-col-head:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+  .patient-flow summary .flow-count{margin-left:auto}
+  .patient-flow .flow-empty{min-height:0;padding:0 4px 6px}
+  .patient-flow .flow-no-asistio header{border-top-color:var(--warn,#b98635)}
+}

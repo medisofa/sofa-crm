@@ -72,9 +72,9 @@ export async function render(main, ctx) {
         <div class="field"><label for="wk_p">Médico</label><select id="wk_p">${providers.map((p) => opt(p.id, p.full_name, mem.provider))}</select></div>
         <div class="field"><label for="wk_c">Centro</label><select id="wk_c" ${centers.length < 2 ? 'disabled' : ''}>${centers.map((c) => opt(c.id, c.name, mem.center))}</select></div>
         <div class="wk-nav">
-          <button class="btn" type="button" data-nav="-7">‹ Semana anterior</button>
+          <button class="btn" type="button" aria-label="Semana anterior" data-nav="-7">‹<span class="wk-nav-text"> Semana anterior</span></button>
           <button class="btn" type="button" data-nav="0">Esta semana</button>
-          <button class="btn" type="button" data-nav="7">Semana siguiente ›</button>
+          <button class="btn" type="button" aria-label="Semana siguiente" data-nav="7"><span class="wk-nav-text">Semana siguiente </span>›</button>
           ${canEditSchedule ? html`<button class="btn" type="button" data-schedule>Horario</button>` : ''}
           ${canCalendar ? html`<button class="btn" type="button" data-calendar>Calendario en mi teléfono</button>` : ''}
         </div>
@@ -109,10 +109,12 @@ export async function render(main, ctx) {
     const centerName = (centers.find((c) => c.id === mem.center) || {}).name || '';
 
     if (!showDays.includes(mem.day)) mem.day = showDays.includes(todayISO()) ? todayISO() : showDays[0];
+    if (unified) shared.date = mem.day;
     const eligPending = (a) => a.payer_type === 'ars' && a.eligibility_status !== 'verificada' && !['cancelada', 'no_asistio', 'atendida'].includes(a.status);
     const joinable = (a) => isVirtual(a) && validVisitLink(a.virtual_link) && !['cancelada', 'no_asistio'].includes(a.status);
 
     paint(body, html`
+      ${!sched.length ? html`<div class="note warn wk-no-schedule" role="status"><b>Horario sin definir.</b> No se puede calcular la disponibilidad en este centro. ${canEditSchedule ? 'Use «Horario» para definirlo.' : 'Pida al médico que lo defina.'}</div>` : ''}
       <div class="wk-wrap">
         <div class="wk-col">
         <div class="wk-legend" aria-label="Colores de la agenda">${['programada', 'confirmada', 'en_espera', 'atendida'].map((s) => html`<span class="pill ${APPT_STATUS[s][1]}">${APPT_STATUS[s][0]}</span>`)}
@@ -155,10 +157,10 @@ export async function render(main, ctx) {
             </div>`)}
           <div class="wk-kpi">
             <div><b>${data.appointments.filter((a) => !['cancelada', 'no_asistio'].includes(a.status)).length}</b><small>citas</small></div>
-            <div><b>${free.length}</b><small>huecos libres</small></div>
+            <div><b>${sched.length ? free.length : '—'}</b><small>huecos libres</small></div>
             <div><b>${data.appointments.filter((a) => a.payer_type === 'ars' && a.eligibility_status !== 'verificada' && !['cancelada', 'no_asistio', 'atendida'].includes(a.status)).length}</b><small>sin elegibilidad</small></div>
           </div>
-          ${!sched.length ? html`<div class="note warn">Este médico no tiene horario en este centro, por eso no se ven huecos libres. ${canEditSchedule ? 'Defínalo con el botón «Horario».' : 'Pida al médico que lo defina.'}</div>` : ''}
+
         </aside>
       </div>`);
   }
@@ -172,6 +174,7 @@ export async function render(main, ctx) {
       ...free.filter((f) => f.date === day).map((f) => ({ time: f.time }))
     ].sort((x, y) => x.time.localeCompare(y.time));
     return html`<div class="wk-mobile">
+      <h3 class="wk-month">${new Date(day + 'T12:00:00').toLocaleDateString('es-DO', { month: 'long', year: 'numeric' })}</h3>
       <div class="wk-days" role="group" aria-label="Elegir el día">${showDays.map((d) => html`<button class="btn ${d === day ? 'primary' : ''}" type="button" data-day="${d}" aria-pressed="${d === day ? 'true' : 'false'}">${dayLabel(d)}</button>`)}</div>
       <div class="card">${items.length ? items.map(({ time, a, b }) => {
         if (b) return html`<div class="ag-row"><b class="mono">${b.start}</b><div class="ag-info muted">${b.kind === 'bloqueo' ? `Bloqueado${b.reason ? ` · ${b.reason}` : ''}` : 'No disponible'} hasta las ${b.end}</div></div>`;
@@ -184,7 +187,7 @@ export async function render(main, ctx) {
           <span class="pill ag-status ${cls}">${label}</span>
           <div class="ag-act">${isVirtual(a) && validVisitLink(a.virtual_link) ? html`<a class="btn primary" href="${a.virtual_link}" target="_blank" rel="noopener noreferrer">Entrar a la consulta virtual</a>` : ''}
             <button class="btn" type="button" data-open="${day}" aria-label="Abrir en el día la cita de ${a.patient_name}">Abrir en el día</button></div></div>`;
-      }) : html`<p class="small muted">Sin citas ni horario este día.</p>`}</div>
+      }) : html`<p class="small muted">Sin citas ni turnos disponibles para este día.</p>`}</div>
     </div>`;
   }
 
@@ -304,10 +307,11 @@ export async function render(main, ctx) {
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.nav) { mem.from = b.dataset.nav === '0' ? mondayOf(todayISO()) : addDays(mem.from, Number(b.dataset.nav)); if (unified) mem.day = mem.from; load(); return; }
+    if (b.dataset.nav) { mem.from = b.dataset.nav === '0' ? mondayOf(todayISO()) : addDays(mem.from, Number(b.dataset.nav)); if (unified) mem.day = b.dataset.nav === '0' ? todayISO() : mem.from; load(); return; }
     if (b.hasAttribute('data-schedule')) { editSchedule(); return; }
     if (b.hasAttribute('data-calendar')) { calendarDialog(); return; }
-    if (b.dataset.day) { mem.day = b.dataset.day; if (unified) shared.date = mem.day; paintWeek($('#wk_body', box), lastData, scopes.centers_by_provider[mem.provider] || []); return; }
+    if (b.dataset.day) { mem.day = b.dataset.day; if (unified) shared.date = mem.day; paintWeek($('#wk_body', box), lastData, scopes.centers_by_provider[mem.provider] || []);
+      box.querySelector('[data-day][aria-pressed="true"]')?.focus({ preventScroll: true }); return; }
     if (b.dataset.open) { if (unified) shared.date = b.dataset.open; openDay(mem.provider, b.dataset.open); return; }
     if (b.dataset.free) { const [d, t] = b.dataset.free.split('|'); newAppointment(d, t); return; }
     if (b.dataset.wa) {
