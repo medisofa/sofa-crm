@@ -43,6 +43,10 @@ try{
  assert.equal(await page.locator('#cp-cause').isDisabled(),true);
  await page.locator('#ready').check();await page.waitForFunction(()=>lotReads.at(-1).readyOnly===true);await page.waitForFunction(()=>document.querySelectorAll('.cp-batch').length===2);
  await page.evaluate(()=>window.failLots=true);await page.locator('#cp-refresh').click();await page.locator('#cp-retry').waitFor();assert.equal(await page.locator('.cp-batch').count(),2,'Error conserva resultados previos');assert.match(await page.locator('#cp-scope').textContent(),/No se pudo actualizar/);
+ await page.locator('#pa').selectOption(await page.locator('#pa').inputValue() ? '' : 'ars-a');
+ await page.locator('#cp-retry').waitFor();
+ assert.equal(await page.locator('.cp-batch').count(),0);
+ assert.equal(await page.locator('#k').textContent(),'');
  await page.evaluate(()=>window.failLots=false);await page.locator('#cp-retry').click();await page.waitForFunction(()=>!document.querySelector('#cp-retry'));
  await page.locator('#cp-clear').click();await page.waitForFunction(()=>document.querySelectorAll('.cp-batch').length===3);await page.locator('[data-view="claims"]').click();
  for(const width of[1440,768,390,320]){await page.setViewportSize({width,height:1100});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Sin overflow '+width);}

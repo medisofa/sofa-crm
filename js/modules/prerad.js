@@ -45,6 +45,7 @@ export function claimPreparationIssues(c) {
 
 export async function render(main, ctx = {}) {
   const st = { providerId: '', arsId: '', readyOnly: false, q: '', cause: '', view: 'claims' };
+  let loadedScope = null, stale = false;
   let batches = [], claims = [], totalClaims = 0, loadedClaimCount = 0, sequence = 0;
   paint(main, html`<section class="claim-preparation">
     <div class="page-head"><div class="t"><h2>Preparar radicación</h2><p>Encuentra qué revisar en cada reclamación y abre el lote para comprobar sus validaciones completas.</p></div><button type="button" class="btn" id="cp-refresh">Actualizar</button></div>
@@ -69,15 +70,16 @@ export async function render(main, ctx = {}) {
   const lotRows = () => batches.filter((b) => matches([b.folio, b.provider_name, b.ars_name].join(' ')));
   function draw() {
     if (!alive()) return;
+    root.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === st.view)));
+    $('#cp-cause', main).disabled = st.view === 'batches';
+    if (loadedScope === null) return;
     const visibleClaims = claimRows(), visibleBatches = lotRows();
     const missingAuth = visibleClaims.filter((c) => claimPreparationIssues(c).some((i) => i.key === 'autorizacion')).length;
     const missingDocs = visibleClaims.filter((c) => claimPreparationIssues(c).some((i) => i.key === 'documentos')).length;
     const otherIssues = visibleClaims.filter((c) => claimPreparationIssues(c).some((i) => ['contrato', 'monto', 'inconsistencia'].includes(i.key))).length;
     const ready = visibleBatches.filter((b) => !batchGaps(b).length && b.claims_ready && b.fiscal_ok).length;
     paint($('#k', main), html`<div class="cp-kpi"><span>Autorización por revisar</span><strong>${num(missingAuth)}</strong><small>En las reclamaciones mostradas</small></div><div class="cp-kpi"><span>Expediente por completar</span><strong>${num(missingDocs)}</strong><small>En las reclamaciones mostradas</small></div><div class="cp-kpi"><span>Otras revisiones</span><strong>${num(otherIssues)}</strong><small>Contrato, monto o inconsistencia</small></div><div class="cp-kpi"><span>Lotes con preparación completa</span><strong>${num(ready)}</strong><small>Reclamaciones + factura</small></div>`);
-    root.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === st.view)));
-    $('#cp-cause', main).disabled = st.view === 'batches';
-    $('#cp-scope', main).textContent = st.view === 'claims'
+    $('#cp-scope', main).textContent = stale ? 'No se pudo actualizar. Comprueba los resultados anteriores antes de continuar.' : st.view === 'claims'
       ? `${visibleClaims.length} reclamaciones de los lotes consultados, encontradas entre ${loadedClaimCount} de ${totalClaims} registros visibles. ${totalClaims > loadedClaimCount ? 'Vista parcial: abre cada lote para consultar todas sus reclamaciones.' : 'Los indicadores resumen esta lista; una reclamación puede tener más de una causa.'}`
       : `${visibleBatches.length} lotes consultados · Monto ${money(visibleBatches.reduce((total, b) => total + n(b.claimed), 0))}${batches.length === 500 ? ' · Se alcanzó el límite de 500 lotes; utiliza los filtros.' : ''}.`;
     if (st.view === 'batches') {
@@ -97,6 +99,13 @@ export async function render(main, ctx = {}) {
   }
   async function load() {
     const id = ++sequence;
+    const scope = JSON.stringify([st.providerId, st.arsId, st.readyOnly]);
+    if (scope !== loadedScope) {
+      loadedScope = null;
+      batches = []; claims = []; totalClaims = loadedClaimCount = 0;
+      for (const selector of ['#k', '#cp-error', '#cp-scope']) $(selector, main).replaceChildren();
+      paint($('#l', main), loadingView(4));
+    }
     $('#cp-refresh', main).disabled = true;
     try {
       const [lotData, claimData] = await Promise.all([
@@ -104,6 +113,8 @@ export async function render(main, ctx = {}) {
         listClaims({ providerId: st.providerId, arsId: st.arsId, realOnly: false, page: 0, size: CLAIM_LIMIT })
       ]);
       if (!alive() || id !== sequence) return;
+      loadedScope = scope;
+      stale = false;
       batches = lotData || []; loadedClaimCount = (claimData.data || []).length; totalClaims = Number.isFinite(Number(claimData.count)) ? Number(claimData.count) : loadedClaimCount;
       const batchIds = new Set(batches.map((b) => b.submission_id));
       claims = (claimData.data || []).filter((c) => batchIds.has(c.submission_id));
@@ -111,8 +122,9 @@ export async function render(main, ctx = {}) {
     } catch (error) {
       if (!alive() || id !== sequence) return;
       paint($('#cp-error', main), html`<div class="note bad">${friendlyError(error)} <button type="button" class="btn sm" id="cp-retry">Reintentar</button></div>`);
-      if (!batches.length && !claims.length) paint($('#l', main), emptyView('Consulta no completada', 'No se pudo determinar qué falta. Reintenta antes de decidir que un lote está listo.'));
-      else $('#cp-scope', main).textContent = 'No se pudo actualizar. Los resultados anteriores se conservan; vuelve a comprobar antes de continuar.';
+      stale = true;
+      if (loadedScope === null) paint($('#l', main), emptyView('Consulta no completada', 'No se pudo determinar qué falta. Reintenta antes de decidir que un lote está listo.'));
+      else draw();
       $('#cp-retry', main)?.addEventListener('click', load);
     } finally { if (alive() && id === sequence) $('#cp-refresh', main).disabled = false; }
   }
