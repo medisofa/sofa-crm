@@ -1,3 +1,4 @@
+import { documentDigits, isForeignDocument, documentHint } from '../utils/patient-document.js';
 /**
  * SOFA · Captura rápida de reclamaciones (Iteración 12, §8, §9, §10 y §18).
  * Flujo: Médico → ARS → fecha → paciente / NSS / autorización → servicio contratado
@@ -72,8 +73,8 @@ export async function render(main, ctx) {
           <div id="arsPortalBridge" style="grid-column:1/-1" aria-live="polite"></div>
           <div class="field"><label for="c_auth">No. de autorización <span id="authReq">*</span></label><input id="c_auth" name="authorization" maxlength="60"></div>
           <div class="field"><label for="c_authdate">Fecha de la autorización</label><input id="c_authdate" name="authdate" type="date" max="${todayISO()}"><span class="hint">Avisa a los 150 días si no se ha radicado</span></div>
-          <div class="field"><label for="c_doc">Cédula del paciente</label><input id="c_doc" name="patient_doc" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="000-0000000-0">
-            <button type="button" id="reviewDoc" class="btn sm" hidden>Revisar los 11 dígitos</button></div><div id="globalPatientMatch" style="grid-column:1/-1"></div>
+          <div class="field"><label for="c_doc">Cédula del paciente o documento extranjero</label><input id="c_doc" name="patient_doc" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="000-0000000-0">
+            <span class="hint">${documentHint}</span><button type="button" id="reviewDoc" class="btn sm" hidden>Revisar los 11 dígitos</button></div><div id="globalPatientMatch" style="grid-column:1/-1"></div>
           <div class="field"><label for="c_dx">Diagnóstico (CIE-10)</label><input id="c_dx" name="diagnosis" maxlength="60" autocomplete="off" placeholder="Ej.: I10, E11.9"><span class="hint">SOFA sugiere códigos según servicio, SIMON y CUPS. Confirma el diagnóstico documentado; puedes escribir otro código.</span><div id="dxSuggest" class="small" style="margin-top:6px"></div></div>
           <div class="field"><label for="c_clinic">Centro / clínica</label><input id="c_clinic" name="clinic" maxlength="120"></div>
           </div>
@@ -413,11 +414,17 @@ export async function render(main, ctx) {
   function docHint(message, level) {
     mostrarAviso(docInput, message, level);
     reviewDoc.hidden = !message;
+    reviewDoc.textContent = documentDigits(docInput.value).length === 11 ? 'Revisar los 11 dígitos' : 'Revisar documento';
     if (message) docInput.setAttribute('aria-describedby', 'c_doc-dq');
     else docInput.removeAttribute('aria-describedby');
   }
+  function documentIssue(value) {
+    if (isForeignDocument(value)) return null;
+    if (value.trim() && !/^\d{11}$/.test(documentDigits(value))) return { nivel: 'bloquea', mensaje: documentHint };
+    return pistaCedula(value);
+  }
   function localDocHint() {
-    const hint = pistaCedula(docInput.value);
+    const hint = documentIssue(docInput.value);
     docHint(hint?.nivel === 'advierte' ? checkMessage : hint?.mensaje, hint?.nivel);
   }
   reviewDoc.addEventListener('click', () => { docInput.focus(); docInput.select(); });
@@ -435,7 +442,7 @@ export async function render(main, ctx) {
     const org = S.providers.find((p) => p.id === el('c_prov').value)?.organization_id;
     if (!org || (!doc && !nss && !dx)) return;
     try {
-      const r = await revisarCaptura({ org, ars: el('c_ars').value, procedure: S.service?.procedure_id || S.catalogPick?.id || '', diagnosis: dx, doc, member: nss });
+      const r = await revisarCaptura({ org, ars: el('c_ars').value, procedure: S.service?.procedure_id || S.catalogPick?.id || '', diagnosis: dx, doc: isForeignDocument(doc) ? documentDigits(doc) : doc, member: nss });
       if (!alive() || seq !== dqSeq || doc !== docInput.value.trim() || nss !== el('c_nss').value.trim() || dx !== el('c_dx').value.trim()) return;
       limpiarAvisos(el('c_doc'), el('c_nss'), el('c_dx'));
       const vistos = {};
@@ -525,7 +532,7 @@ export async function render(main, ctx) {
     if (viewAsState.active) { toast('Modo soporte, solo lectura. Salga del modo soporte para registrar una reclamación.', 'warn'); return; }
     const v = values();
     if (!validate(v)) return;
-    const issue = pistaCedula(v.patientDoc);
+    const issue = documentIssue(v.patientDoc);
     if (issue?.nivel === 'bloquea' || docInput.dataset.dq === 'bloquea') {
       if (issue?.nivel === 'bloquea') localDocHint();
       focusField(docInput);
@@ -538,6 +545,7 @@ export async function render(main, ctx) {
         return;
       }
     }
+    if (isForeignDocument(v.patientDoc)) v.patientDoc = documentDigits(v.patientDoc);
     const amt = el('c_amt').value === '' ? null : Number(el('c_amt').value);
     if (S.service) {
       if (amt != null && Math.abs(amt - Number(S.service.amount)) >= 0.005) {

@@ -40,6 +40,9 @@ try{
  await page.locator('#c_pat').fill('Paciente QA');await page.locator('#c_nss').fill('123456789');await page.locator('#c_auth').fill('AUT-1');
  await page.locator('#c_dx').fill('I10');await page.locator('#c_amt').fill('1200');await page.locator('#d_reason').fill('Ajuste autorizado QA');
  const doc=page.locator('#c_doc');
+ await doc.fill('001-0000000-9999');await doc.blur();
+ await page.waitForFunction(()=>calls.some(c=>c.name==='dq_check_claim' && c.args.p_doc==='00100000009999'));
+ assert.equal(await page.locator('#c_doc-dq').count(),0);
  await doc.fill('00100000008');await doc.blur();
  await page.locator('#c_doc-dq').waitFor();
  assert.doesNotMatch(await page.locator('#c_doc-dq').innerText(),/00100000008/);

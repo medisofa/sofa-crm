@@ -1,3 +1,4 @@
+import { documentDigits, isForeignDocument, documentHint, foreignUnavailable } from '../utils/patient-document.js';
 /** SOFA · Diálogos de radicaciones */
 import { html, render as paint, raw } from '../utils/dom.js';
 import { formDialog, opt, requireFields, fieldError, toast, friendlyError } from '../utils/ui.js';
@@ -78,7 +79,12 @@ export async function lineDialog(sub, line = null) {
     body: html`<div id="dupWarn"></div><div class="form-grid">
       ${f('service_date', 'Fecha del servicio *', text('service_date', line?.service_date || maxD, `type="date" required min="${min}" max="${maxD}"`))}
       ${f('patient_name', 'Afiliado (nombre completo) *', text('patient_name', line?.patient_name, 'required maxlength="150" autocomplete="off"'))}
-      ${f('patient_doc', 'Cédula del afiliado', text('patient_doc', line?.patient_doc, 'inputmode="numeric" placeholder="031-0000000-0"'))}
+      <div class="field">
+        <label for="f_patient_doc">Documento del afiliado</label>
+        ${text('patient_doc', line?.patient_doc, 'inputmode="numeric" autocomplete="off" aria-describedby="doc-help"')}
+        <span class="hint" id="doc-help">${documentHint}</span>
+        <label><input type="checkbox" id="foreign-doc"> Paciente extranjero · 14 dígitos</label>
+      </div>
       ${f('member_number', 'NSS / No. de afiliado *', text('member_number', line?.member_number, 'required inputmode="numeric"'))}
       ${f('authorization_number', 'No. de autorización', text('authorization_number', line?.authorization_number, 'autocomplete="off"'), 'Obligatoria para radicar.')}
       <div class="field" style="grid-column:1/-1"><label for="f_procedure_id">Concepto *</label><select id="f_procedure_id" name="procedure_id" required>${optsHtml(line?.procedure_id)}</select></div>
@@ -87,6 +93,12 @@ export async function lineDialog(sub, line = null) {
       ${f('notes', 'Notas', text('notes', line?.notes, 'maxlength="300"'))}
       </div>`,
     onOpen: (form) => {
+      const foreign = form.querySelector('#foreign-doc');
+      const doc = form.elements.patient_doc;
+      foreign.checked = isForeignDocument(doc.value);
+      doc.addEventListener('input', () => {
+        if (isForeignDocument(doc.value)) foreign.checked = true;
+      });
       const hint = form.querySelector('#tarHint');
       const refresh = async (fill) => {
         const pid = form.elements.procedure_id.value, dt = form.elements.service_date.value;
@@ -104,7 +116,13 @@ export async function lineDialog(sub, line = null) {
     },
     onSubmit: async (d, form) => {
       if (!requireFields(form, ['service_date', 'patient_name', 'member_number', 'procedure_id', 'quantity', 'unit_amount'])) return false;
-      if (d.patient_doc && !/^\d{11}$/.test(d.patient_doc.replace(/\D/g, ''))) { fieldError(form.elements.patient_doc, 'La cédula lleva 11 dígitos.'); return false; }
+      const foreign = form.querySelector('#foreign-doc').checked;
+      const digits = documentDigits(d.patient_doc);
+      if (foreign ? !isForeignDocument(d.patient_doc) : d.patient_doc && !/^\d{11}$/.test(digits)) {
+        fieldError(form.elements.patient_doc, foreign ? 'El documento extranjero requiere 14 dígitos.' : 'La cédula dominicana requiere 11 dígitos.');
+        return false;
+      }
+      d.patient_doc = digits;
       if (d.service_date < min || d.service_date > maxD) { fieldError(form.elements.service_date, `Debe estar entre ${min} y ${maxD}.`); return false; }
       if (Number(d.unit_amount) < 0) { fieldError(form.elements.unit_amount, 'Revisa el monto.'); return false; }
       if (!Number.isInteger(Number(d.quantity)) || Number(d.quantity) < 1 || Number(d.quantity) > 999) { fieldError(form.elements.quantity, 'La cantidad debe ser un número entero entre 1 y 999.'); return false; }   // 4.7.0 (SEG-34)
@@ -118,7 +136,13 @@ export async function lineDialog(sub, line = null) {
           return false;
         }
       }
-      if (line) await updateLine(line.id, d); else await addLine(sub, d);
+      try {
+        if (line) await updateLine(line.id, d); else await addLine(sub, d);
+      } catch (error) {
+        if (!foreign || !error?.message?.includes('service_lines_patient_doc_check')) throw error;
+        fieldError(form.elements.patient_doc, foreignUnavailable);
+        return false;
+      }
       return true;
     }
   });
