@@ -35,3 +35,17 @@ CREATE TABLE public.a (id int);"""
             self.assertIn("id", report["repeated_tables"]["a"]["differences"][0]["changes"])
             self.assertEqual(report["repeated_policies"]["a.read_a"]["variants"], 1)
             self.assertEqual(before, {p: p.read_bytes() for p in root.iterdir()})
+
+    def test_active_and_archived_sql(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '1_active.sql').write_text('SELECT 1;')
+            for folder in ['legacy', 'snapshots']:
+                (root / folder).mkdir()
+                (root / folder / 'a_snapshot.sql').write_text('SELECT FROM;')
+            report = review(root)
+            self.assertEqual(report['active_files'], 1)
+            self.assertEqual(report['active_errors'], {})
+            self.assertEqual(len(report['syntax_errors']), 2)
+            (root / '1_active.sql').write_text('SELECT FROM;')
+            self.assertIn('1_active.sql', review(root)['active_errors'])

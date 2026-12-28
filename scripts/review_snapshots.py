@@ -36,7 +36,7 @@ def inspect_sql(sql):
 def review(directory):
     tables = defaultdict(list)
     policies = defaultdict(list)
-    files = sorted(directory.glob("*_snapshot.sql"))
+    files = sorted(directory.rglob("*_snapshot.sql"))
     if not files:
         raise ValueError("No hay snapshots SQL")
     errors = {}
@@ -44,16 +44,16 @@ def review(directory):
         sql = path.read_text(encoding="utf-8")
         statements, issue = inspect_sql(sql)
         if issue:
-            errors[path.name] = issue
+            errors[path.relative_to(directory).as_posix()] = issue
         for raw in statements:
             stmt = raw.stmt
             if isinstance(stmt, ast.CreateStmt) and stmt.relation.schemaname == "public":
                 columns = {c.colname: RawStream()(c.typeName) for c in stmt.tableElts or ()
                            if isinstance(c, ast.ColumnDef)}
-                tables[stmt.relation.relname].append((path.name, columns))
+                tables[stmt.relation.relname].append((path.relative_to(directory).as_posix(), columns))
             elif isinstance(stmt, ast.CreatePolicyStmt) and stmt.table.schemaname == "public":
                 key = stmt.table.relname + "." + stmt.policy_name
-                policies[key].append((path.name, RawStream()(stmt)))
+                policies[key].append((path.relative_to(directory).as_posix(), RawStream()(stmt)))
 
     duplicates = {}
     for table, versions in sorted(tables.items()):
@@ -71,7 +71,15 @@ def review(directory):
     repeated = {key: {"files": [v[0] for v in values],
                       "variants": len({v[1] for v in values})}
                 for key, values in sorted(policies.items()) if len(values) > 1}
-    return {"snapshots": len(files), "syntax_errors": errors,
+    active = sorted(directory.glob("*.sql"))
+    active_errors = {}
+    for path in active:
+        try:
+            parse_sql(path.read_text(encoding="utf-8"))
+        except ParseError as error:
+            active_errors[path.name] = str(error)
+    return {"active_files": len(active), "active_errors": active_errors,
+            "snapshots": len(files), "syntax_errors": errors,
             "incomplete": [name for name, issue in errors.items() if "candidate_lines" not in issue],
             "public_tables": len(tables), "repeated_tables": duplicates,
             "repeated_policies": repeated}
@@ -80,4 +88,4 @@ def review(directory):
 if __name__ == "__main__":
     result = review(Path(__file__).resolve().parents[1] / "supabase/migrations")
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    raise SystemExit(1 if result["syntax_errors"] else 0)
+    raise SystemExit(1 if result["syntax_errors"] or result["active_errors"] else 0)

@@ -1,6 +1,6 @@
 # Estado del proyecto SOFA
 
-Corte del 27 de diciembre de 2026 sobre bc671f3 (#423), con la rama original basada en #420. La base declara 5.72.1. La consolidación propone 5.73.0. La publicación de esta versión requiere autorización de Gustavo.
+Corte del 27 de diciembre de 2026 sobre 73c66b7 (#427), con la rama original basada en #420. La base declara 5.72.1. La consolidación propone 5.73.0. La publicación de esta versión requiere autorización de Gustavo.
 
 ## Cambios reunidos para revisión
 
@@ -9,7 +9,7 @@ Corte del 27 de diciembre de 2026 sobre bc671f3 (#423), con la rama original bas
 | #352, #361, #394 | Agenda y cambios de consultorio usan una versión común. Se conservan el contexto de #352 y la prueba de respuesta tardía de #394. Agenda unificada continúa desactivada. |
 | #367, #374, #379, #391 | QA de tarifas, recepciones, lotes, hospitalización, planes y datos sintéticos. |
 | #396 | La prueba de flujo distingue atendidas y facturadas. El nuevo perfil completo incluye la cartera histórica sobre PostgreSQL aislado. |
-| #407, #412, #414 | Diagnósticos de sintaxis, alcance de políticas y orden de la reversión. Sus códigos de salida siguen reflejando pendientes de backend. |
+| #407, #412, #414 | Diagnósticos de sintaxis, alcance de políticas y orden de la reversión. El análisis distingue archivos activos e históricos. |
 | #355 | Documentación, decisiones y capturas históricas. Las tres versiones de Codex que coinciden en ruta con #350 se conservan en [el archivo de la etapa 01](docs/coordination/archivo/etapa01/). Claude puede mantener sus originales en docs/coordination/backend. |
 
 Los PR son antecedentes de una sola propuesta. Revisar la consolidación en conjunto evita aplicar dos veces los cambios de Agenda o retroceder la versión de la caché. Los documentos de etapas anteriores describen sus cortes originales.
@@ -18,15 +18,15 @@ Los PR son antecedentes de una sola propuesta. Revisar la consolidación en conj
 
 ### Claude Code
 
-1. Antes del próximo despliegue automático, conciliar el historial del avance de #413 y retirar la reversión manual del directorio de ejecución automática. En el control posterior a #415, el catálogo mostraba las 29 políticas solo para authenticated. El riesgo identificado corresponde a una ejecución futura.
-2. Corregir los errores de sintaxis en los tres snapshots de #407. Revisar los siete casos de PUBLIC implícito de #412 y comparar las declaraciones repetidas. El resultado en producción y una reconstrucción desde cero deben validarse por separado.
-3. Para #360, reconstruir desde cero en un entorno desechable, registrar las versiones aplicadas, probar permisos con cuentas sintéticas y automatizar la comprobación. Hay configuración local en #420. No se encontró un workflow que ejecute literalmente supabase db reset.
-4. Resolver las tres vistas ausentes y la proyección de datos personales de Agenda. Ver [el contraste de contratos](docs/coordination/frontend/CONTRATOS_423.md).
-5. #350 y #337 ya están integrados. #423 sustituyó a #336. La afirmación de restauración completa de #422 requiere evidencia de un ensayo reproducible. En el corte #423 persisten los errores de sintaxis y la reversión numerada.
+#425–#427 sincronizaron el historial y archivaron la reversión. El análisis estático de las 280 migraciones activas pasó. El avance 20261226193659 y la reversión archivada coinciden en las 29 políticas de 19 tablas salvo por los roles. La reversión ya no está en el directorio de ejecución automática.
+
+1. Resolver las tres vistas ausentes al corte #423 y acordar la proyección de datos personales de Agenda. Ver [el contraste de contratos](docs/coordination/frontend/CONTRATOS_423.md).
+2. De los 45 snapshots históricos, tres conservan errores de sintaxis. Antes de reutilizarlos, revisar también los siete casos de PUBLIC implícito. El diagnóstico conserva la salida 1 por estos errores históricos.
+3. #349 y #360 están cerrados. El análisis sintáctico no comprueba una restauración ni los permisos en ejecución.
 
 ### Codex
 
-- #351 requiere validación visual en staging y aprobación de la navegación por rol antes de activar Agenda. Las pruebas locales simulan sesiones.
+- #351 requiere validación visual en staging y aprobación de la navegación por rol antes de activar Agenda. Pasaron agenda-context-roles, agenda-entrega1, agenda-respuestas y shell-role-workspace con sesiones sintéticas.
 - Revisar con Gustavo y Claude el acceso a firmar-encuentro. La declaración inicial en js/utils/permissions.js incluye client, pero el recorte posterior por ESENCIALES deja la ruta sin roles. La referencia de permisos tampoco la incluye. La interfaz sigue respetando la referencia vigente. No ampliar acceso sin acordar quién puede firmar y comprobar la autorización de servidor.
 - Una vez disponible staging, repetir la prueba de aislamiento de pacientes, tarifas y agenda con cuentas desechables y comparar la navegación real con el catálogo de permisos.
 

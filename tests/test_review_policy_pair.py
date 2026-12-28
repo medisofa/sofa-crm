@@ -59,3 +59,19 @@ class PolicyPairTest(unittest.TestCase):
             (root / ROLLBACK).write_text(example('PUBLIC'))
             with self.assertRaises(ValueError):
                 local_pair(root)
+
+    def test_archived_rollback_with_synced_forward(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / 'supabase/migrations/snapshots'
+            archive.mkdir(parents=True)
+            (archive / Path(ROLLBACK).name).write_text(example('PUBLIC'))
+            (archive / Path(FORWARD).name).write_text(example('authenticated'))
+            active = archive.parent / '20261226193659_etapa03_policies_to_authenticated.sql'
+            active.write_text(example('authenticated'))
+            result = local_pair(root)
+            self.assertEqual(result['forward_version'], 20261226193659)
+            self.assertIsNone(result['rollback_version'])
+            (root / ROLLBACK).write_text(example('PUBLIC'))
+            with self.assertRaises(ValueError):
+                local_pair(root)

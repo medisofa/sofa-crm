@@ -78,13 +78,18 @@ def read(path):
 
 def local_pair(root):
     # Detectar también una copia olvidada junto a la migración de avance.
-    candidates = [root / ROLLBACK, root / 'supabase/rollbacks' / Path(ROLLBACK).name]
+    migrations = root / 'supabase/migrations'
+    forwards = list(migrations.glob('[0-9]*_etapa03_policies_to_authenticated.sql'))
+    if len(forwards) != 1:
+        raise ValueError('Se requiere un único avance activo')
+    candidates = [*migrations.glob('[0-9]*_etapa03_policies_rollback.sql'),
+                  migrations / 'snapshots' / Path(ROLLBACK).name, root / 'supabase/rollbacks' / Path(ROLLBACK).name]
     existing = [p for p in candidates if p.is_file()]
     if len(existing) != 1:
         raise ValueError('Se requiere una única copia de la reversión')
     down = existing[0]
-    return review((root / FORWARD).read_text(encoding='utf-8'), down.read_text(encoding='utf-8'),
-                  FORWARD, down.relative_to(root).as_posix())
+    return review(forwards[0].read_text(encoding='utf-8'), down.read_text(encoding='utf-8'),
+                  forwards[0].relative_to(root).as_posix(), down.relative_to(root).as_posix())
 
 
 def failed(report):
