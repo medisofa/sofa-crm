@@ -39,6 +39,8 @@ try{
  assert.equal(await page.locator('#arsPortalBtn').count(),1);              // se conserva el botón del portal
  await page.locator('#c_pat').fill('Paciente QA');await page.locator('#c_nss').fill('123456789');await page.locator('#c_auth').fill('AUT-1');
  await page.locator('#c_dx').fill('I10');await page.locator('#c_amt').fill('1200');await page.locator('#d_reason').fill('Ajuste autorizado QA');
+ assert.deepEqual(await page.locator('#c_mode option').allTextContents(),['Consulta','Hospitalización','Emergencia','Procedimiento']);
+ await page.locator('#c_mode').selectOption('procedimiento');
  const doc=page.locator('#c_doc');
  await doc.fill('001-0000000-9999');await doc.blur();
  await page.waitForFunction(()=>calls.some(c=>c.name==='dq_check_claim' && c.args.p_doc==='00100000009999'));
@@ -66,6 +68,7 @@ try{
  await page.locator('#save').click();
  await page.waitForFunction(()=>window.log.includes('limpiar'));
  const a=await page.evaluate(()=>calls.find(c=>c.name==='capture_claim_dx').args);
+ assert.equal(a.p_care_mode,'procedimiento');
  assert.deepEqual([a.p_provider,a.p_ars,a.p_procedure,a.p_patient_name,a.p_member,a.p_authorization,a.p_diagnosis,a.p_amount,a.p_discrepancy_reason,a.p_quantity,a.p_allow_duplicate],
    ['prov','ars','proc','Paciente QA','123456789','AUT-1','I10',1200,'Ajuste autorizado QA',1,false]);
  assert.ok(a.p_service_date);

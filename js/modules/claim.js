@@ -7,7 +7,7 @@
 import { html, render as paint, $ } from '../utils/dom.js';
 import { loadingView, emptyView, errorView, toast, friendlyError, busy } from '../utils/ui.js';
 import { money, date, dateTime } from '../utils/formatters.js';
-import { claimStatus, CLAIM_MOVE_LABELS, DISCREPANCY_STATUS, CARE_MODES } from '../utils/constants.js';
+import { claimStatus, CLAIM_MOVE_LABELS, DISCREPANCY_STATUS, careModeLabel } from '../utils/constants.js';
 import { can, isStaff, canOpen } from '../utils/permissions.js';
 import { profileNames, getSubmission, getLine } from '../services/submissions.js';
 import { renderDossier } from './dossier-card.js';
@@ -25,7 +25,6 @@ const CHECKS = [['contracted', 'Servicio contratado para el médico con la ARS']
   ['duplicate', 'Sin duplicados', true], ['date', 'Fecha del servicio válida']];
 /** Enlace solo si el rol puede abrir ese módulo; si no, el dato como texto */
 const lnk = (href, role, content, cls = '') => (canOpen(href, role) ? html`<a href="${href}" class="${cls}">${content}</a>` : html`<span class="${cls}">${content}</span>`);
-const careMode = (c) => CARE_MODES.find(([v]) => v === c)?.[1] || c;
 
 export async function render(main, ctx) {
   const id = ctx.arg; const role = ctx.role;
@@ -130,7 +129,7 @@ export async function render(main, ctx) {
         ${kv([['Paciente', c.patient_name], ['NSS / afiliado', c.member_number], ['Cédula', c.patient_doc], ['Autorización', html`${c.authorization_number ? html`<span class="mono">${c.authorization_number}</span>` : html`<span class="muted">Sin registrar</span>`}${authorizationEditable ? html` <button type="button" class="btn sm" id="editAuthorization">${c.authorization_number ? 'Corregir autorización' : 'Registrar autorización'}</button> <button type="button" class="btn sm" id="authorizationHistory">Historial de autorización</button>` : ''}`],
           ['Fecha de la autorización', html`${c.authorization_date ? date(c.authorization_date) : html`<span class="muted">sin registrar</span>`}${['pendiente_configuracion', 'capturada', 'pendiente_retiro', 'retirada', 'en_validacion', 'con_inconsistencia', 'validada', 'lista_para_radicar'].includes(c.claim_status) && can('claims.capture', role) && !ctx.viewAs && !viewAsState.active ? html` <button class="btn sm" id="authDate" type="button">${c.authorization_date ? 'Corregir' : 'Registrar'}</button>` : ''}`],
           ['Fecha del servicio', html`${date(c.service_date)}${can('claims.edit', role) && !ctx.viewAs && !viewAsState.active
-            ? html` <button type="button" class="btn sm no-print" id="editServiceDate">${dateEditable ? 'Corregir fecha del servicio' : 'Revisar fecha bloqueada'}</button>` : ''}`], ['Modalidad', c.care_mode ? careMode(c.care_mode) : ''], ['Centro / clínica', c.clinic_name],
+            ? html` <button type="button" class="btn sm no-print" id="editServiceDate">${dateEditable ? 'Corregir fecha del servicio' : 'Revisar fecha bloqueada'}</button>` : ''}`], ['Servicio', c.care_mode ? careModeLabel(c.care_mode) : ''], ['Centro / clínica', c.clinic_name],
           ['Médico', c.provider_name], ...(staff ? [['Cliente', c.client_name]] : []), ['ARS', c.ars_name],
           ['Canal de cobro', c.billing_channel === 'via_clinica' ? html`<span class="pill" style="background:var(--info-bg,#e0f0ff);color:var(--info,#0066cc)">Vía clínica</span> — la clínica cobra a la ARS por el médico` : 'Directo — el médico cobra directamente a la ARS'],
           ['Registrada por', html`${c.created_by_name || who(c.created_by)} · ${dateTime(c.created_at)}`], ['Última modificación', html`${who(c.updated_by)} · ${dateTime(c.updated_at)}`]])}
@@ -198,7 +197,7 @@ export async function render(main, ctx) {
       ['service', 'Servicio, cantidad y monto', '[data-edit-claim]'],
       ['member', 'Paciente y afiliación', '[data-edit-claim]'],
       ['provider', 'Médico o ARS'],
-      ['center', 'Centro o modalidad']
+      ['center', 'Centro o servicio']
     ];
     const actions = fields.map(([key, label, selector, action = 'Editar']) => ({
       key, label, action, target: selector && $(selector, box)

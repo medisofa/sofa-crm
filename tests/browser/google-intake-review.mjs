@@ -160,6 +160,7 @@ try{
  assert.match(await first.innerText(),/Completa la autorización/);
  assert.doesNotMatch(await first.innerText(),/Falta autorización|Falta el código|Indique el monto/);
  await page.locator('[data-edit-row="2"]').click();
+ assert.deepEqual(await page.locator('[name=care_mode] option').allTextContents(),['Consulta','Hospitalización','Emergencia','Procedimiento']);
  assert.equal(await page.locator('[name=clinic]').inputValue(),'Centro QA');
  assert.equal(await page.locator('[name=clinic]').evaluate(el=>el.required),true);
  assert.equal(await page.locator('[name=provider] option:checked').textContent(),'Médico Prueba');

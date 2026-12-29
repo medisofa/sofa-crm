@@ -1,3 +1,4 @@
+import { careModeLabel } from '../utils/constants.js';
 /**
  * SOFA · Expediente de una reclamación (Iteración 13).
  * Checklist dinámico (servicio + ARS + modalidad), subir archivo por documento, marcar recibido en físico
@@ -12,7 +13,6 @@ import { claimDossier, claimFiles, setPhysicalCheck, authorizeDossierException, 
 
 const CAPTURE_STATES = ['pendiente_configuracion', 'capturada', 'pendiente_retiro', 'con_inconsistencia', 'devuelta'];
 const LOCKED = ['radicada', 'en_proceso_ars', 'pagada', 'pago_parcial', 'glosada', 'cerrada'];
-const MODES = { ambulatorio: 'Ambulatorio', emergencia: 'Emergencia', internamiento: 'Internamiento' };
 
 /** Pinta el expediente dentro de `box`. onChange() se llama después de cada cambio (para refrescar la ficha). */
 export async function renderDossier(box, claim, role, onChange = null) {
@@ -31,7 +31,7 @@ export async function renderDossier(box, claim, role, onChange = null) {
   const pill = d.complete ? html`<span class="pill ok">COMPLETO</span>` : d.exception ? html`<span class="pill warn">INCOMPLETO · con excepción</span>` : html`<span class="pill bad">INCOMPLETO</span>`;
 
   paint(box, html`<h2>Expediente · ${pill}</h2>
-    <p class="small muted">Requisitos para <b>${MODES[d.care_mode] || d.care_mode}</b> según el servicio y la ARS. Sin expediente completo (o excepción autorizada) la reclamación no pasa a "Lista para radicar".</p>
+    <p class="small muted">Requisitos para <b>${careModeLabel(d.care_mode)}</b> según el servicio y la ARS. Sin expediente completo (o excepción autorizada) la reclamación no pasa a "Lista para radicar".</p>
     ${d.items.length ? html`<div class="list">${d.items.map((i) => html`<div class="li" style="align-items:flex-start">
       <span aria-hidden="true" style="font-weight:700;color:${i.present ? 'var(--ok)' : i.mandatory ? 'var(--bad)' : 'var(--muted)'}">${i.present ? '✓' : i.mandatory ? '✕' : '○'}</span>
       <div class="b">

@@ -1,3 +1,4 @@
+import { CARE_MODES, careModeCode } from '../utils/constants.js';
 /** SOFA · Carga externa desde Google Sheets / Google Form.
  * Permite completar/corregir datos dentro de SOFA antes de importar.
  * Cada corrección queda en audit_log con usuario, fecha, campos y valores antes/después.
@@ -164,7 +165,7 @@ export async function render(main, ctx){
     const serviceDate=parseDate(r['Fecha del servicio *']); if(!serviceDate) errors.push('Fecha del servicio inválida');else if(serviceDate>todayISO())errors.push('La fecha del servicio no puede ser futura');
     const patient=String(r['Paciente *']||'').trim(); if(patient.length<3) errors.push('Paciente inválido');
     const member=String(r['NSS / No. afiliado *']||'').trim(); if(member.length<3) errors.push('NSS / afiliado inválido');
-    const careMode=norm(r['Modalidad'])||'ambulatorio';
+    const careMode=careModeCode(r['Modalidad']);
     const authorization=String(r['No. autorización']||'').trim();
     if(careMode!=='emergencia' && authorization.length<2) {
       errors.push(current ? 'Completa la autorización antes de registrar el servicio. Solo las emergencias están exentas.' : 'Falta autorización');
@@ -277,7 +278,7 @@ export async function render(main, ctx){
           <div class="field"><label>${RNC}</label><input name="provider_doc" value="${r[RNC]||''}"></div>`:''}
           <div class="field"><label>ARS *</label><select name="ars" required><option value="">Seleccione…</option>${S.ars.map((a)=>opt(a.id,a.name,currentArs?.id))}</select></div>
           <div class="field"><label>Fecha del servicio *</label><input name="service_date" type="date" required value="${parseDate(r['Fecha del servicio *'])}"></div>
-          <div class="field"><label>Modalidad</label><select name="care_mode">${['ambulatorio','emergencia','internamiento'].map((x)=>opt(x,x,norm(r['Modalidad'])||'ambulatorio'))}</select></div>
+          <div class="field"><label for="care-mode">Servicio</label><select id="care-mode" name="care_mode">${CARE_MODES.map(([code,label])=>opt(code,label,careModeCode(r['Modalidad'])))}</select></div>
           <div class="field" style="grid-column:1/-1"><label>Paciente *</label><input name="patient" required value="${r['Paciente *']||''}"></div>
           <div class="field"><label>NSS / No. afiliado *</label><input name="member" required value="${r['NSS / No. afiliado *']||''}"></div>
           <div class="field"><label>No. autorización</label><input name="authorization" value="${r['No. autorización']||''}"></div>
@@ -285,7 +286,7 @@ export async function render(main, ctx){
           <div class="field"><label>Cédula paciente</label><input name="patient_doc" value="${r['Cédula paciente']||''}"></div><div id="gie_global" style="grid-column:1/-1"></div>
           <div class="field"><label>Diagnóstico CIE-10</label><input name="diagnosis" value="${r['Diagnóstico CIE-10']||''}" placeholder="Escribe o selecciona una sugerencia"><div class="hint">SOFA sugiere según servicio, SIMON y CUPS; puedes cambiarlo.</div><div id="gie_dx_sugs" class="small" style="margin-top:6px"></div></div>
           <div class="field"><label>${current?'Prestador (Centro) *':'Centro / clínica'}</label><input name="clinic" value="${r['Centro / clínica']||''}"></div>
-          <div class="field" style="grid-column:1/-1"><label>Servicio / Procedimiento *</label><select name="service" required><option value="">Seleccione médico, ARS y fecha</option></select><div class="hint">Solo se muestran servicios contratados para la combinación seleccionada.</div></div>
+          <div class="field" style="grid-column:1/-1"><label>Concepto contratado *</label><select name="service" required><option value="">Seleccione médico, ARS y fecha</option></select><div class="hint">Solo se muestran servicios contratados para la combinación seleccionada.</div></div>
           ${current?html`<input name="quantity" type="hidden" value="1">`:html`<div class="field"><label>Cantidad</label><input name="quantity" type="number" min="1" step="1" value="${num(r['Cantidad'])||1}"></div>`}
           <div class="field"><label>${current?'Monto reclamado a la ARS (RD$) *':'Monto unitario a reclamar'}</label><input name="amount" type="number" min="0" step="0.01" value="${num(r['Monto a reclamar'])??''}"><div class="hint">${current?'Obligatorio. Indica el monto reclamado a la ARS.':'Déjalo vacío para usar la tarifa contractual.'}</div></div>
           <div class="field" style="grid-column:1/-1"><button type="button" class="btn" data-editor-copy hidden>Conservar esta edición como copia</button></div>
