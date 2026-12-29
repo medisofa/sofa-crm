@@ -100,7 +100,18 @@ export const CLAIM_MOVE_LABELS = {
 };
 export const DISCREPANCY_STATUS = { pendiente: ['Diferencia pendiente', 'warn'], autorizada: ['Diferencia autorizada', 'ok'], rechazada: ['Diferencia rechazada', 'bad'], superada: ['Superada', ''] };
 export const CONTRACT_STATUS = { vigente: ['Vigente', 'ok'], suspendida: ['Suspendida', 'bad'], por_revisar: ['Por revisar', 'warn'] };
-export const CARE_MODES = [['ambulatorio', 'Ambulatorio'], ['emergencia', 'Emergencia'], ['internamiento', 'Internamiento']];
+export const CARE_MODES = [
+  ['ambulatorio', 'Consulta'], ['internamiento', 'Hospitalización'],
+  ['emergencia', 'Emergencia'], ['procedimiento', 'Procedimiento']
+];
+export function careModeCode(value) {
+  const key = String(value ?? '').trim().toLowerCase();
+  return CARE_MODES.find(([, label]) => label.toLowerCase() === key)?.[0] || key || 'ambulatorio';
+}
+export function careModeLabel(code) {
+  const extra = { consultorio:'Consulta', hospitalizacion:'Hospitalización', cirugia:'Cirugía', uci:'UCI' };
+  return CARE_MODES.find(([v]) => v === code)?.[1] || extra[code] || code;
+}
 export const DELIVERY_METHODS = [['plataforma', 'Plataforma / portal de la ARS'], ['fisico', 'Entrega física'], ['correo', 'Correo'], ['otro', 'Otro']];
 export const PICKUP_STATUS = { borrador: ['Programado', 'warn'], confirmado: ['Confirmado', 'ok'], anulado: ['Anulado', ''] };
 

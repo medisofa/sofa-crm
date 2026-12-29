@@ -64,7 +64,7 @@ export async function render(main, ctx) {
           <div class="field"><label for="c_prov"><span class="capture-wide">1 · </span>Médico *</label><select id="c_prov" name="provider" required><option value="">Cargando…</option></select></div>
           <div class="field"><label for="c_ars"><span class="capture-wide">2 · </span>ARS *</label><select id="c_ars" name="ars" required><option value="">Cargando…</option></select></div>
           <div class="field"><label for="c_date"><span class="capture-wide">3 · </span>Fecha del servicio *</label><input id="c_date" name="service_date" type="date" required max="${todayISO()}"></div>
-          <div class="field"><label for="c_mode">Modalidad</label><select id="c_mode" name="care_mode">${CARE_MODES.map(([v, l]) => opt(v, l, memory.careMode))}</select></div>
+          <div class="field"><label for="c_mode">Servicio</label><select id="c_mode" name="care_mode">${CARE_MODES.map(([v, l]) => opt(v, l, memory.careMode))}</select></div>
           </div>
           <button type="button" class="capture-toggle" aria-expanded="true" aria-controls="c_patient"><span>2</span><b>Paciente y autorización<small id="c_patient_summary"></small></b></button>
           <div class="capture-group" id="c_patient">

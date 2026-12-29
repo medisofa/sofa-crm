@@ -1,3 +1,4 @@
+import { CARE_MODES, careModeCode } from '../utils/constants.js';
 /** SOFA · 29/10/2026 · Puesta al día: reclamaciones que ya ocurrieron fuera de SOFA (Excel, papel,
  *  WhatsApp) o que están en SOFA pero en el cliente/estado equivocado. Captura por lote (CSV) o una
  *  a una, usando el mismo motor de calidad de dato y bloqueo de duplicados de siempre (capture_claim_dx).
@@ -36,7 +37,7 @@ function parseCsv(text) {
   row.push(cell); if (row.some((x) => String(x).trim() !== '')) rows.push(row);
   return rows;
 }
-const CSV_COLS = ['Médico', 'ARS', 'Fecha del servicio', 'Modalidad', 'Paciente', 'NSS / Afiliado', 'Autorización', 'Cédula', 'Servicio', 'Cantidad', 'Monto', 'Notas'];
+const CSV_COLS = ['Médico', 'ARS', 'Fecha del servicio', 'Servicio', 'Paciente', 'NSS / Afiliado', 'Autorización', 'Cédula', 'Concepto contratado', 'Cantidad', 'Monto', 'Notas'];
 
 export async function render(main, ctx) {
   const S = { providers: [], ars: [], rows: [] };
@@ -110,11 +111,11 @@ export async function render(main, ctx) {
         <div class="field"><label>Médico *</label><select name="provider" required><option value="">Seleccione…</option>${S.providers.map((p) => opt(p.id, p.full_name))}</select></div>
         <div class="field"><label>ARS *</label><select name="ars" required><option value="">Seleccione…</option>${S.ars.map((a) => opt(a.id, a.name))}</select></div>
         <div class="field"><label>Fecha del servicio *</label><input name="service_date" type="date" required max="${new Date().toISOString().slice(0, 10)}"></div>
-        <div class="field"><label>Modalidad</label><select name="care_mode">${['ambulatorio', 'emergencia', 'internamiento'].map((x) => opt(x, x))}</select></div>
+        <div class="field"><label for="care-mode">Servicio</label><select id="care-mode" name="care_mode">${CARE_MODES.map(([code,label])=>opt(code,label))}</select></div>
         <div class="field" style="grid-column:1/-1"><label>Paciente *</label><input name="patient" required></div>
         <div class="field"><label>NSS / Afiliado *</label><input name="member" required></div>
         <div class="field"><label>Autorización</label><input name="authorization"></div>
-        <div class="field" style="grid-column:1/-1"><label>Servicio *</label><select name="service" required><option value="">Elija médico, ARS y fecha primero</option></select></div>
+        <div class="field" style="grid-column:1/-1"><label>Concepto contratado *</label><select name="service" required><option value="">Elija médico, ARS y fecha primero</option></select></div>
         <div class="field"><label>Cantidad</label><input name="quantity" type="number" min="1" value="1"></div>
         <div class="field"><label>Monto</label><input name="amount" type="number" min="0" step="0.01"><span class="hint">Vacío = tarifa contractual.</span></div>
         <div class="field" style="grid-column:1/-1"><label>Notas</label><textarea name="notes" rows="2" placeholder="Ej.: capturada de WhatsApp del 12/10, registro de Leimy"></textarea></div>
@@ -154,6 +155,12 @@ export async function render(main, ctx) {
     const rows = parseCsv(await f.text());
     if (rows.length < 2) { toast('El archivo no tiene filas para cargar', 'bad'); return; }
     const headers = rows[0].map((h) => String(h).trim());
+    // Admitir también las columnas históricas Modalidad + Servicio.
+    if (headers.includes('Concepto contratado')) {
+      const i = headers.indexOf('Servicio');
+      if (i >= 0) headers[i] = 'Modalidad';
+      headers[headers.indexOf('Concepto contratado')] = 'Servicio';
+    }
     const objs = rows.slice(1).map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])));
     if (!(await confirmBulk(objs.length))) return;
     for (const r of objs) {
@@ -175,7 +182,7 @@ export async function render(main, ctx) {
         drawSummary(); continue;
       }
       await captureOne({
-        provider: provider.id, ars: ars.id, serviceDate, careMode: norm(r['Modalidad']) || 'ambulatorio', patientName: r['Paciente'].trim(),
+        provider: provider.id, ars: ars.id, serviceDate, careMode: careModeCode(r['Modalidad']), patientName: r['Paciente'].trim(),
         member: r['NSS / Afiliado'].trim(), authorization: r['Autorización']?.trim() || null, patientDoc: r['Cédula']?.trim() || null,
         procedure, quantity: Math.max(1, Math.trunc(Number(r['Cantidad']) || 1)), amount: Number(r['Monto']) || null,
         notes: `Puesta al día (CSV) · ${r['Notas']?.trim() || ''}`.trim()
