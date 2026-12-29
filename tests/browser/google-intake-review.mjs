@@ -13,7 +13,7 @@ try{
   if(u.pathname==='/js/utils/diag-log.js')return route.fulfill({contentType:'text/javascript',body:'export const logDiag=()=>{};'});
   if(u.pathname==='/js/modules/clients.js')return route.fulfill({contentType:'text/javascript',body:'export const pager=()=>"";'});
   if(u.pathname==='/js/services/calidad-dato.js')return route.fulfill({contentType:'text/javascript',body:'export const cie10Suggestions=async()=>[];'});
-  if(u.pathname==='/js/services/claims.js')return route.fulfill({contentType:'text/javascript',body:`export const captureProviders=async()=>[{id:'p1',full_name:'Médico Prueba',organization_id:'org1'}];export const activeArs=async()=>[{id:'a1',name:'ARS Prueba'}];export const contractedServices=async()=>[{procedure_id:'proc1',name:'Consulta',amount:window.tariff}];export const listContracts=async()=>[];export const contractHistory=async()=>[];export const createContractTariff=async()=>{throw Error('Debe usar el guardado atómico')};export const setContractStatus=async()=>{};export const importContracts=async()=>{};export const searchCatalog=async()=>[];`});
+  if(u.pathname==='/js/services/claims.js')return route.fulfill({contentType:'text/javascript',body:`export const captureProviders=async()=>[{id:'p1',full_name:'Médico Prueba',organization_id:'org1'},{id:'p2',full_name:'Otro Médico',organization_id:'org2'}];export const activeArs=async()=>[{id:'a1',name:'ARS Prueba'},{id:'a2',name:'Otra ARS'}];export const contractedServices=async()=>[{procedure_id:'proc1',name:'Consulta',amount:window.tariff}];export const listContracts=async()=>[];export const contractHistory=async()=>[];export const createContractTariff=async()=>{throw Error('Debe usar el guardado atómico')};export const setContractStatus=async()=>{};export const importContracts=async()=>{};export const searchCatalog=async()=>[];`});
   try{return route.fulfill({body:await readFile(new URL(u.pathname.slice(1),root)),contentType:u.pathname.endsWith('.js')?'text/javascript':u.pathname.endsWith('.css')?'text/css':'text/plain'});}catch{return route.fulfill({status:404});}
  });
  await page.goto('http://127.0.0.1:8881/preview.html');
@@ -33,7 +33,9 @@ try{
    if(name==='google_intake_tariff_v1'){tariff=Number(args.p_data.amount);return {data:'tariff-new'};}
    if(name==='google_intake_review_v1'){
     const record=commits[args.p_record_id];
-    if(args.p_action==='duplicates'&&window.waitDuplicates)await new Promise(resolve=>{window.releaseDup=resolve});
+    if(args.p_action==='duplicates'&&window.waitDuplicates)await (window.dupGate??=new Promise(resolve=>{window.releaseDup=resolve}));
+    if(args.p_action==='duplicates'&&window.incomplete)return {data:{}};
+    if(args.p_action==='duplicates'&&args.p_data.patient==='Retirada QA')return {data:{already_imported:true,removed:true,result:{id:'qa'}}};
     if(args.p_action==='duplicates'&&window.failDuplicates)return {error:{message:'NetworkError'}};
     if(args.p_action==='duplicates')return record?{data:{duplicate:false,already_imported:true,result:record,removed:record.removed||false}}:{data:{duplicate:args.p_data.member==='EXIST',folios:args.p_data.member==='EXIST'?['F-existente']:[]}};
     if(args.p_action==='remove'){if(protect)return {error:{message:'La reclamación tiene pagos registrados',code:'23514'}};record.removed=true;return {data:{...record,removed:true}};}
@@ -175,6 +177,21 @@ try{
  await upload(sheet+entry.replace('00125','').replace('900',''));
  await page.getByText(/Falta el código de prestador/).first().waitFor();
  await page.getByText(/Indique el monto reclamado/).first().waitFor();
+ await upload(header+row('Retirada QA','701','A01')+row('Vigente QA','701','A01'));
+ assert.doesNotMatch(await page.locator('#preview').innerText(),/Posible duplicada/);
+ await upload(header+row('Primera QA','801','A01')+row('Segunda QA','802','A01')+row('Tercera QA','801','A02'));
+ const result=await page.locator('#preview').innerText();
+ assert.match(result,/misma autorización/);
+ assert.match(result,/mismo NSS, fecha y servicio/);
+ const base=row('Control QA','00123','AUT-1');
+ await upload(header+base+base.replace('ARS Prueba','Otra ARS')+base.replace('Médico Prueba','Otro Médico')+row('Otro NSS','123','AUT-2'));
+ assert.equal(await page.locator('#preview tbody tr').count(),4);
+ assert.doesNotMatch(await page.locator('#preview').innerText(),/Posible duplicada/);
+ await page.evaluate(()=>window.incomplete=true);
+ await upload(header+row('Sin confirmar','903','C03'));
+ await page.locator('[data-review-filter="pendingDuplicates"]').click();
+ assert.match(await page.locator('#preview').innerText(),/No se pudo verificar/);
+ assert.ok(await page.locator('#approve').isDisabled());
  assert.deepEqual(errors,[]);
  console.log('PASS: feedback en proceso/finalización/hora, repetición, errores y filas no comprobables; revisión obligatoria, edición con motivo, exclusión, duplicadas del archivo/SoFa, aprobación, monto real, bitácora fallida, recuperación de respuesta perdida, eliminación protegida, nueva vigencia autorizada y móvil.');
 }finally{await browser.close();}

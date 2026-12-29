@@ -199,14 +199,15 @@ export async function render(main, ctx){
   }
 
   const activeReview = v => !['excluded','imported','removed'].includes(v.status);
-  const needsAuthorization = v => activeReview(v) && (v.validationErrors||[]).includes('Falta autorización');
-  const needsAmount = v => activeReview(v) && (v.validationErrors||[]).some(e=>e.startsWith('Monto ')||e.startsWith('El monto')||e.startsWith('El ajuste de monto'));
+  const needsAuthorization = v => activeReview(v) && (v.validationErrors||[]).some(e=>e==='Falta autorización'||e.startsWith('Completa la autorización'));
+  const needsAmount = v => activeReview(v) && (v.validationErrors||[]).some(e=>e.startsWith('Indique el monto')||e.startsWith('Monto ')||e.startsWith('El monto')||e.startsWith('El ajuste de monto'));
   const hasDuplicates = v => activeReview(v) && (v.duplicateMessages||[]).some(e=>e.startsWith('Posible duplicada')||e.startsWith('Ya existe en SoFa'));
   const reviewFilters = [
     ['all','Todas',()=>true],
     ['authorization','Autorización pendiente',needsAuthorization],
     ['amount','Monto por revisar',needsAmount],
     ['duplicates','Posibles duplicadas',hasDuplicates],
+    ['pendingDuplicates','Sin comprobar',v=>activeReview(v)&&v.duplicatePending],
     ['clean','Sin observaciones',v=>activeReview(v)&&!v.errors.length],
     ['ready','Aprobadas',v=>v.status==='ready']
   ];
@@ -419,27 +420,74 @@ export async function render(main, ctx){
     S.auditCursor=Math.max(S.auditCursor,Number(auditId)||0);
   }
   async function checkDuplicates(){
-    const active=S.validated.filter(v=>!['excluded','imported','removed'].includes(v.status));
-    const seen=new Map();let checked=0,failed=0,skipped=0;
-    for(const v of active){v.errors=[...(v.validationErrors||[])];v.duplicateMessages=[];}
-    for(const v of active){
-      if(!v.provider||!v.ars||!v.service||!v.serviceDate||v.member.length<3){skipped++;continue;}
-      const scope=`${v.provider.organization_id}:${v.ars.id}:`;
-      const keys=[scope+`member:${v.member}:${v.serviceDate}:${v.service.procedure_id}`];
-      if(v.authorization)keys.push(scope+`auth:${v.authorization}`);
-      for(const key of keys){
-        const other=seen.get(key);
-        if(other&&other.row!==v.row){v.duplicateMessages.push(`Posible duplicada con fila ${other.row} del archivo`);other.duplicateMessages.push(`Posible duplicada con fila ${v.row} del archivo`);}else seen.set(key,v);
+    const active=S.validated.filter(activeReview);
+    const groups=new Map();
+    let checked=0, failed=0, skipped=0;
+    async function inspect(v){
+      v.errors=[...(v.validationErrors||[])];
+      v.duplicateMessages=[];
+      v.duplicatePending=false;
+      if(!v.provider?.organization_id||!v.ars?.id||!v.service?.procedure_id||!v.serviceDate||v.member.length<3){
+        skipped++;
+        v.duplicatePending=true;
+        v.errors.push('Sin comprobar. Revisa médico, ARS, fecha, NSS y servicio.');
+        return;
       }
       try{
         const result=await rpc('google_intake_review_v1',{p_record_id:recordId(v),p_action:'duplicates',p_data:dataFor(v)});
+        if(result?.already_imported===true && result.result?.id){
+          v.status=result.removed?'removed':'imported';
+          v.folio=result.result.folio;
+          v.claimId=result.result.id;
+          v.errors=[];
+        }else if(typeof result?.duplicate!=='boolean'||result.already_imported||!Array.isArray(result.folios)){
+          throw Error('Respuesta incompleta');
+        }else if(result.duplicate){
+          v.duplicateMessages.push('Ya existe en SoFa: '+(result.folios.filter(Boolean).join(', ')||'coincidencia sin folio'));
+        }
         checked++;
-        if(result.already_imported){v.status=result.removed?'removed':'imported';v.folio=result.result?.folio;v.claimId=result.result?.id;continue;}
-        if(result.duplicate)v.duplicateMessages.push(`Ya existe en SoFa: ${(result.folios||[]).join(', ')}`);
-      }catch(error){failed++;v.duplicateMessages.push('No se pudo verificar duplicadas. Vuelva a intentarlo.');}
+      }catch{
+        failed++;
+        v.duplicatePending=true;
+        v.errors.push('No se pudo verificar duplicadas. Vuelva a intentarlo.');
+      }
     }
-    for(const v of active){if(['imported','removed'].includes(v.status))continue;v.errors.push(...new Set(v.duplicateMessages));if(v.errors.length){v.status='error';v.reviewed=false;}else v.status=v.reviewed?'ready':'review';}
-    S.duplicateStats={checked,failed,skipped,duplicates:active.filter(v=>v.duplicateMessages.some(m=>!m.startsWith('No se pudo'))).length};
+    // Solo lecturas en paralelo. Las aprobaciones e importaciones siguen en serie.
+    for(let i=0;i<active.length;i+=3){
+      await Promise.all(active.slice(i,i+3).map(inspect));
+      if(lastAction?.state==='running'){
+        lastAction.message=`${lastAction.label}: en proceso… Verificando duplicadas · ${checked+failed+skipped} de ${active.length}`;
+        paintActionFeedback();
+      }
+    }
+    // Primero resolver el estado del servidor. No comparar una fila consigo misma
+    // ni con entradas recuperadas que ya fueron eliminadas o importadas.
+    const pending=active.filter(activeReview);
+    function add(v,reason,...values){
+      const key=JSON.stringify([v.provider.organization_id,v.ars.id,reason,...values]);
+      if(!groups.has(key))groups.set(key,{reason,rows:[]});
+      groups.get(key).rows.push(v);
+    }
+    for(const v of pending){
+      if(!v.provider?.organization_id||!v.ars?.id)continue;
+      if(v.service?.procedure_id&&v.serviceDate&&v.member.length>=3)
+        add(v,'mismo NSS, fecha y servicio',v.member,v.serviceDate,v.service.procedure_id);
+      if(v.authorization)add(v,'misma autorización',v.authorization);
+    }
+    for(const {reason,rows} of groups.values()){
+      if(rows.length<2)continue;
+      for(const v of rows){
+        const others=rows.slice(0,6).filter(other=>other!==v).slice(0,5).map(other=>other.row);
+        const more=rows.length>6?` y ${rows.length-6} más`:'';
+        v.duplicateMessages.push(`Posible duplicada con ${rows.length===2?'fila':'filas'} ${others.join(', ')}${more} del archivo (${reason})`);
+      }
+    }
+    for(const v of pending){
+      v.errors.push(...v.duplicateMessages);
+      if(v.errors.length){v.status='error';v.reviewed=false;}
+      else v.status=v.reviewed?'ready':'review';
+    }
+    S.duplicateStats={checked,failed,skipped,duplicates:pending.filter(hasDuplicates).length};
   }
   async function refreshReview(){
     for(let i=0;i<S.validated.length;i++){
@@ -473,9 +521,10 @@ export async function render(main, ctx){
   }
   async function run(fn,descriptor=topAction('validate','Revisión')){
     if(S.busy||S.initializing||!owner)return;
-    try{await autosave.flush();}catch(error){toast('No se continuará hasta guardar el progreso. '+error.message,'bad');return;}
+    S.busy=true;
+    try{await autosave.flush();}catch(error){S.busy=false;toast('No se continuará hasta guardar el progreso. '+error.message,'bad');return;}
     const action={...descriptor,state:'running',message:`${descriptor.label}: en proceso…`,at:null};
-    actionFeedback.set(action.id,action);lastAction=action;S.busy=true;draw();
+    actionFeedback.set(action.id,action);lastAction=action;draw();
     try{
       snapshotChanged();await autosave.flush();
       const result=await fn();
@@ -566,11 +615,11 @@ export async function render(main, ctx){
       else if(!legacy&&row.reviewed&&!current.errors.length&&current.tariff===row.tariff){current.reviewed=true;current.status='ready';}
       S.validated.push(current);
     }
-    await checkDuplicates();
     for(const stored of commits){
       const row=S.validated.find(candidate=>candidate.row===Number(stored.row));if(!row)continue;
       row.status=stored.removed?'removed':'imported';row.folio=stored.result?.folio;row.claimId=stored.result?.id;row.errors=[];
     }
+    await checkDuplicates();
     autosave.adopt(S.draftId,saved.version||0);restoreFeedback(payload.feedback);file.value='';
     $('#gi-resume-editor',main).hidden=!S.editor;$('#gi-discard-editor',main).hidden=!S.editor;
     $('#gi-source-name',main).textContent=`Carga recuperada: ${S.sourceName}. Puede continuar sin volver a seleccionar el archivo.`;
@@ -641,9 +690,10 @@ export async function render(main, ctx){
       const rows=f?parseCsv(await f.text()):null;if(f)S.sourceName=f.name;if(rows&&rows.length<2){throw Error('El archivo no contiene filas para importar');}
       if(rows)S.rows=parsedFile(rows);
       snapshotChanged();await autosave.flush();
-      svcCache.clear();S.validated=[];for(const r of S.rows)S.validated.push(await validateRow(r));
-    }
-    await refreshReview();validate.textContent='Volver a validar correcciones';
+      svcCache.clear();S.validated=[];
+      for(const r of S.rows)S.validated.push(await validateRow(r));
+      await checkDuplicates();
+    }else await refreshReview();validate.textContent='Volver a validar correcciones';
     const issues=S.validated.filter(v=>v.errors.length).length;return {state:issues?'warning':'success',message:`Archivo revisado: ${S.validated.length} fila(s), ${issues} con observaciones`};
   },topAction('validate','Revisar archivo')));
   $('#gi-review-filters',main).addEventListener('click',e=>{const button=e.target.closest('[data-review-filter]');if(!button||S.busy)return;S.reviewFilter=button.dataset.reviewFilter;draw();});
